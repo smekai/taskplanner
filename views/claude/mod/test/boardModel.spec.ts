@@ -12,9 +12,11 @@ import {
   startDraft,
   joinPath,
   moveKey,
+  tabKey,
   moveTargetForKey,
   moveTargets,
   pickTab,
+  pressAction,
   shouldRefreshAfterTool,
   slug,
   supportsTextScale,
@@ -270,10 +272,58 @@ describe('moveTargets', () => {
   });
 
   it('maps a move button key back to its state', () => {
-    expect(moveKey('In Progress')).toBe('move-in-progress');
+    expect(moveKey(board(STANDARD), 'In Progress')).toBe('move-in-progress');
     expect(moveTargetForKey(board(STANDARD), 'Next', 'move-in-progress')).toBe('In Progress');
     expect(moveTargetForKey(board(STANDARD), 'Next', 'move-next')).toBeNull();
     expect(moveTargetForKey(board(STANDARD), 'Next', 'tab-backlog')).toBeNull();
+  });
+});
+
+describe('pressAction', () => {
+  it.each([
+    ['tab-in-progress', { kind: 'tab', state: 'In Progress' }],
+    ['task-Done-3', { kind: 'open', id: 'Done-3', state: 'Done' }],
+    ['show-all', { kind: 'showAll' }],
+    ['retry', { kind: 'refresh' }],
+    ['create-task', { kind: 'create' }],
+    ['taskplanner-set-up', { kind: 'setUp' }],
+    ['taskplanner-start', { kind: 'startFocus' }],
+    ['taskplanner-set-up-hide', { kind: 'confirmDismiss' }],
+  ])('routes the pane and band key %s to its action', (key, action) => {
+    expect(pressAction(key, board(STANDARD), null)).toEqual(action);
+  });
+
+  it('routes a move key only while a task is open, and never to its own state', () => {
+    expect(pressAction('move-done', board(STANDARD), 'Backlog')).toEqual({
+      kind: 'move',
+      target: 'Done',
+    });
+    expect(pressAction('move-done', board(STANDARD), null)).toBeNull();
+    expect(pressAction('move-backlog', board(STANDARD), 'Backlog')).toBeNull();
+  });
+
+  it('gives states whose names slug alike keys of their own, so each press reaches its state', () => {
+    const colliding = board({ 'QA / Review': 0, 'QA Review': 0, Готово: 0, Отказ: 0 });
+    const keys = colliding.states.map((state) => tabKey(colliding, state.name));
+
+    expect(new Set(keys).size).toBe(keys.length);
+    expect(keys.map((key) => pressAction(key, colliding, null))).toEqual(
+      colliding.states.map((state) => ({ kind: 'tab', state: state.name })),
+    );
+    expect(pressAction(moveKey(colliding, 'QA Review'), colliding, 'Готово')).toEqual({
+      kind: 'move',
+      target: 'QA Review',
+    });
+  });
+
+  it('keeps readable keys for states whose slugs are unique', () => {
+    expect(tabKey(board(STANDARD), 'In Progress')).toBe('tab-in-progress');
+  });
+
+  it('leaves keys it does not know, or tasks no longer on the board, to the element', () => {
+    expect(pressAction('task-Backlog-9', board(STANDARD), null)).toBeNull();
+    expect(pressAction('toString', board(STANDARD), null)).toBeNull();
+    expect(pressAction('tab-backlog', null, null)).toBeNull();
   });
 });
 

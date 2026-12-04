@@ -3,6 +3,9 @@ import type { ChildNode, ElementNode, Elements, TextProps } from './modApi.js';
 import {
   BoardSnapshot,
   IN_PROGRESS_STATE,
+  NEW_PRIORITY_KEY,
+  NEW_STATE_KEY,
+  NEW_TITLE_KEY,
   PRIORITIES,
   TaskDetail,
   TaskDraft,
@@ -11,8 +14,9 @@ import {
   moveKey,
   moveTargets,
   newTaskStates,
-  slug,
   stateNamed,
+  tabKey,
+  taskKey,
   truncate,
 } from './boardModel.js';
 
@@ -33,24 +37,6 @@ export interface PaneModel {
   hasTextScale: boolean;
 }
 
-export interface PaneActions {
-  selectTab: (state: string) => void;
-  openTask: (id: string, state: string) => void;
-  showAll: (state: string) => void;
-  back: () => void;
-  move: (id: string, target: string) => void;
-  start: (task: TaskDetail) => void;
-  edit: (task: TaskDetail) => void;
-  refresh: () => void;
-  newTask: () => void;
-  cancelNew: () => void;
-  setDraftTitle: (title: string) => void;
-  setDraftPriority: (priority: string) => void;
-  setDraftState: (state: string) => void;
-  create: () => void;
-  setUp: () => void;
-}
-
 export interface BandTask {
   id: string;
   title: string;
@@ -58,10 +44,7 @@ export interface BandTask {
   recurringDue: number;
 }
 
-export interface BandActions {
-  open: () => void;
-  start: () => void;
-}
+function ignore(): void {}
 
 const MAX_DIGIT_HOTKEYS = 9;
 const MIN_LABEL_WIDTH = 12;
@@ -141,14 +124,14 @@ function canWrite(model: PaneModel): boolean {
   return model.surface !== 'mobile' && model.board !== null && !model.isMissingBoard;
 }
 
-function headerButtons(style: Style, model: PaneModel, actions: PaneActions): ElementNode[] {
+function headerButtons(style: Style, model: PaneModel): ElementNode[] {
   const buttons = [
     style.el.Button({
       key: 'refresh',
       label: 'Refresh',
       hotkey: 'r',
       plain: true,
-      onPress: actions.refresh,
+      onPress: ignore,
     }),
   ];
   if (canWrite(model) && !model.draft) {
@@ -158,15 +141,15 @@ function headerButtons(style: Style, model: PaneModel, actions: PaneActions): El
         label: style.isRich ? '+ New task' : 'New task',
         hotkey: 'n',
         plain: true,
-        onPress: actions.newTask,
+        onPress: ignore,
       }),
     );
   }
   return buttons;
 }
 
-function header(style: Style, model: PaneModel, actions: PaneActions): ElementNode {
-  const buttons = headerButtons(style, model, actions);
+function header(style: Style, model: PaneModel): ElementNode {
+  const buttons = headerButtons(style, model);
   if (!style.isRich) {
     const status = model.isLoading ? ' · loading…' : '';
     return style.el.Box({
@@ -196,7 +179,7 @@ function header(style: Style, model: PaneModel, actions: PaneActions): ElementNo
   });
 }
 
-function errorBlock(style: Style, message: string, actions: PaneActions): ElementNode {
+function errorBlock(style: Style, message: string): ElementNode {
   const summary = describeError(message);
   return style.el.Box({
     flexDirection: 'column',
@@ -204,17 +187,12 @@ function errorBlock(style: Style, message: string, actions: PaneActions): Elemen
     children: [
       style.el.Text({ color: 'error', bold: true, children: [summary.title] }),
       caption(style, summary.detail),
-      style.el.Button({ key: 'retry', label: 'Retry', ...chrome(style), onPress: actions.refresh }),
+      style.el.Button({ key: 'retry', label: 'Retry', ...chrome(style), onPress: ignore }),
     ],
   });
 }
 
-function tabs(
-  style: Style,
-  board: BoardSnapshot,
-  active: string | null,
-  actions: PaneActions,
-): ElementNode {
+function tabs(style: Style, board: BoardSnapshot, active: string | null): ElementNode {
   return style.el.Box({
     flexDirection: 'row',
     flexWrap: 'wrap',
@@ -223,35 +201,29 @@ function tabs(
     marginTop: 1,
     children: board.states.map((state, index) =>
       style.el.Button({
-        key: `tab-${slug(state.name)}`,
+        key: tabKey(board, state.name),
         label: tabLabel(board, state),
         ...digitHotkey(index),
         ...chrome(style),
         ...(style.isRich ? { variant: state.name === active ? 'primary' : 'secondary' } : {}),
         dimColor: state.name !== active,
-        onPress: () => actions.selectTab(state.name),
+        onPress: ignore,
       }),
     ),
   });
 }
 
-function plainRow(
-  style: Style,
-  task: TaskViewItem,
-  state: string,
-  columns: number,
-  actions: PaneActions,
-): ElementNode {
+function plainRow(style: Style, task: TaskViewItem, columns: number): ElementNode {
   const label = `${task.id} ${task.priority}${task.due ? ' due' : ''} ${task.title}`;
   return style.el.Button({
-    key: `task-${task.id}`,
+    key: taskKey(task.id),
     label: truncate(label, Math.max(MIN_LABEL_WIDTH, columns)),
     plain: true,
-    onPress: () => actions.openTask(task.id, state),
+    onPress: ignore,
   });
 }
 
-function card(style: Style, task: TaskViewItem, state: string, actions: PaneActions): ElementNode {
+function card(style: Style, task: TaskViewItem): ElementNode {
   const meta: ChildNode[] = [
     style.el.Text({ ...textStyle(style, 'id'), children: [task.id] }),
     priorityChip(style, task.priority),
@@ -267,21 +239,16 @@ function card(style: Style, task: TaskViewItem, state: string, actions: PaneActi
     children: [
       style.el.Box({ flexDirection: 'row', columnGap: 1, children: meta }),
       style.el.Button({
-        key: `task-${task.id}`,
+        key: taskKey(task.id),
         label: task.title,
         plain: true,
-        onPress: () => actions.openTask(task.id, state),
+        onPress: ignore,
       }),
     ],
   });
 }
 
-function listView(
-  style: Style,
-  model: PaneModel,
-  board: BoardSnapshot,
-  actions: PaneActions,
-): ChildNode[] {
+function listView(style: Style, model: PaneModel, board: BoardSnapshot): ChildNode[] {
   const state = stateNamed(board, model.tab);
   const rows: ChildNode[] = [];
   if (!state) {
@@ -293,9 +260,7 @@ function listView(
   } else {
     rows.push(
       ...state.tasks.map((task) =>
-        style.isRich
-          ? card(style, task, state.name, actions)
-          : plainRow(style, task, state.name, model.columns, actions),
+        style.isRich ? card(style, task) : plainRow(style, task, model.columns),
       ),
     );
     if (state.hasMore) {
@@ -309,7 +274,7 @@ function listView(
               key: 'show-all',
               label: `Show all ${state.totalCount}`,
               ...chrome(style),
-              onPress: () => actions.showAll(state.name),
+              onPress: ignore,
             }),
           ],
         }),
@@ -317,7 +282,7 @@ function listView(
     }
   }
   return [
-    tabs(style, board, model.tab, actions),
+    tabs(style, board, model.tab),
     style.el.Box({
       flexDirection: 'column',
       rowGap: style.isRich ? 1 : 0,
@@ -341,12 +306,23 @@ function detailHeading(style: Style, detail: TaskDetail): ChildNode[] {
   ];
 }
 
+function moveButtons(style: Style, board: BoardSnapshot, state: string): ElementNode[] {
+  return moveTargets(board, state).map((target, index) =>
+    style.el.Button({
+      key: moveKey(board, target),
+      label: target,
+      ...digitHotkey(index),
+      ...chrome(style),
+      onPress: ignore,
+    }),
+  );
+}
+
 function detailView(
   style: Style,
   board: BoardSnapshot | null,
   detail: TaskDetail,
   canAct: boolean,
-  actions: PaneActions,
 ): ChildNode[] {
   const commands: ChildNode[] = [
     style.el.Button({
@@ -354,7 +330,7 @@ function detailView(
       label: 'Back',
       hotkey: 'b',
       plain: true,
-      onPress: actions.back,
+      onPress: ignore,
     }),
   ];
   if (canAct && !isCompletedState(detail.state)) {
@@ -365,7 +341,7 @@ function detailView(
         hotkey: 's',
         ...chrome(style),
         ...(style.isRich ? { variant: 'primary' as const } : {}),
-        onPress: () => actions.start(detail),
+        onPress: ignore,
       }),
     );
   }
@@ -376,20 +352,11 @@ function detailView(
         label: 'Edit with Claude',
         hotkey: 'e',
         ...chrome(style),
-        onPress: () => actions.edit(detail),
+        onPress: ignore,
       }),
     );
   }
-  const targets = board && canAct ? moveTargets(board, detail.state) : [];
-  const moves = targets.map((target, index) =>
-    style.el.Button({
-      key: moveKey(target),
-      label: target,
-      ...digitHotkey(index),
-      ...chrome(style),
-      onPress: () => actions.move(detail.id, target),
-    }),
-  );
+  const moves = board && canAct ? moveButtons(style, board, detail.state) : [];
   const moveSection: ChildNode[] =
     moves.length === 0
       ? []
@@ -430,7 +397,7 @@ function detailView(
   ];
 }
 
-function bodyOf(style: Style, model: PaneModel, actions: PaneActions): ChildNode[] {
+function bodyOf(style: Style, model: PaneModel): ChildNode[] {
   if (model.isMissingBoard) {
     return [
       style.el.Text({ children: ['No .tasks/ board in this folder or above it.'] }),
@@ -440,26 +407,21 @@ function bodyOf(style: Style, model: PaneModel, actions: PaneActions): ChildNode
         label: 'Set up TaskPlanner',
         ...chrome(style),
         ...(style.isRich ? { variant: 'primary' as const } : {}),
-        onPress: actions.setUp,
+        onPress: ignore,
       }),
     ];
   }
   if (model.draft && model.board && canWrite(model)) {
-    return draftView(style, model.board, model.draft, actions);
+    return draftView(style, model.board, model.draft);
   }
   if (model.detail) {
-    return detailView(style, model.board, model.detail, canWrite(model), actions);
+    return detailView(style, model.board, model.detail, canWrite(model));
   }
   if (!model.board) return [caption(style, 'Loading the board…')];
-  return listView(style, model, model.board, actions);
+  return listView(style, model, model.board);
 }
 
-function draftView(
-  style: Style,
-  board: BoardSnapshot,
-  draft: TaskDraft,
-  actions: PaneActions,
-): ChildNode[] {
+function draftView(style: Style, board: BoardSnapshot, draft: TaskDraft): ChildNode[] {
   const states = newTaskStates(board);
   return [
     style.el.Box({
@@ -469,31 +431,28 @@ function draftView(
       children: [
         style.el.Text({ ...textStyle(style, 'heading'), children: ['New task'] }),
         style.el.Input({
-          key: 'new-title',
+          key: NEW_TITLE_KEY,
           label: 'Title',
           placeholder: 'What needs doing?',
           value: draft.title,
           submitLabel: 'create',
           autoFocus: true,
-          onInput: actions.setDraftTitle,
-          onSubmit: (value) => {
-            actions.setDraftTitle(value);
-            actions.create();
-          },
+          onInput: ignore,
+          onSubmit: ignore,
         }),
         style.el.Select({
-          key: 'new-priority',
+          key: NEW_PRIORITY_KEY,
           label: 'Priority',
           options: PRIORITIES.map((priority) => ({ value: priority, label: priority })),
           value: draft.priority,
-          onSelect: actions.setDraftPriority,
+          onSelect: ignore,
         }),
         style.el.Select({
-          key: 'new-state',
+          key: NEW_STATE_KEY,
           label: 'State',
           options: states.map((state) => ({ value: state, label: state })),
           value: draft.state,
-          onSelect: actions.setDraftState,
+          onSelect: ignore,
         }),
         caption(
           style,
@@ -508,13 +467,13 @@ function draftView(
               label: 'Create',
               ...chrome(style),
               ...(style.isRich ? { variant: 'primary' as const } : {}),
-              onPress: actions.create,
+              onPress: ignore,
             }),
             style.el.Button({
               key: 'cancel-new',
               label: 'Cancel',
               ...chrome(style),
-              onPress: actions.cancelNew,
+              onPress: ignore,
             }),
           ],
         }),
@@ -523,15 +482,15 @@ function draftView(
   ];
 }
 
-export function renderPane(el: Elements, model: PaneModel, actions: PaneActions): ElementNode {
+export function renderPane(el: Elements, model: PaneModel): ElementNode {
   const style: Style = {
     el,
     isRich: model.surface === 'desktop',
     hasTextScale: model.surface === 'desktop' && model.hasTextScale,
   };
-  const children: ChildNode[] = [header(style, model, actions)];
+  const children: ChildNode[] = [header(style, model)];
   if (model.notice) children.push(caption(style, model.notice));
-  if (model.error) children.push(errorBlock(style, model.error, actions));
+  if (model.error) children.push(errorBlock(style, model.error));
   if (model.issueCount > 0) {
     children.push(
       caption(
@@ -540,7 +499,7 @@ export function renderPane(el: Elements, model: PaneModel, actions: PaneActions)
       ),
     );
   }
-  children.push(...bodyOf(style, model, actions));
+  children.push(...bodyOf(style, model));
   return el.Box({ flexDirection: 'column', children });
 }
 
@@ -549,17 +508,16 @@ export function renderBand(
   task: BandTask,
   columns: number,
   below: ElementNode,
-  actions: BandActions,
 ): ElementNode {
   const isActive = task.state === IN_PROGRESS_STATE;
   const buttons: ElementNode[] = [];
   if (!isActive) {
     buttons.push(
-      el.Button({ key: 'taskplanner-start', label: 'Start', plain: true, onPress: actions.start }),
+      el.Button({ key: 'taskplanner-start', label: 'Start', plain: true, onPress: ignore }),
     );
   }
   buttons.push(
-    el.Button({ key: 'taskplanner-board', label: 'Board', plain: true, onPress: actions.open }),
+    el.Button({ key: 'taskplanner-board', label: 'Board', plain: true, onPress: ignore }),
   );
   const due = task.recurringDue > 0 ? ` · ${task.recurringDue} recurring due` : '';
   return bandRow(
@@ -576,9 +534,13 @@ export function renderDueBand(
   recurringDue: number,
   columns: number,
   below: ElementNode,
-  open: () => void,
 ): ElementNode {
-  const board = el.Button({ key: 'taskplanner-board', label: 'Board', plain: true, onPress: open });
+  const board = el.Button({
+    key: 'taskplanner-board',
+    label: 'Board',
+    plain: true,
+    onPress: ignore,
+  });
   return bandRow(el, `Recurring · ${recurringDue} due`, [board], columns, below);
 }
 
@@ -587,32 +549,24 @@ export interface SetUpBandState {
   failure: string | null;
 }
 
-export interface SetUpBandActions {
-  setUp: () => void;
-  askDismiss: () => void;
-  confirmDismiss: () => void;
-  cancelDismiss: () => void;
-}
-
 export function renderSetUpBand(
   el: Elements,
   columns: number,
   below: ElementNode,
   state: SetUpBandState,
-  actions: SetUpBandActions,
 ): ElementNode {
   if (state.isConfirmingDismiss) {
     const hide = el.Button({
       key: 'taskplanner-set-up-hide',
       label: 'Hide',
       plain: true,
-      onPress: actions.confirmDismiss,
+      onPress: ignore,
     });
     const keep = el.Button({
       key: 'taskplanner-set-up-keep',
       label: 'Cancel',
       plain: true,
-      onPress: actions.cancelDismiss,
+      onPress: ignore,
     });
     return bandRow(
       el,
@@ -626,14 +580,14 @@ export function renderSetUpBand(
     key: 'taskplanner-set-up',
     label: 'Set up',
     plain: true,
-    onPress: actions.setUp,
+    onPress: ignore,
   });
   const dismiss = el.Button({
     key: 'taskplanner-set-up-dismiss',
     label: 'Hide',
     plain: true,
     role: 'dismiss',
-    onPress: actions.askDismiss,
+    onPress: ignore,
   });
   const text = state.failure
     ? `TaskPlanner · could not hide: ${state.failure}`

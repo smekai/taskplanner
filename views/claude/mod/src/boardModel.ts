@@ -156,8 +156,81 @@ export function moveTargets(board: BoardSnapshot, currentState: string): string[
   return board.states.map((state) => state.name).filter((name) => name !== currentState);
 }
 
-export function moveKey(target: string): string {
-  return `move-${slug(target)}`;
+function stateKeyPart(board: BoardSnapshot, name: string): string {
+  const part = slug(name);
+  const sharesSlug = board.states.filter((state) => slug(state.name) === part).length > 1;
+  if (part && !sharesSlug) return part;
+  return `${part}_${board.states.findIndex((state) => state.name === name)}`;
+}
+
+export function moveKey(board: BoardSnapshot, target: string): string {
+  return `move-${stateKeyPart(board, target)}`;
+}
+
+export const NEW_TITLE_KEY = 'new-title';
+export const NEW_PRIORITY_KEY = 'new-priority';
+export const NEW_STATE_KEY = 'new-state';
+
+export function tabKey(board: BoardSnapshot, state: string): string {
+  return `tab-${stateKeyPart(board, state)}`;
+}
+
+export function taskKey(id: string): string {
+  return `task-${id}`;
+}
+
+export type PressAction =
+  | { kind: 'tab'; state: string }
+  | { kind: 'open'; id: string; state: string }
+  | { kind: 'move'; target: string }
+  | { kind: 'showAll' }
+  | { kind: 'back' }
+  | { kind: 'start' }
+  | { kind: 'edit' }
+  | { kind: 'refresh' }
+  | { kind: 'newTask' }
+  | { kind: 'cancelNew' }
+  | { kind: 'create' }
+  | { kind: 'setUp' }
+  | { kind: 'openPane' }
+  | { kind: 'startFocus' }
+  | { kind: 'askDismiss' }
+  | { kind: 'confirmDismiss' }
+  | { kind: 'cancelDismiss' };
+
+const FIXED_PRESSES: ReadonlyMap<string, PressAction> = new Map<string, PressAction>([
+  ['show-all', { kind: 'showAll' }],
+  ['back', { kind: 'back' }],
+  ['start', { kind: 'start' }],
+  ['edit', { kind: 'edit' }],
+  ['refresh', { kind: 'refresh' }],
+  ['retry', { kind: 'refresh' }],
+  ['new-task', { kind: 'newTask' }],
+  ['cancel-new', { kind: 'cancelNew' }],
+  ['create-task', { kind: 'create' }],
+  ['set-up', { kind: 'setUp' }],
+  ['taskplanner-set-up', { kind: 'setUp' }],
+  ['taskplanner-board', { kind: 'openPane' }],
+  ['taskplanner-start', { kind: 'startFocus' }],
+  ['taskplanner-set-up-dismiss', { kind: 'askDismiss' }],
+  ['taskplanner-set-up-hide', { kind: 'confirmDismiss' }],
+  ['taskplanner-set-up-keep', { kind: 'cancelDismiss' }],
+]);
+
+export function pressAction(
+  key: string,
+  board: BoardSnapshot | null,
+  openState: string | null,
+): PressAction | null {
+  const fixed = FIXED_PRESSES.get(key);
+  if (fixed) return fixed;
+  if (!board) return null;
+  const tab = board.states.find((state) => tabKey(board, state.name) === key);
+  if (tab) return { kind: 'tab', state: tab.name };
+  const holder = board.states.find((state) => state.tasks.some((task) => taskKey(task.id) === key));
+  if (holder) return { kind: 'open', id: key.slice(taskKey('').length), state: holder.name };
+  const target = openState ? moveTargetForKey(board, openState, key) : null;
+  return target ? { kind: 'move', target } : null;
 }
 
 export function moveTargetForKey(
@@ -165,7 +238,7 @@ export function moveTargetForKey(
   currentState: string,
   key: string,
 ): string | null {
-  return moveTargets(board, currentState).find((target) => moveKey(target) === key) ?? null;
+  return moveTargets(board, currentState).find((target) => moveKey(board, target) === key) ?? null;
 }
 
 export function shouldRefreshAfterTool(tool: string, input: Record<string, unknown>): boolean {

@@ -24,6 +24,7 @@ const MOD_MODULE = './register.js';
 const GIT_LINK_MODES = new Set(['120000', '160000']);
 const AGENT_NOTE = /(^|\/)(CLAUDE|CLAUDE\.local|AGENTS)\.md$|(^|\/)\.claude\/rules\//;
 const ACCEPTED_FILE = /\.(md|txt|json|ya?ml|png|jpe?g|gif|webp|ico|js|html)$/i;
+const PACKAGE_LAUNCHER = /\b(npx|bunx|uvx|pnpm dlx|yarn dlx|pipx run)\b/;
 const PLUGIN_ROOT_VARIABLE = '${CLAUDE_PLUGIN_ROOT}';
 const UNFOLLOWABLE_COMMAND = /[$`*]|\.\./;
 const ONE_LINE_REGISTRATION = /^\s*on\((["'])[\w.:*!-]+\1,( \{[^{}]*\},)? \w+\)(\.catch\(\w+\))?;$/;
@@ -94,6 +95,9 @@ function checkShippedFiles(failures) {
       failures.push(
         `${file} is a file type the directory doesn't accept; it takes Markdown, text, JSON, YAML and images, and .js and .html from Verified organizations.`,
       );
+    }
+    if (file.endsWith('.md') && PACKAGE_LAUNCHER.test(fs.readFileSync(path.join(root, pluginDir, file), 'utf8'))) {
+      failures.push(`${file} shows a download-and-run command (npx and the like); name the package without a command.`);
     }
     if (file.startsWith('bin/')) {
       failures.push(`${file} is in a top-level bin/ folder; claude.ai and Cowork refuse to install such a plugin.`);
@@ -188,7 +192,7 @@ function checkDirectoryRules() {
   for (const failure of failures) console.error(`[claude-plugin] ERROR: ${failure}`);
   if (failures.length > 0) process.exit(1);
   console.log(
-    '[claude-plugin] Directory rules hold: plugin name, shipped files and their types, no links, hooks.json loads the mod, command paths, one-line registrations, no permission hook, literal MCP tool names, no ajv in the server, listing icon.',
+    '[claude-plugin] Directory rules hold: plugin name, shipped files and their types, no links, no download-and-run commands in Markdown, hooks.json loads the mod, command paths, one-line registrations, no permission hook, literal MCP tool names, no ajv in the server, listing icon.',
   );
 }
 
