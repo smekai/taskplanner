@@ -14,11 +14,14 @@ import type {
   UiInputResult,
   UiPressEvent,
   UiPressResult,
+  UiSelectEvent,
+  UiSelectResult,
 } from './modApi.js';
 import {
   BOARD_FILE_PATTERN,
   BoardFileStat,
   BoardSnapshot,
+  PressAction,
   TaskDetail,
   TaskDraft,
   ancestorDirs,
@@ -31,8 +34,11 @@ import {
   isCompletedState,
   isOwnPlugin,
   joinPath,
-  moveTargetForKey,
+  NEW_PRIORITY_KEY,
+  NEW_STATE_KEY,
+  NEW_TITLE_KEY,
   pickTab,
+  pressAction,
   resultText,
   SETUP_BAND_TOOL,
   SETUP_PROMPT,
@@ -52,15 +58,7 @@ import {
   taskDetailOf,
 } from './boardReader.js';
 import { scheduleFiredSince } from '../../../../src/core/util/cron.js';
-import {
-  PaneActions,
-  PaneModel,
-  SetUpBandActions,
-  renderBand,
-  renderDueBand,
-  renderPane,
-  renderSetUpBand,
-} from './paneView.js';
+import { PaneModel, renderBand, renderDueBand, renderPane, renderSetUpBand } from './paneView.js';
 import type { TaskState } from '../../../../src/core/model/state.js';
 
 interface BoardInput {
@@ -476,7 +474,7 @@ async function startSession($: Engine): Promise<void> {
     .version()
     .then(({ version }) => supportsTextScale(version))
     .catch(() => false);
-  $.clock.after(0, () => void resumeAfterLoad($));
+  void resumeAfterLoad($);
 }
 
 function paneModel(e: RenderEvent<PaneRenderProps>): PaneModel {
@@ -552,33 +550,9 @@ function cancelSetUpDismiss($: Engine): void {
   $.ui.invalidate('ui.render');
 }
 
-function paneActions($: Engine): PaneActions {
-  return {
-    selectTab: (state) => void selectTab($, state),
-    openTask: (id, state) => openTask($, id, state),
-    showAll: (state) => void showAll($, state),
-    back: () => closeDetail($),
-    move: (id, target) => void moveTask($, id, target),
-    start: (task) => void startTask($, task),
-    refresh: () => void refreshBoard($),
-    edit: (task) => void editTask($, task),
-    newTask: () => openDraft($),
-    cancelNew: () => cancelDraft($),
-    setDraftTitle,
-    setDraftPriority: (priority) => updateDraft($, { priority }),
-    setDraftState: (state) => updateDraft($, { state }),
-    create: () => void createTask($),
-    setUp: () => void submitSetUp($),
-  };
-}
-
-function setUpBandActions($: Engine): SetUpBandActions {
-  return {
-    setUp: () => void submitSetUp($),
-    askDismiss: () => askSetUpDismiss($),
-    confirmDismiss: () => void confirmSetUpDismiss($),
-    cancelDismiss: () => cancelSetUpDismiss($),
-  };
+async function startFocusTask($: Engine): Promise<void> {
+  const focus = focusTask(focusCandidates);
+  if (focus) await startTask($, taskDetailOf(focus));
 }
 
 async function renderAbovePrompt(
@@ -592,29 +566,74 @@ async function renderAbovePrompt(
     const elements = $.ui.resolve(e);
     const below = await next(e);
     const state = { isConfirmingDismiss: isConfirmingSetUpDismiss, failure: setUpFailure };
-    return renderSetUpBand(elements, e.props.bodyColumns, below, state, setUpBandActions($));
+    return renderSetUpBand(elements, e.props.bodyColumns, below, state);
   }
   const focus = focusTask(focusCandidates);
   const recurringDue = board ? boardDueCount(board) : 0;
   if (!focus && recurringDue === 0) return next(e);
   const elements = $.ui.resolve(e);
   const below = await next(e);
-  const open = () => void openPane($);
-  if (!focus) {
-    return renderDueBand(elements, recurringDue, e.props.bodyColumns, below, open);
-  }
+  if (!focus) return renderDueBand(elements, recurringDue, e.props.bodyColumns, below);
   const band = { id: focus.task.id, title: focus.task.title, state: focus.state, recurringDue };
-  const start = () => void startTask($, taskDetailOf(focus));
-  return renderBand(elements, band, e.props.bodyColumns, below, { open, start });
+  return renderBand(elements, band, e.props.bodyColumns, below);
 }
 
-async function onSessionStart($: Engine, e: unknown, next: Next<unknown, unknown>): Promise<unknown> {
+async function onSessionStart(
+  $: Engine,
+  e: unknown,
+  next: Next<unknown, unknown>,
+): Promise<unknown> {
   await startSession($);
   return next(e);
 }
 
 function onRenderPane($: Engine, e: RenderEvent<PaneRenderProps>): ElementNode {
-  return renderPane($.ui.resolve(e), paneModel(e), paneActions($));
+  return renderPane($.ui.resolve(e), paneModel(e));
+}
+
+async function runPress($: Engine, action: PressAction): Promise<void> {
+  switch (action.kind) {
+    case 'tab':
+      return void selectTab($, action.state);
+    case 'open':
+      return openTask($, action.id, action.state);
+    case 'move':
+      return detail ? moveTask($, detail.id, action.target) : undefined;
+    case 'showAll':
+      return activeTab ? void showAll($, activeTab) : undefined;
+    case 'back':
+      return closeDetail($);
+    case 'start':
+      return detail ? void startTask($, detail) : undefined;
+    case 'edit':
+      return detail ? void editTask($, detail) : undefined;
+    case 'refresh':
+      return void refreshBoard($);
+    case 'newTask':
+      return openDraft($);
+    case 'cancelNew':
+      return cancelDraft($);
+    case 'create':
+      return createTask($);
+    case 'setUp':
+      return void submitSetUp($);
+    case 'openPane':
+      return void openPane($);
+    case 'startFocus':
+      return void startFocusTask($);
+    case 'askDismiss':
+      return askSetUpDismiss($);
+    case 'confirmDismiss':
+      return void confirmSetUpDismiss($);
+    case 'cancelDismiss':
+      return cancelSetUpDismiss($);
+    default:
+      return assertNever(action);
+  }
+}
+
+function assertNever(value: never): never {
+  throw new Error(`Unhandled press: ${JSON.stringify(value)}`);
 }
 
 async function onPress(
@@ -623,13 +642,9 @@ async function onPress(
   next: Next<UiPressEvent, UiPressResult>,
 ): Promise<UiPressResult> {
   if (!isOwnPlugin(e.plugin)) return next(e);
-  if (e.element === 'create-task' && draft) {
-    await createTask($);
-    return { element: e.element };
-  }
-  const target = board && detail ? moveTargetForKey(board, detail.state, e.element) : null;
-  if (!target || !detail) return next(e);
-  await moveTask($, detail.id, target);
+  const action = pressAction(e.element, board, detail?.state ?? null);
+  if (!action) return next(e);
+  await runPress($, action);
   return { element: e.element };
 }
 
@@ -638,11 +653,21 @@ async function onInput(
   e: UiInputEvent,
   next: Next<UiInputEvent, UiInputResult>,
 ): Promise<UiInputResult> {
-  if (!isOwnPlugin(e.plugin) || e.element !== 'new-title' || e.kind !== 'submit' || !draft) {
-    return next(e);
-  }
-  draft = { ...draft, title: e.value };
-  await createTask($);
+  if (!isOwnPlugin(e.plugin) || e.element !== NEW_TITLE_KEY || !draft) return next(e);
+  setDraftTitle(e.value);
+  if (e.kind === 'submit') await createTask($);
+  return { element: e.element, value: e.value };
+}
+
+async function onSelect(
+  $: Engine,
+  e: UiSelectEvent,
+  next: Next<UiSelectEvent, UiSelectResult>,
+): Promise<UiSelectResult> {
+  if (!isOwnPlugin(e.plugin)) return next(e);
+  if (e.element === NEW_PRIORITY_KEY) updateDraft($, { priority: e.value });
+  else if (e.element === NEW_STATE_KEY) updateDraft($, { state: e.value });
+  else return next(e);
   return { element: e.element, value: e.value };
 }
 
@@ -653,12 +678,12 @@ async function onToolCall(
 ): Promise<unknown> {
   if (setUpBandTool !== null && e.tool === setUpBandTool) return answerSetUpBandTool($, e);
   const result = await next(e);
-  if (shouldRefreshAfterTool(e.tool, e)) $.clock.after(0, () => void refreshBoard($));
+  if (shouldRefreshAfterTool(e.tool, e)) void refreshBoard($);
   return result;
 }
 
 async function onPaneClose(
-  _engine: Engine,
+  $: Engine,
   e: PaneCloseEvent,
   next: Next<PaneCloseEvent, unknown>,
 ): Promise<unknown> {
@@ -671,13 +696,17 @@ async function onPaneClose(
   return result;
 }
 
-async function onTurnComplete($: Engine, e: unknown, next: Next<unknown, unknown>): Promise<unknown> {
+async function onTurnComplete(
+  $: Engine,
+  e: unknown,
+  next: Next<unknown, unknown>,
+): Promise<unknown> {
   const result = await next(e);
-  $.clock.after(0, () => void syncIfChanged($));
+  void syncIfChanged($);
   return result;
 }
 
-function passThrough<E, R>(_engine: Engine, e: E, next: Next<E, R>): Promise<R> {
+function passThrough<E, R>($: Engine, e: E, next: Next<E, R>): Promise<R> {
   return next(e);
 }
 
@@ -689,6 +718,7 @@ export function register(on: On): void {
   on('ui.render', { component: 'AbovePrompt' }, renderAbovePrompt);
   on('ui.press', onPress).catch(passThrough);
   on('ui.input', onInput).catch(passThrough);
+  on('ui.select', onSelect).catch(passThrough);
   on('tool.call', onToolCall).catch(passThrough);
   on('ui.close', onPaneClose).catch(passThrough);
   on('turn.complete', onTurnComplete).catch(passThrough);

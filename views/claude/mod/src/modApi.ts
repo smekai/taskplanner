@@ -160,6 +160,17 @@ export interface UiInputResult {
   value: string;
 }
 
+export interface UiSelectEvent {
+  plugin: string;
+  element: string;
+  value: string;
+}
+
+export interface UiSelectResult {
+  element: string;
+  value: string;
+}
+
 export interface Engine {
   ui: {
     resolve: (e: RenderEvent<unknown>) => Elements;
@@ -254,5 +265,9 @@ export interface On {
     event: 'ui.input',
     hook: Hook<UiInputEvent, UiInputResult>,
   ): Registration<UiInputEvent, UiInputResult>;
+  (
+    event: 'ui.select',
+    hook: Hook<UiSelectEvent, UiSelectResult>,
+  ): Registration<UiSelectEvent, UiSelectResult>;
   (event: 'turn.complete', hook: Hook<unknown, unknown>): Registration<unknown, unknown>;
 }

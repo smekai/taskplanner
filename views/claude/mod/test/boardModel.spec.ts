@@ -15,6 +15,7 @@ import {
   moveTargetForKey,
   moveTargets,
   pickTab,
+  pressAction,
   shouldRefreshAfterTool,
   slug,
   supportsTextScale,
@@ -274,6 +275,36 @@ describe('moveTargets', () => {
     expect(moveTargetForKey(board(STANDARD), 'Next', 'move-in-progress')).toBe('In Progress');
     expect(moveTargetForKey(board(STANDARD), 'Next', 'move-next')).toBeNull();
     expect(moveTargetForKey(board(STANDARD), 'Next', 'tab-backlog')).toBeNull();
+  });
+});
+
+describe('pressAction', () => {
+  it.each([
+    ['tab-in-progress', { kind: 'tab', state: 'In Progress' }],
+    ['task-Done-3', { kind: 'open', id: 'Done-3', state: 'Done' }],
+    ['show-all', { kind: 'showAll' }],
+    ['retry', { kind: 'refresh' }],
+    ['create-task', { kind: 'create' }],
+    ['taskplanner-set-up', { kind: 'setUp' }],
+    ['taskplanner-start', { kind: 'startFocus' }],
+    ['taskplanner-set-up-hide', { kind: 'confirmDismiss' }],
+  ])('routes the pane and band key %s to its action', (key, action) => {
+    expect(pressAction(key, board(STANDARD), null)).toEqual(action);
+  });
+
+  it('routes a move key only while a task is open, and never to its own state', () => {
+    expect(pressAction('move-done', board(STANDARD), 'Backlog')).toEqual({
+      kind: 'move',
+      target: 'Done',
+    });
+    expect(pressAction('move-done', board(STANDARD), null)).toBeNull();
+    expect(pressAction('move-backlog', board(STANDARD), 'Backlog')).toBeNull();
+  });
+
+  it('leaves keys it does not know, or tasks no longer on the board, to the element', () => {
+    expect(pressAction('task-Backlog-9', board(STANDARD), null)).toBeNull();
+    expect(pressAction('toString', board(STANDARD), null)).toBeNull();
+    expect(pressAction('tab-backlog', null, null)).toBeNull();
   });
 });
 
