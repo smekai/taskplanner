@@ -201,7 +201,7 @@ function tabs(style: Style, board: BoardSnapshot, active: string | null): Elemen
     marginTop: 1,
     children: board.states.map((state, index) =>
       style.el.Button({
-        key: tabKey(state.name),
+        key: tabKey(board, state.name),
         label: tabLabel(board, state),
         ...digitHotkey(index),
         ...chrome(style),
@@ -306,6 +306,18 @@ function detailHeading(style: Style, detail: TaskDetail): ChildNode[] {
   ];
 }
 
+function moveButtons(style: Style, board: BoardSnapshot, state: string): ElementNode[] {
+  return moveTargets(board, state).map((target, index) =>
+    style.el.Button({
+      key: moveKey(board, target),
+      label: target,
+      ...digitHotkey(index),
+      ...chrome(style),
+      onPress: ignore,
+    }),
+  );
+}
+
 function detailView(
   style: Style,
   board: BoardSnapshot | null,
@@ -344,16 +356,7 @@ function detailView(
       }),
     );
   }
-  const targets = board && canAct ? moveTargets(board, detail.state) : [];
-  const moves = targets.map((target, index) =>
-    style.el.Button({
-      key: moveKey(target),
-      label: target,
-      ...digitHotkey(index),
-      ...chrome(style),
-      onPress: ignore,
-    }),
-  );
+  const moves = board && canAct ? moveButtons(style, board, detail.state) : [];
   const moveSection: ChildNode[] =
     moves.length === 0
       ? []

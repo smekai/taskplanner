@@ -302,14 +302,20 @@ function isCompletedState(name) {
 function moveTargets(board2, currentState) {
   return board2.states.map((state) => state.name).filter((name) => name !== currentState);
 }
-function moveKey(target) {
-  return `move-${slug(target)}`;
+function stateKeyPart(board2, name) {
+  const part = slug(name);
+  const sharesSlug = board2.states.filter((state) => slug(state.name) === part).length > 1;
+  if (part && !sharesSlug) return part;
+  return `${part}_${board2.states.findIndex((state) => state.name === name)}`;
+}
+function moveKey(board2, target) {
+  return `move-${stateKeyPart(board2, target)}`;
 }
 var NEW_TITLE_KEY = "new-title";
 var NEW_PRIORITY_KEY = "new-priority";
 var NEW_STATE_KEY = "new-state";
-function tabKey(state) {
-  return `tab-${slug(state)}`;
+function tabKey(board2, state) {
+  return `tab-${stateKeyPart(board2, state)}`;
 }
 function taskKey(id) {
   return `task-${id}`;
@@ -336,7 +342,7 @@ function pressAction(key, board2, openState) {
   const fixed = FIXED_PRESSES.get(key);
   if (fixed) return fixed;
   if (!board2) return null;
-  const tab = board2.states.find((state) => tabKey(state.name) === key);
+  const tab = board2.states.find((state) => tabKey(board2, state.name) === key);
   if (tab) return { kind: "tab", state: tab.name };
   const holder = board2.states.find((state) => state.tasks.some((task) => taskKey(task.id) === key));
   if (holder) return { kind: "open", id: key.slice(taskKey("").length), state: holder.name };
@@ -344,7 +350,7 @@ function pressAction(key, board2, openState) {
   return target ? { kind: "move", target } : null;
 }
 function moveTargetForKey(board2, currentState, key) {
-  return moveTargets(board2, currentState).find((target) => moveKey(target) === key) ?? null;
+  return moveTargets(board2, currentState).find((target) => moveKey(board2, target) === key) ?? null;
 }
 function shouldRefreshAfterTool(tool, input) {
   if (TASKPLANNER_WRITE_TOOL.test(tool)) return true;
@@ -1108,7 +1114,7 @@ function tabs(style, board2, active) {
     marginTop: 1,
     children: board2.states.map(
       (state, index) => style.el.Button({
-        key: tabKey(state.name),
+        key: tabKey(board2, state.name),
         label: tabLabel(board2, state),
         ...digitHotkey(index),
         ...chrome(style),
@@ -1208,6 +1214,17 @@ function detailHeading(style, detail2) {
     style.el.Box({ flexDirection: "row", columnGap: 1, children: chips })
   ];
 }
+function moveButtons(style, board2, state) {
+  return moveTargets(board2, state).map(
+    (target, index) => style.el.Button({
+      key: moveKey(board2, target),
+      label: target,
+      ...digitHotkey(index),
+      ...chrome(style),
+      onPress: ignore
+    })
+  );
+}
 function detailView(style, board2, detail2, canAct) {
   const commands = [
     style.el.Button({
@@ -1241,16 +1258,7 @@ function detailView(style, board2, detail2, canAct) {
       })
     );
   }
-  const targets = board2 && canAct ? moveTargets(board2, detail2.state) : [];
-  const moves = targets.map(
-    (target, index) => style.el.Button({
-      key: moveKey(target),
-      label: target,
-      ...digitHotkey(index),
-      ...chrome(style),
-      onPress: ignore
-    })
-  );
+  const moves = board2 && canAct ? moveButtons(style, board2, detail2.state) : [];
   const moveSection = moves.length === 0 ? [] : [
     style.el.Box({
       flexDirection: "column",

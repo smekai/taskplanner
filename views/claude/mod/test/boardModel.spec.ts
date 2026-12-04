@@ -12,6 +12,7 @@ import {
   startDraft,
   joinPath,
   moveKey,
+  tabKey,
   moveTargetForKey,
   moveTargets,
   pickTab,
@@ -271,7 +272,7 @@ describe('moveTargets', () => {
   });
 
   it('maps a move button key back to its state', () => {
-    expect(moveKey('In Progress')).toBe('move-in-progress');
+    expect(moveKey(board(STANDARD), 'In Progress')).toBe('move-in-progress');
     expect(moveTargetForKey(board(STANDARD), 'Next', 'move-in-progress')).toBe('In Progress');
     expect(moveTargetForKey(board(STANDARD), 'Next', 'move-next')).toBeNull();
     expect(moveTargetForKey(board(STANDARD), 'Next', 'tab-backlog')).toBeNull();
@@ -299,6 +300,24 @@ describe('pressAction', () => {
     });
     expect(pressAction('move-done', board(STANDARD), null)).toBeNull();
     expect(pressAction('move-backlog', board(STANDARD), 'Backlog')).toBeNull();
+  });
+
+  it('gives states whose names slug alike keys of their own, so each press reaches its state', () => {
+    const colliding = board({ 'QA / Review': 0, 'QA Review': 0, Готово: 0, Отказ: 0 });
+    const keys = colliding.states.map((state) => tabKey(colliding, state.name));
+
+    expect(new Set(keys).size).toBe(keys.length);
+    expect(keys.map((key) => pressAction(key, colliding, null))).toEqual(
+      colliding.states.map((state) => ({ kind: 'tab', state: state.name })),
+    );
+    expect(pressAction(moveKey(colliding, 'QA Review'), colliding, 'Готово')).toEqual({
+      kind: 'move',
+      target: 'QA Review',
+    });
+  });
+
+  it('keeps readable keys for states whose slugs are unique', () => {
+    expect(tabKey(board(STANDARD), 'In Progress')).toBe('tab-in-progress');
   });
 
   it('leaves keys it does not know, or tasks no longer on the board, to the element', () => {
