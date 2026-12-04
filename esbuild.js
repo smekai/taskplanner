@@ -49,7 +49,11 @@ function syncPlugins() {
     }
   }
 
-  if (production) fs.rmSync(`${mcpServerOut}.map`, { force: true });
+  if (production) {
+    fs.rmSync(`${mcpServerOut}.map`, { force: true });
+    assertDirectorySize(mcpServerOut);
+    assertDirectorySize(boardHtmlOut);
+  }
 
   console.log(
     `[plugins] synced ${pluginRoots.map((root) => path.relative(__dirname, root)).join(', ')}`,
@@ -68,6 +72,7 @@ async function buildBoardUi() {
     sourcesContent: false,
     write: false,
     logLevel: 'silent',
+    plugins: [slimZodPlugin()],
   });
   const js = result.outputFiles[0].text;
   const css = fs.readFileSync(boardCssFile, 'utf8');
@@ -123,6 +128,46 @@ function withoutAjvPlugin() {
   };
 }
 
+// WHY: zod bundles error messages for every language, and the MCP SDK imports zod 3 and
+// zod-to-json-schema only to accept zod 3 schemas. TaskPlanner uses English and zod 4 schemas, and
+// both were most of the server and board bundles, which plugin directories refuse over 256 KiB.
+const ZOD_LOCALES_INDEX = /[\\/]zod[\\/]v4[\\/]locales[\\/]index\.(c?js)$/;
+const ZOD_3_SUPPORT = /^(zod\/v3|zod-to-json-schema)$/;
+const ZOD_3_STUB = `
+const unsupported = () => {
+  throw new Error('zod 3 schemas are not supported in the TaskPlanner bundles.');
+};
+export const object = unsupported;
+export const zodToJsonSchema = unsupported;
+export default { object: unsupported };
+`;
+
+function slimZodPlugin() {
+  return {
+    name: 'slim-zod',
+    setup(build) {
+      build.onLoad({ filter: ZOD_LOCALES_INDEX }, (args) => ({
+        contents: `export { default as en } from './en.${ZOD_LOCALES_INDEX.exec(args.path)[1]}';`,
+        loader: 'js',
+        resolveDir: path.dirname(args.path),
+      }));
+      build.onResolve({ filter: ZOD_3_SUPPORT }, (args) => ({ path: args.path, namespace: 'zod-3-stub' }));
+      build.onLoad({ filter: /.*/, namespace: 'zod-3-stub' }, () => ({ contents: ZOD_3_STUB, loader: 'js' }));
+    },
+  };
+}
+
+const DIRECTORY_FILE_LIMIT = 256 * 1024;
+
+function assertDirectorySize(file) {
+  const bytes = fs.statSync(file).size;
+  if (bytes >= DIRECTORY_FILE_LIMIT) {
+    throw new Error(
+      `${path.relative(__dirname, file)} is ${bytes} bytes; plugin directories refuse files of 256 KiB or more.`,
+    );
+  }
+}
+
 // The board's sources are not in the server's import graph, so the server watcher never sees them change.
 function watchBoardUi() {
   let pending = null;
@@ -167,6 +212,7 @@ async function main() {
     outfile: mcpServerOut,
     plugins: [
       withoutAjvPlugin(),
+      slimZodPlugin(),
       boardUiWatchPlugin(),
       {
         name: 'watch-plugin',
