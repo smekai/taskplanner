@@ -22,7 +22,7 @@ npm run build && npm run typecheck && npm run lint && npm test && npm run valida
 ```
 
 The build rewrites committed files: `views/*/dist/`, `views/*/ui/` and `views/claude/plugin/hooks/register.js`.
-- On Windows a rewrite can differ only in line endings. Restore such a file: `git diff --ignore-cr-at-eol --quiet -- <file>` exits 0, then `git checkout -- <file>`.
+- On Windows `git status` can list a rewritten file whose content matches the commit except for line endings. For each file it lists, run `git diff --ignore-cr-at-eol --quiet -- <file>`. If that exits 0, restore the file with `git checkout -- <file>`.
 - Any other change to a built file is real. Commit it, because CI compares built files with their sources.
 
 ## 2. The Claude plugin directory rules
