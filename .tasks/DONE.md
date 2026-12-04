@@ -1,5 +1,60 @@
 # Done
 
+## TASK-088: TaskPlanner 3.1 release: recurring tasks
+**Priority:** P0 | **Tags:** feature, core, ui, docs | **Epic:** 3.1
+**Updated:** 2026-12-04 10:03
+
+Scope for 3.1. Some work never reaches Done. The daily store-status watch (Claude directory, Cursor Marketplace, Codex directory, VS Code Marketplace, Open VSX, npm) runs every day as the `taskplanner-release-watch` scheduled task, and the board doesn't know about it. 3.1 puts that kind of work on the board.
+
+### Decisions
+- **Model:** a new built-in **Recurring** state (`RECURRING.md`). Tasks in it never leave it. A config migration adds the state to existing boards, the same way Rejected was added.
+- **Schedule:** a cron expression in `**Repeats:**`, evaluated in UTC like every other date on the board. The board shows a task as due when the cron has fired since `**Last run:**`.
+- **Run result:** `**Last run:**` plus a `### Runs` section with the last 7 one-line results. Older lines are trimmed automatically.
+- TaskPlanner doesn't run anything itself. A scheduler (a Claude scheduled task, cron, CI) does the work and records the run through MCP.
+- **Quality gate:** before the release, a code quality pass with the project skill `/code-quality`.
+
+### Phases
+- A. TASK-087: core. The state, the fields, `isDue` and `recordRun`. Done (PR #40).
+- B. TASK-089: MCP tools, including `taskplanner_record_run`. Done (PR #42).
+- C. TASK-090: views (Claude pane and band, MCP-app board, VS Code) and agent instructions. Done (PR #43).
+- D. TASK-091: the daily release watch records its runs on the board as TASK-095. Done (PR #45, first run 2026-11-26).
+- E. TASK-092: skip the write when nothing changed. Already delivered in 3.0 by TASK-077; closed without code.
+- F. TASK-094: code quality pass with `/code-quality`. Done (PRs #48–#51).
+- G. TASK-093: docs and release on every store. Done (PR #52; 3.1.0 on VS Code Marketplace, Open VSX and npm on 2026-12-04).
+
+The LinkedIn announcement (TASK-085) follows the release.
+
+---
+## TASK-093: 3.1 phase G: docs and release 3.1 on every store
+**Priority:** P1 | **Tags:** docs, ci | **Epic:** 3.1
+**Updated:** 2026-12-04 10:19
+
+Phase G of TASK-088. Last in the epic, after phases A–F, including the code quality pass (TASK-094).
+
+- **Docs:**
+  - Root README "How it works" with a recurring task example.
+  - `docs/INSTALL.md` task format and agent workflow.
+  - Per-host READMEs and the VS Code Marketplace README.
+  - Say plainly that cron runs in UTC and that TaskPlanner doesn't run the schedule itself.
+- **Changelog:** a `[3.1.0]` section with the date. Release notes written for users.
+- **Gate:** `npm run release:check` green.
+- **Publish:** VS Code Marketplace, Open VSX, npm `@smekai/taskplanner`, the Claude plugin (repository marketplace; the directory listing is still under review), Cursor and Codex. Tag `v3.1.x`.
+- **Check:** the daily release watch confirms 3.1 is live everywhere.
+
+**Scope narrowed at close (2026-12-04):** this task closes with 3.1.0 live on the VS Code Marketplace, Open VSX and npm, the three repository marketplaces on `main`, and the `v3.1.0` tag. The public directory listings move out: the Codex directory and the Cursor Marketplace to TASK-099, the Claude plugin directory to TASK-098. The all-store check from the release watch is TASK-099's done criterion.
+
+Then TASK-085 (LinkedIn post) can start.
+
+### Plan
+
+- **Docs (PR #52):** root README, `docs/INSTALL.md`, every host README, the VS Code Marketplace page and `mcp/README.md` explain recurring tasks: cron in UTC, a scheduler (not TaskPlanner) starts each run and records it with `taskplanner_record_run`. Codex submission release notes describe 3.1. Review fixes: the `mcp/README.md` task examples had a blank line after the heading, which drops every metadata field; the Codex downgrade case now uses 9.0.0 vs the installed version.
+- **Release 3.1.0** from `bed3a16`: `[3.1.0] - 2026-11-27` in CHANGELOG, `release:check` green. Tag `v3.1.0` at `bed3a16` and GitHub Release "TaskPlanner 3.1.0" with the VSIX attached (2026-12-04).
+- **Checked by hand before publishing:** Claude (pane, band), VS Code (list, task view with last run and history, kanban), Cursor (editor views; Agents Window after a Cursor update fixed plugin loading), Codex (`codex exec` end to end on a temp board, and plain-language board questions).
+- **Published and confirmed:** VS Code Marketplace, Open VSX and npm on 3.1.0; the Claude, Cursor and Codex repository marketplaces read `main`.
+- **Moved out, not done here:** Codex directory (3.1.0 submitted, under review) and Cursor Marketplace (never listed) → TASK-099; Claude plugin directory (refused: mods, local MCP and `.js`/`.ts` need a Verified organization) and stale installed copies → TASK-098.
+- **Other follow-ups:** explicit `workspace_root` must not fall back to another board (3.1.1), a trusted publishing release workflow, TASK-097 (Cursor Agents Window board).
+
+---
 ## TASK-094: 3.1 phase F: code quality pass before the release
 **Priority:** P1 | **Tags:** refactor, testing | **Epic:** 3.1
 **Updated:** 2026-11-26 10:08
@@ -61,6 +116,38 @@ Done, 2026-11-26. Analysed `v3.0.12...HEAD` with lint, `tsc --noUnusedLocals/--n
 **Against the baseline:** tests 515 → 532 (one deleted: a regex check of panel source that the compiler now holds). Lint warnings 2 → 2. Bundles: `extension.js` −74 B, `mcp-server.js` +753 B, `register.js` +1 410 B, from the new group 1 behaviour and explicit index narrowing.
 
 **Deferred:** TASK-096 (type the mod kit test to clear the last 2 lint warnings).
+
+---
+## TASK-091: 3.1 phase D: the daily release watch records its runs on the board
+**Priority:** P1 | **Tags:** setup | **Epic:** 3.1
+**Updated:** 2026-11-26 09:25
+
+Phase D of TASK-088: dogfooding. Starts after TASK-087 and phase B (the `taskplanner_record_run` tool).
+
+- Create a recurring task "Daily store-status watch" in this repo's Recurring state with `Repeats: 0 8 * * *` (UTC). The scheduled task runs at `0 10 * * *` local time: 09:00 UTC in winter (UTC+1) and 08:00 UTC in summer (UTC+2). A UTC schedule of 08:00 fires at or before the run all year, so a finished check is never shown as due.
+- Where the run is recorded (decided 2026-11-25): in the watch's own worktree `C:\Development\smekai\taskplanner-readme-stats`, committed to the daily "README stats" PR. The main checkout and the user's branches stay untouched, and board changes still go through a PR. Accepted cost: `main` shows the watch as due until that PR is merged, and only runs from merged PRs stay in `main`'s history (`history.jsonl` keeps every run).
+- Change the `taskplanner-release-watch` scheduled task prompt (`~/.claude/scheduled-tasks/taskplanner-release-watch/SKILL.md`, outside the repo) to record the run with `taskplanner_record_run` and a one-line result, with a by-hand fallback.
+- After a few days, check that the board shows the watch as not due after each run and as due when a run is missed.
+
+### Plan
+
+Done:
+- **Board (PR #45):** TASK-095 "Daily store-status watch" is in Recurring with `Repeats: 0 8 * * *` UTC. The 10:00 local watch runs at 09:00 UTC in winter and 08:00 in summer, at or after the fire all year.
+- **Scheduled prompt** (`~/.claude/scheduled-tasks/taskplanner-release-watch/SKILL.md`, step 5):
+  - after the README stats script, record the run with `taskplanner_record_run` for TASK-095 in the stats worktree `taskplanner-readme-stats`, with a by-hand fallback;
+  - commit `.tasks/RECURRING.md` with the README;
+  - PR title "README stats and release-watch run";
+  - the run is recorded even when the README marker is missing.
+
+  The report now has a line on how the run was recorded, and the main checkout is still never touched.
+- **Verified by the scheduled run of 2026-11-26 09:07 UTC:**
+  - the run was recorded through the tool, not by hand;
+  - TASK-095 is not due in the stats worktree;
+  - PR #46 "README stats and release-watch run" carries `Last run: 2026-11-26 09:08` and the first Runs line.
+
+  No extra manual run was needed.
+- **Found on the way:** the user's Claude runs the TaskPlanner plugin from this repo folder (directory marketplace `refined-taskplanner`), so the watch's MCP server is whatever the main checkout has checked out.
+- **Still to watch:** over the next days, TASK-095 should read as due on `main` until a stats PR is merged, and as not due in the stats worktree after each run.
 
 ---
 ## TASK-092: 3.1 phase E: skip writing a state file when nothing changed

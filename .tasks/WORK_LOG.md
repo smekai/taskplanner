@@ -15,10 +15,30 @@ Top-level trace of completed work and key decisions. One entry per task moved to
 
 ---
 
+## TASK-088 — 2026-12-04
+**What:** Epic closed: TaskPlanner 3.1 with recurring tasks shipped (phases A–G: TASK-087, 089–094).
+**Outcome:** 3.1.0 on VS Code Marketplace, Open VSX and npm, tagged `v3.1.0`; directory listings continue in TASK-099 (Codex, Cursor) and TASK-098 (Claude).
+
+---
+
+## TASK-093 — 2026-12-04
+**What:** Docs for recurring tasks on every surface, release 3.1.0 from `bed3a16`, hand checks in Claude, VS Code, Cursor and Codex, then publishing.
+**Decisions:** Publish only after checking each host by hand; close with the scope narrowed to what shipped, and move the public directory listings out (TASK-099 for Codex and Cursor, TASK-098 for Claude).
+**Outcome:** VS Code Marketplace, Open VSX and npm on 3.1.0; repository marketplaces read `main`; tag `v3.1.0` and its GitHub Release at `bed3a16`.
+
+---
+
 ## TASK-094 — 2026-11-26
 **What:** 3.1 code-quality pass over `v3.0.12...HEAD`: due-flag and due-count fixes, the new-task state rule moved to core, config/clock/date fixes, `noUncheckedIndexedAccess`, a lint rule against logic in tests, and the VS Code webviews split into page modules.
 **Decisions:** No npx analysis tools and no coverage (lint, tsc and reading are enough); one PR per group (#48, #49, #50, stacked); duplication between harnesses stays allowed.
 **Outcome:** Tests 515 → 532, lint warnings unchanged at 2 (TASK-096), MCP and mod bundles grew slightly from new behaviour.
+
+---
+
+## TASK-091 — 2026-11-26
+**What:** The daily release watch is TASK-095 on the board (`0 8 * * *` UTC) and records each run with `taskplanner_record_run`.
+**Decisions:** Runs are recorded in the watch's own worktree and ride the daily README stats PR, so the main checkout stays untouched; `main` reads as due until that PR merges. 08:00 UTC fits the 10:00 local run in winter and summer.
+**Outcome:** First scheduled run (2026-11-26) recorded through the tool; PR #46 carries it.
 
 ---
 
