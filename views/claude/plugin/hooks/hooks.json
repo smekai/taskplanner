@@ -1,4 +1,4 @@
 {
-  "description": "TaskPlanner board pane and in-progress band for Claude Code (built from mod/src/)",
+  "description": "TaskPlanner board pane and in-progress band for Claude Code (built from views/claude/mod/src/ in the repository)",
   "modules": ["./register.js"]
 }

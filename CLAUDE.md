@@ -22,6 +22,8 @@ npm run release:check    # full pre-release gate
 
 **Code standard:** code and tests follow the `code-quality` skill (`.claude/skills/code-quality/SKILL.md`: simplicity first, A1–A9, AAAAA tests); `/code-quality` also runs a quality pass against it.
 
+**Before a PR:** run the `pre-review` skill (`.claude/skills/pre-review/SKILL.md`): the release gate plus the Claude plugin directory rules. Never create a PR while it fails; commits don't need it.
+
 **Comments:** `npm run lint` fails on comments in `src/`, `mcp/src/`, `views/vscode/src/`, `views/mcp-app/` and `views/claude/mod/src/`; tests are exempt (machine directives exempt; `WHY:` escape hatch). Prefer clearer names over comments.
 
 <!-- TASKPLANNER:START -->
