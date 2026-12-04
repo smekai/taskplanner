@@ -2,15 +2,13 @@
 
 Markdown-based task management for AI agents. This package gives Claude Code skills that read, create, move, plan, and implement tasks stored in `.tasks/` files in your repository.
 
-It is the skills-only listing for Anthropic's plugin directory. The full plugin — MCP tools, a live board pane (`/taskplanner:board`), and a band above the prompt — installs from this repository's marketplace. See [docs/INSTALL.md](https://github.com/smekai/taskplanner/blob/main/docs/INSTALL.md#claude-code-and-claude-desktop). Install one or the other, not both, so skills are not duplicated.
+This is the skills-only package for Anthropic's plugin directory. It declares no MCP server, hooks or scripts: the skills work on the `.tasks/` files with Claude's own file tools, and nothing in it asks you or Claude to add a server.
+
+TaskPlanner also has a separate full plugin, published from the [smekai/taskplanner](https://github.com/smekai/taskplanner) repository, that adds TaskPlanner's own tools and a live board pane. Use one or the other, not both, so the skills don't load twice.
 
 ## Installation
 
-From Anthropic's plugin directory (this package), or from this repository's marketplace for the full plugin:
-
-```
-/plugin install taskplanner --marketplace smekai/taskplanner
-```
+Install it from Anthropic's plugin directory.
 
 ## What's included
 
@@ -18,7 +16,7 @@ From Anthropic's plugin directory (this package), or from this repository's mark
 |-----------|-------------|
 | **Skills** | TaskPlanner, initialize, update, list, next-task, continue-task, and board workflows |
 
-The skills prefer MCP tools when a TaskPlanner server is available, and otherwise operate on `.tasks/` files directly.
+When TaskPlanner's tools are already in the session, from the full plugin, the skills use them; otherwise they read and write the `.tasks/` files directly.
 
 ## Usage
 

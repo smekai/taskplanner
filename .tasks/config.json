@@ -1,6 +1,6 @@
 {
   "version": 4,
-  "taskplannerVersion": "3.1.13",
+  "taskplannerVersion": "3.1.14",
   "upgradeChecks": [
     "3.0"
   ],

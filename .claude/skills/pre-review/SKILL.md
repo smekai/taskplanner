@@ -49,7 +49,8 @@ The rules come from three places:
 | Accepted file types only: Markdown, text, JSON, YAML, and PNG, JPEG, GIF, WebP or ICO images. No `.js`, `.html`, top-level `bin/`, or symlinks. | script |
 | Each file is under 256 KiB, and there are at most 512 files. | script |
 | Listing icon `.claude-plugin/icon.png` is square, 512–2048 px and under 2 MB. | script |
-| `README.md` has at least 40 words outside code blocks; it points users to the repository marketplace for the full plugin. | script (word count), read |
+| `README.md` has at least 40 words outside code blocks. It may name the full plugin and its repository, but gives no install command or link to install steps for it. | script (word count), read |
+| No Markdown file tells Claude or the user to add an MCP server or install another plugin: no `@smekai/taskplanner`, `claude mcp add`, `/plugin install`, `/plugin marketplace add`, `--marketplace`, `mcpServers` or `INSTALL.md`. The directory refuses text that adds a server the plugin doesn't declare. | script |
 | No credentials anywhere in the folder. | read |
 | No download-and-run command (`npx`, `bunx`, `uvx`, `pnpm dlx`, `yarn dlx`, `pipx run`) in any Markdown file. | script |
 | `claude plugin validate --strict views/claude/plugin` passes. | script (in `release:check`) |
