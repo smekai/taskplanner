@@ -11,21 +11,27 @@ const repo = path.resolve(__dirname, '..');
 const pluginHosts = ['claude', 'cursor', 'codex'];
 const pluginRoot = (host) =>
   host === 'claude' ? path.join(repo, 'views', 'claude', 'plugin') : path.join(repo, 'views', host);
+const claudeFullRoot = path.join(repo, 'views', 'claude', 'full');
+const mcpBundleRoots = [claudeFullRoot, path.join(repo, 'views', 'cursor'), path.join(repo, 'views', 'codex')];
 const mcpServerPath = path.join(repo, 'mcp', 'src', 'server.ts');
 const projectConfigPath = path.join(repo, '.tasks', 'config.json');
 const mcpPackagePath = path.join(repo, 'mcp', 'package.json');
 const bundlePaths = [
   path.join(repo, 'mcp', 'dist', 'mcp-server.js'),
-  ...pluginHosts.map((host) => path.join(pluginRoot(host), 'dist', 'mcp-server.js')),
+  ...mcpBundleRoots.map((root) => path.join(root, 'dist', 'mcp-server.js')),
 ];
 const versionTextPaths = [path.join(pluginRoot('codex'), '.codex-plugin', 'submission.json')];
-const pluginManifestPaths = pluginHosts.map((host) =>
-  path.join(pluginRoot(host), `.${host}-plugin`, 'plugin.json'),
-);
+const pluginManifestPaths = [
+  ...pluginHosts.map((host) => path.join(pluginRoot(host), `.${host}-plugin`, 'plugin.json')),
+  path.join(claudeFullRoot, '.claude-plugin', 'plugin.json'),
+];
 const versionedSkills = ['taskplanner', 'initialize-taskplanner', 'update-taskplanner'];
-const skillVersionPaths = pluginHosts.flatMap((host) =>
-  versionedSkills.map((skill) => path.join(pluginRoot(host), 'skills', skill, 'SKILL.md')),
-);
+const skillVersionPaths = [
+  ...pluginHosts.flatMap((host) =>
+    versionedSkills.map((skill) => path.join(pluginRoot(host), 'skills', skill, 'SKILL.md')),
+  ),
+  ...versionedSkills.map((skill) => path.join(claudeFullRoot, 'skills', skill, 'SKILL.md')),
+];
 const pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf8'));
 const previousVersion = pkg.version;
 

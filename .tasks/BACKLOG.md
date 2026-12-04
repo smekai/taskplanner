@@ -1,5 +1,22 @@
 # Backlog
 
+## TASK-100: Claude: restore the full plugin in the directory after Verified
+**Priority:** P2 | **Tags:** setup, ci
+**Updated:** 2026-12-04 20:42
+
+Follow-up to TASK-098. The directory package under `views/claude/plugin` ships skills only so an unverified organization can list; the full plugin (pane, band, local MCP server) lives in `views/claude/full` for the repository marketplace.
+
+**Start when** the Anthropic developer portal shows the organization as Verified (mods, local MCP servers, and `.js`/`.html` accepted).
+
+**Steps:**
+1. Move `views/claude/full` back into `views/claude/plugin` (manifest with `mcpServers`, hooks, dist, ui, disclosures README).
+2. Point `.claude-plugin/marketplace.json` `source` back at `./views/claude/plugin`.
+3. Undo the build/version/validator split that treated the two folders separately (esbuild, bump-version, validate-versions, validate-claude-plugin, CI).
+4. Re-run `npm run release:check` and the `pre-review` skill, then Re-validate in the portal.
+
+**Done when** the Claude plugin directory serves a version that includes the board pane and the MCP server, and repository-marketplace installs still work from the same folder.
+
+---
 ## TASK-099: Directory listings: 3.1 in the Codex directory and the Cursor Marketplace
 **Priority:** P2 | **Tags:** setup, ci
 **Updated:** 2026-12-04 10:19

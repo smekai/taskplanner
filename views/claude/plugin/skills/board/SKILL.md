@@ -1,6 +1,6 @@
 ---
 name: board
-description: Show the TaskPlanner board for the current repository. Use when the user asks to open, show, or look at the task board, kanban, or what is in progress. In Claude Code the board pane opens directly and this skill does not run.
+description: Show the TaskPlanner board for the current repository. Use when the user asks to open, show, or look at the task board, kanban, or what is in progress. Where the full Claude plugin is installed, the board pane opens directly and this skill does not run.
 ---
 
 # Show the TaskPlanner Board
