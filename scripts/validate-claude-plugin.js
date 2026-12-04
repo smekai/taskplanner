@@ -28,6 +28,7 @@ const AGENT_NOTE = /(^|\/)(CLAUDE|CLAUDE\.local|AGENTS)\.md$|(^|\/)\.claude\/rul
 const DIRECTORY_ACCEPTED_FILE = /\.(md|txt|json|ya?ml|png|jpe?g|gif|webp|ico)$/i;
 const FULL_ACCEPTED_FILE = /\.(md|txt|json|ya?ml|png|jpe?g|gif|webp|ico|js|html)$/i;
 const PACKAGE_LAUNCHER = /\b(npx|bunx|uvx|pnpm dlx|yarn dlx|pipx run)\b/;
+const SERVER_SETUP = /@smekai\/taskplanner|claude mcp add|\/plugin (install|marketplace add)|--marketplace|mcpServers|INSTALL\.md/;
 const PLUGIN_ROOT_VARIABLE = '${CLAUDE_PLUGIN_ROOT}';
 const UNFOLLOWABLE_COMMAND = /[$`*]|\.\./;
 const ONE_LINE_REGISTRATION = /^\s*on\((["'])[\w.:*!-]+\1,( \{[^{}]*\},)? \w+\)(\.catch\(\w+\))?;$/;
@@ -144,6 +145,14 @@ function checkDirectoryPackage(failures) {
       `${directoryPluginDir}/.claude-plugin/plugin.json declares mcpServers; the directory package must stay skills-only until the organization is Verified.`,
     );
   }
+  for (const file of shippedFiles(directoryPluginDir).filter((name) => name.endsWith('.md'))) {
+    const setup = SERVER_SETUP.exec(fs.readFileSync(path.join(root, directoryPluginDir, file), 'utf8'));
+    if (setup) {
+      failures.push(
+        `${directoryPluginDir}/${file} mentions "${setup[0]}"; the directory package must not tell Claude or the user to add an MCP server or install another plugin. Name the full plugin without its address or install command.`,
+      );
+    }
+  }
   if (fs.existsSync(path.join(root, directoryPluginDir, 'hooks'))) {
     failures.push(`${directoryPluginDir}/hooks must not ship in the directory package.`);
   }
@@ -243,7 +252,7 @@ function checkDirectoryRules() {
   for (const failure of failures) console.error(`[claude-plugin] ERROR: ${failure}`);
   if (failures.length > 0) process.exit(1);
   console.log(
-    '[claude-plugin] Directory rules hold: skills-only package in views/claude/plugin, full plugin in views/claude/full, file types, sizes, hooks, command paths, one-line registrations, no permission hook, literal MCP tool names, no ajv in the server, listing icon.',
+    '[claude-plugin] Directory rules hold: skills-only package in views/claude/plugin with no server-setup text, full plugin in views/claude/full, file types, sizes, hooks, command paths, one-line registrations, no permission hook, literal MCP tool names, no ajv in the server, listing icon.',
   );
 }
 
