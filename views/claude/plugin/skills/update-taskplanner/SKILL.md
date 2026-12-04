@@ -5,7 +5,7 @@ description: Synchronize an existing TaskPlanner project with the installed skil
 
 # Update TaskPlanner Project
 
-<!-- TASKPLANNER:VERSION:3.1.6 -->
+<!-- TASKPLANNER:VERSION:3.1.7 -->
 
 ## Compare versions
 

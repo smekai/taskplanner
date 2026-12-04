@@ -2,7 +2,7 @@
 
 ## TASK-098: Claude: ship TaskPlanner versions to Claude users (plugin directory and updates)
 **Priority:** P1 | **Tags:** setup, ci
-**Updated:** 2026-12-04 11:31
+**Updated:** 2026-12-04 13:57
 
 Getting a new version to Claude users doesn't work yet. Two problems seen while releasing 3.1.0 (2026-12-04):
 
@@ -25,8 +25,10 @@ Done when Claude users can get the current version in a documented way, and the 
 - **Plugin folder ships only runtime files:** root moves to `views/claude/plugin/` (marketplace source updated); `mod/src`, `mod/test`, `tsconfig.json` and the folder note stay outside. The kit test runs on a temp copy.
 - **Mod in the validator's form:** no closures capturing `$`; buttons carry keys and the `ui.press` hook routes them to top-level functions taking `$`; one `on(...)` per line.
 - **README:** disclosures under the finding headings (tools called without the model, data read/sent, prompts submitted, hooks).
-- **Docs:** how repository-marketplace installs get updates (auto-update off by default).
-- **Checks:** `validate-claude-plugin.js` enforces file size/count, no `.ts`/`CLAUDE.md` in the plugin folder, one-line registrations, every `$` call "via" a function.
+- **Docs:** how repository-marketplace installs get updates (auto-update off by default), and local-clone installs (pull the clone, reload).
+- **Checks:** `validate-claude-plugin.js` enforces file size/count, no `.ts`/`CLAUDE.md` in the plugin folder, one-line registrations; `--static` runs in CI. Added after #55: the name stays `taskplanner`, accepted file types only, no `bin/` or symlinks, command paths use only `${CLAUDE_PLUGIN_ROOT}`, CRLF-safe registration check.
+- **Submission:** a submission can't change its folder, so the one on `views/claude` is withdrawn and `views/claude/plugin` submitted anew; `.js`/`.html` and >500 KiB text need Verified, requested in the portal.
+- **Gate:** every PR first passes the `pre-review` skill (`.claude/skills/pre-review/SKILL.md`): `release:check` plus the directory rules table.
 - **Risks:** stubbing zod v3 compat (covered by the MCP smoke test); key-based press routing must keep every pane and band action (kit test + hand check).
 
 ---

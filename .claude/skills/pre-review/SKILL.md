@@ -1,0 +1,58 @@
+---
+name: pre-review
+description: The check every TaskPlanner pull request passes before it is created - the full release gate, then the rules Anthropic's plugin directory applies to the Claude plugin in views/claude/plugin. Run it before every `gh pr create` or request for review in this repository, and never create a PR while it fails. Commits don't need it.
+---
+
+# Pre-review: the gate before a pull request
+
+Run this before creating a PR or asking for a review. Commits don't need it. A PR is never created while a row below fails: fix it, then run the skill again.
+
+## 1. The gate
+
+```bash
+npm run release:check
+```
+
+It builds, type-checks, lints, runs the tests and checks the version markers. It validates the Cursor, Codex and Claude plugins; for Claude that is the directory rules, `claude plugin validate --strict` and the mod kit test. It also packs the Codex skills and smoke-tests the npm package.
+
+It needs Claude Code 2.1.287 or later. Without it, run the parts that don't need Claude, and mark the rest as skipped:
+
+```bash
+npm run build && npm run typecheck && npm run lint && npm test && npm run validate:versions && npm run validate:claude-plugin:static
+```
+
+The build rewrites committed files: `views/*/dist/`, `views/*/ui/` and `views/claude/plugin/hooks/register.js`.
+- On Windows a rewrite can differ only in line endings. Restore such a file: `git diff --ignore-cr-at-eol --quiet -- <file>` exits 0, then `git checkout -- <file>`.
+- Any other change to a built file is real. Commit it, because CI compares built files with their sources.
+
+## 2. The Claude plugin directory rules
+
+Anthropic's plugin directory reads only `views/claude/plugin` on `main`. The rules come from three places:
+- the [pre-submission checklist](https://claude.com/docs/plugins/pre-submission-checklist);
+- the [submission guide](https://claude.com/docs/plugins/submit);
+- the developer portal's findings on TaskPlanner's submissions.
+
+*script* rows are checked by `npm run validate:claude-plugin:static`, which also runs in CI. *read* rows need you to look at the diff.
+
+| Rule | How |
+| --- | --- |
+| The plugin folder stays `views/claude/plugin`. A submission can't change its folder: moving it means withdrawing the submission and submitting again. | read |
+| `name` in `.claude-plugin/plugin.json` stays `taskplanner`, because the submission is bound to it. `license` stays set. | script (name), read (license) |
+| The folder holds only what ships: no sources (`.ts`), tests, configs (`tsconfig.json`), `CLAUDE.md`, `AGENTS.md` or `.claude/rules`. | script |
+| Accepted file types only: Markdown, text, JSON, YAML, and PNG, JPEG, GIF, WebP or ICO images. `.js` and `.html` are accepted only because the organization is Verified. No top-level `bin/`, no symlinks. | script |
+| Each file is under 256 KiB, and there are at most 512 files. Over 500 KiB of non-image text in total also needs Verified. | script (size, count), read (total) |
+| `hooks/hooks.json` lists the mod in `modules`. Command and module paths in it and in `plugin.json`'s `mcpServers` use no variable but `${CLAUDE_PLUGIN_ROOT}`, and no `$(`, backtick, wildcard or `..`. | script |
+| Mod form, so the validator can follow every `$` call: `$.noun.method(...)` written in full; `$` never aliased or destructured; `$` passed only to top-level functions, and closures only as `() => fn($, …)`; event names as string literals; each `on()` registration on one line with a named handler. | script (registrations), read (the `views/claude/mod/src/register.ts` diff) |
+| In `claude plugin validate --json views/claude/plugin`, the `calls:` note lists each `$` call "via" a top-level function, or the call sits directly in a registered handler. A call with neither comes from a closure. | read |
+| No `tool.check` hook, and `$.mcp.call` takes only literal tool names. | script |
+| The server bundle has no ajv remote schema and no `new Function`. | script |
+| The listing icon `.claude-plugin/icon.png` is square, 512–2048 px and under 2 MB. | script |
+| `README.md` has at least 40 words outside code blocks. Everything the mod does is listed under its heading in "What the board pane does": every `$` API it uses, each tool it calls itself, each prompt it submits, each hook, and everything it reads or sends. The security scan rejects behaviour the README doesn't disclose. | read |
+| No credentials anywhere in the folder. | read |
+| `claude plugin validate --strict views/claude/plugin` passes. | script (in `release:check`) |
+
+The reviewer holds two things for a look, and neither is a failure: the minified server bundle, and `node ${CLAUDE_PLUGIN_ROOT}/dist/mcp-server.js`, which the validator doesn't follow.
+
+## 3. The report
+
+Report every row as **pass**, **fail** or **skipped** (and why), plus the gate's test count. Any fail blocks the PR. Put the table in the PR body under **Checks**.

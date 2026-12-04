@@ -15,10 +15,14 @@ const pluginDir = path.join('views', 'claude', 'plugin');
 const kitTest = path.join('views', 'claude', 'mod', 'test', 'pane.test.ts');
 const claude = process.env.CLAUDE_BIN || 'claude';
 
+const SUBMITTED_NAME = 'taskplanner';
 const DIRECTORY_FILE_LIMIT = 256 * 1024;
 const DIRECTORY_FILE_COUNT_LIMIT = 512;
 const SOURCE_FILE = /\.(ts|tsx|mts|cts)$/;
 const AGENT_NOTE = /(^|\/)(CLAUDE|CLAUDE\.local|AGENTS)\.md$|(^|\/)\.claude\/rules\//;
+const ACCEPTED_FILE = /\.(md|txt|json|ya?ml|png|jpe?g|gif|webp|ico|js|html)$/i;
+const PLUGIN_ROOT_VARIABLE = '${CLAUDE_PLUGIN_ROOT}';
+const UNFOLLOWABLE_COMMAND = /[$`*]|\.\./;
 const ONE_LINE_REGISTRATION = /^\s*on\((["'])[\w.:*!-]+\1,( \{[^{}]*\},)? \w+\)(\.catch\(\w+\))?;$/;
 
 function run(args, { quiet = false } = {}) {
@@ -62,18 +66,58 @@ function checkShippedFiles(failures) {
     failures.push(`the plugin folder holds ${files.length} files; the directory accepts ${DIRECTORY_FILE_COUNT_LIMIT}.`);
   }
   for (const file of files) {
-    const bytes = fs.statSync(path.join(root, pluginDir, file)).size;
-    if (bytes >= DIRECTORY_FILE_LIMIT) {
-      failures.push(`${file} is ${bytes} bytes; the directory refuses files of 256 KiB or more.`);
+    const stats = fs.lstatSync(path.join(root, pluginDir, file));
+    if (stats.isSymbolicLink()) {
+      failures.push(`${file} is a symlink; the directory refuses links in the plugin folder.`);
+    }
+    if (stats.size >= DIRECTORY_FILE_LIMIT) {
+      failures.push(`${file} is ${stats.size} bytes; the directory refuses files of 256 KiB or more.`);
     }
     if (SOURCE_FILE.test(file) || AGENT_NOTE.test(file)) {
       failures.push(`${file} ships in the plugin folder; keep sources, tests and agent notes outside it.`);
+    } else if (!ACCEPTED_FILE.test(file)) {
+      failures.push(
+        `${file} is a file type the directory doesn't accept; it takes Markdown, text, JSON, YAML and images, and .js and .html from Verified organizations.`,
+      );
+    }
+    if (file.startsWith('bin/')) {
+      failures.push(`${file} is in a top-level bin/ folder; claude.ai and Cowork refuse to install such a plugin.`);
+    }
+  }
+}
+
+function commandStrings(value, key = '') {
+  if (typeof value === 'string') return ['command', 'args', 'modules'].includes(key) ? [value] : [];
+  if (Array.isArray(value)) return value.flatMap((item) => commandStrings(item, key));
+  if (value && typeof value === 'object') {
+    return Object.entries(value).flatMap(([childKey, child]) => commandStrings(child, childKey));
+  }
+  return [];
+}
+
+function readPluginJson(...segments) {
+  return JSON.parse(fs.readFileSync(path.join(root, pluginDir, ...segments), 'utf8'));
+}
+
+function checkManifests(failures) {
+  const manifest = readPluginJson('.claude-plugin', 'plugin.json');
+  if (manifest.name !== SUBMITTED_NAME) {
+    failures.push(
+      `.claude-plugin/plugin.json names the plugin "${manifest.name}"; the directory submission is bound to "${SUBMITTED_NAME}".`,
+    );
+  }
+  const hooks = readPluginJson('hooks', 'hooks.json');
+  for (const command of [...commandStrings(manifest), ...commandStrings(hooks)]) {
+    if (UNFOLLOWABLE_COMMAND.test(command.replaceAll(PLUGIN_ROOT_VARIABLE, ''))) {
+      failures.push(
+        `"${command}" in a command or module path uses a variable other than ${PLUGIN_ROOT_VARIABLE}, a substitution, a wildcard or "..", which the directory can't follow.`,
+      );
     }
   }
 }
 
 function checkRegistrations(failures, bundle) {
-  for (const line of bundle.split('\n')) {
+  for (const line of bundle.split(/\r?\n/)) {
     if (/\bon\(/.test(line) && !ONE_LINE_REGISTRATION.test(line)) {
       failures.push(`hooks/register.js has a registration the directory cannot follow: "${line.trim()}".`);
     }
@@ -86,6 +130,7 @@ function checkRegistrations(failures, bundle) {
 function checkDirectoryRules() {
   const failures = [];
   checkShippedFiles(failures);
+  checkManifests(failures);
   const bundle = fs.readFileSync(path.join(root, pluginDir, 'hooks', 'register.js'), 'utf8');
   checkRegistrations(failures, bundle);
   if (/["']tool\.check["']/.test(bundle)) {
@@ -119,7 +164,7 @@ function checkDirectoryRules() {
   for (const failure of failures) console.error(`[claude-plugin] ERROR: ${failure}`);
   if (failures.length > 0) process.exit(1);
   console.log(
-    '[claude-plugin] Directory rules hold: shipped files, one-line registrations, no permission hook, literal MCP tool names, no ajv in the server, listing icon.',
+    '[claude-plugin] Directory rules hold: plugin name, shipped files and their types, command paths, one-line registrations, no permission hook, literal MCP tool names, no ajv in the server, listing icon.',
   );
 }
 
