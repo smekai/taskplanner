@@ -108,7 +108,12 @@ The mod calls two tools with `$.mcp.call`, on this plugin's own server (`taskpla
 - The session's folder and root, the surfaces attached to it, and the Claude Code version.
 - This plugin's own store (`$.store`), for the folders where you hid the setup band.
 
-None of it leaves your machine. The only place any of it goes is the two tool calls above: the task ID, title, priority and state you chose, and the board folder, sent to this plugin's own MCP server on your machine.
+It goes to two places, and only when you press a button:
+
+- **This plugin's own MCP server, on your machine.** The two tool calls above send the board folder, a task's ID and the state you picked, or the title, priority and state you typed for a new task. Nothing else from `.tasks/` is sent, and the server writes only `.tasks/`.
+- **Claude, in a prompt you see.** **Start with Claude** and the band's **Start** submit a prompt that holds the task's ID and title; **Edit with Claude** puts them in the prompt box. The exact texts are under "What the mod puts in the prompts it submits". No other field of a task (description, tags, priority, plan) and no other file is put in a prompt.
+
+The session details and the store stay inside the mod: they only decide what the pane shows.
 
 ### What the mod reads from the conversation, and where it goes
 
@@ -139,7 +144,7 @@ Start a new session after editing the file. The rule also lets Claude itself mov
 
 The mod submits a prompt (`$.prompt.submit`) only when you press one of these buttons. The prompt is this fixed text plus the task's ID and title from `.tasks/`, and nothing else from the conversation or your files:
 
-- **Start with Claude** and the band's **Start**: `Work on TASK-… (title) following the TaskPlanner workflow.`, or `Continue TASK-… (title) following the TaskPlanner workflow.` for a task in progress.
+- **Start with Claude** and the band's **Start**: `Work on TASK-… (title) following the TaskPlanner workflow.`; `Continue TASK-… (title) following the TaskPlanner workflow.` for a task in progress; `Run recurring task TASK-… (title) now, then record the result with taskplanner_record_run. Do not move it to Done.` for a recurring task.
 - **Set up**: `Set up TaskPlanner in this repository with the initialize-taskplanner skill.`
 - **Edit with Claude** only puts `Update TASK-… (title): ` in the prompt box. You finish it and send it yourself.
 
