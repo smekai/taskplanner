@@ -38,10 +38,11 @@ Anthropic's plugin directory reads only `views/claude/plugin` on `main`. The rul
 | --- | --- |
 | The plugin folder stays `views/claude/plugin`. A submission can't change its folder: moving it means withdrawing the submission and submitting again. | read |
 | `name` in `.claude-plugin/plugin.json` stays `taskplanner`, because the submission is bound to it. `license` stays set. | script (name), read (license) |
-| The folder holds only what ships: no sources (`.ts`), tests, configs (`tsconfig.json`), `CLAUDE.md`, `AGENTS.md` or `.claude/rules`. | script |
+| The folder holds only what ships: no sources (`.ts`), tests (`*.test.*`, `*.spec.*`, `tests/`), configs (`tsconfig*.json`), `CLAUDE.md`, `AGENTS.md` or `.claude/rules`. | script |
 | Accepted file types only: Markdown, text, JSON, YAML, and PNG, JPEG, GIF, WebP or ICO images. `.js` and `.html` are accepted only because the organization is Verified. No top-level `bin/`, no symlinks. | script |
-| Each file is under 256 KiB, and there are at most 512 files. Over 500 KiB of non-image text in total also needs Verified. | script (size, count), read (total) |
-| `hooks/hooks.json` lists the mod in `modules`. Command and module paths in it and in `plugin.json`'s `mcpServers` use no variable but `${CLAUDE_PLUGIN_ROOT}`, and no `$(`, backtick, wildcard or `..`. | script |
+| Each file is under 256 KiB, and there are at most 512 files. | script |
+| Verified organization: the `.js` and `.html` files and over 500 KiB of non-image text in total are accepted only from one. A PR can't grant this, so report it as **pending** until the portal shows the organization as Verified. | portal |
+| `hooks/hooks.json` lists the mod (`./register.js`) in `modules`, and every listed module is a file in `hooks/`. Command and module paths in it and in `plugin.json`'s `mcpServers` use no variable but `${CLAUDE_PLUGIN_ROOT}`, and no `$(`, backtick, wildcard or `..`. | script |
 | Mod form, so the validator can follow every `$` call: `$.noun.method(...)` written in full; `$` never aliased or destructured; `$` passed only to top-level functions, and closures only as `() => fn($, …)`; event names as string literals; each `on()` registration on one line with a named handler. | script (registrations), read (the `views/claude/mod/src/register.ts` diff) |
 | In `claude plugin validate --json views/claude/plugin`, the `calls:` note lists each `$` call "via" a top-level function, or the call sits directly in a registered handler. A call with neither comes from a closure. | read |
 | No `tool.check` hook, and `$.mcp.call` takes only literal tool names. | script |
@@ -55,4 +56,8 @@ The reviewer holds two things for a look, and neither is a failure: the minified
 
 ## 3. The report
 
-Report every row as **pass**, **fail** or **skipped** (and why), plus the gate's test count. Any fail blocks the PR. Put the table in the PR body under **Checks**.
+Report every row as **pass**, **fail**, **skipped** (and why) or **pending**, plus the gate's test count.
+- Any **fail** blocks the PR.
+- **pending** is only for *portal* rows. A pending row doesn't block a PR. It blocks submitting the plugin to the directory, which waits until the portal shows the prerequisite met.
+
+Put the table in the PR body under **Checks**.

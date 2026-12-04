@@ -19,6 +19,9 @@ const SUBMITTED_NAME = 'taskplanner';
 const DIRECTORY_FILE_LIMIT = 256 * 1024;
 const DIRECTORY_FILE_COUNT_LIMIT = 512;
 const SOURCE_FILE = /\.(ts|tsx|mts|cts)$/;
+const DEVELOPMENT_FILE = /(^|\/)tsconfig[^/]*\.json$|\.(test|spec)\.[cm]?[jt]sx?$|(^|\/)(tests?|__tests__)\//;
+const MOD_MODULE = './register.js';
+const GIT_LINK_MODES = new Set(['120000', '160000']);
 const AGENT_NOTE = /(^|\/)(CLAUDE|CLAUDE\.local|AGENTS)\.md$|(^|\/)\.claude\/rules\//;
 const ACCEPTED_FILE = /\.(md|txt|json|ya?ml|png|jpe?g|gif|webp|ico|js|html)$/i;
 const PLUGIN_ROOT_VARIABLE = '${CLAUDE_PLUGIN_ROOT}';
@@ -60,7 +63,19 @@ function shippedFiles() {
     .map((file) => file.slice(pluginDir.length + 1).replaceAll('\\', '/'));
 }
 
+function trackedLinks() {
+  const listed = spawnSync('git', ['ls-files', '--stage', '--', pluginDir], { cwd: root, encoding: 'utf8' });
+  if (listed.status !== 0) throw new Error(`git ls-files failed: ${listed.stderr}`);
+  return listed.stdout
+    .split('\n')
+    .filter((line) => GIT_LINK_MODES.has(line.split(' ')[0]))
+    .map((line) => line.split('\t')[1].slice(pluginDir.length + 1));
+}
+
 function checkShippedFiles(failures) {
+  for (const file of trackedLinks()) {
+    failures.push(`${file} is a symlink or submodule in Git; the directory refuses links in the plugin folder.`);
+  }
   const files = shippedFiles();
   if (files.length > DIRECTORY_FILE_COUNT_LIMIT) {
     failures.push(`the plugin folder holds ${files.length} files; the directory accepts ${DIRECTORY_FILE_COUNT_LIMIT}.`);
@@ -73,8 +88,8 @@ function checkShippedFiles(failures) {
     if (stats.size >= DIRECTORY_FILE_LIMIT) {
       failures.push(`${file} is ${stats.size} bytes; the directory refuses files of 256 KiB or more.`);
     }
-    if (SOURCE_FILE.test(file) || AGENT_NOTE.test(file)) {
-      failures.push(`${file} ships in the plugin folder; keep sources, tests and agent notes outside it.`);
+    if (SOURCE_FILE.test(file) || DEVELOPMENT_FILE.test(file) || AGENT_NOTE.test(file)) {
+      failures.push(`${file} ships in the plugin folder; keep sources, tests, configs and agent notes outside it.`);
     } else if (!ACCEPTED_FILE.test(file)) {
       failures.push(
         `${file} is a file type the directory doesn't accept; it takes Markdown, text, JSON, YAML and images, and .js and .html from Verified organizations.`,
@@ -107,6 +122,15 @@ function checkManifests(failures) {
     );
   }
   const hooks = readPluginJson('hooks', 'hooks.json');
+  const modules = Array.isArray(hooks.modules) ? hooks.modules : [];
+  if (!modules.includes(MOD_MODULE)) {
+    failures.push(`hooks/hooks.json doesn't load the mod; its modules must list "${MOD_MODULE}".`);
+  }
+  for (const module of modules) {
+    if (!fs.existsSync(path.join(root, pluginDir, 'hooks', module))) {
+      failures.push(`hooks/hooks.json loads "${module}", which isn't in the plugin's hooks/ folder.`);
+    }
+  }
   for (const command of [...commandStrings(manifest), ...commandStrings(hooks)]) {
     if (UNFOLLOWABLE_COMMAND.test(command.replaceAll(PLUGIN_ROOT_VARIABLE, ''))) {
       failures.push(
@@ -164,7 +188,7 @@ function checkDirectoryRules() {
   for (const failure of failures) console.error(`[claude-plugin] ERROR: ${failure}`);
   if (failures.length > 0) process.exit(1);
   console.log(
-    '[claude-plugin] Directory rules hold: plugin name, shipped files and their types, command paths, one-line registrations, no permission hook, literal MCP tool names, no ajv in the server, listing icon.',
+    '[claude-plugin] Directory rules hold: plugin name, shipped files and their types, no links, hooks.json loads the mod, command paths, one-line registrations, no permission hook, literal MCP tool names, no ajv in the server, listing icon.',
   );
 }
 
