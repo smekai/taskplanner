@@ -7,7 +7,7 @@
   "plugins": [
     {
       "name": "taskplanner",
-      "source": "./views/claude",
+      "source": "./views/claude/plugin",
       "description": "Task-first AI workflows over markdown tasks in your repo: MCP tools, skills, and a /taskplanner:board pane.",
       "category": "productivity"
     }

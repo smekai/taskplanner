@@ -6,6 +6,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+- The MCP server and the board in MCP hosts are less than half their size (server 514 KB → 241 KB, board 409 KB → 211 KB), in the npm package and every plugin: they no longer carry zod's error messages in other languages or zod 3 support that TaskPlanner never used (TASK-098).
+- The Claude plugin is ready for Anthropic's plugin directory: its folder now holds only what ships, the board pane's mod is written in the form the directory checks, and its README says exactly what the mod reads, calls and sends. The install guide explains how to turn on updates for the Claude plugin, which Claude Code leaves off for repository marketplaces (TASK-098).
+
 ## [3.1.0] - 2026-11-27
 
 TaskPlanner 3.1: recurring tasks. Work that never finishes, such as a daily check, now lives on the board in a new **Recurring** state with a cron schedule in UTC, its last run and its last 7 results. The Claude pane, the board in MCP hosts and the VS Code views show what is due, and agents record each run with the new `taskplanner_record_run` tool. TaskPlanner doesn't run the schedule itself: a scheduler you already have (a Claude scheduled task, cron, CI) does. Also in this release: the Claude Code band can be closed for good, the Claude pane leaves its writes to your permission rules, a smaller MCP server and a new README with an install guide per host.

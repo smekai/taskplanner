@@ -1,17 +1,25 @@
 /**
  * Validates the Claude Code plugin with Claude Code itself: the manifest, the marketplace, the
  * mod's hooks module, and the mod's kit tests. Needs a `claude` CLI new enough to load mods
- * (set CLAUDE_BIN to use one that is not on PATH). CI has no Claude CLI, so this runs in
- * `release:check` only.
+ * (set CLAUDE_BIN to use one that is not on PATH). CI has no Claude CLI, so it runs only the
+ * directory rules (`--static`); `release:check` runs everything.
  */
 const { spawnSync } = require('child_process');
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
 
 const MIN_VERSION = [2, 1, 287];
 const root = path.resolve(__dirname, '..');
-const pluginDir = path.join('views', 'claude');
+const pluginDir = path.join('views', 'claude', 'plugin');
+const kitTest = path.join('views', 'claude', 'mod', 'test', 'pane.test.ts');
 const claude = process.env.CLAUDE_BIN || 'claude';
+
+const DIRECTORY_FILE_LIMIT = 256 * 1024;
+const DIRECTORY_FILE_COUNT_LIMIT = 512;
+const SOURCE_FILE = /\.(ts|tsx|mts|cts)$/;
+const AGENT_NOTE = /(^|\/)(CLAUDE|CLAUDE\.local|AGENTS)\.md$|(^|\/)\.claude\/rules\//;
+const ONE_LINE_REGISTRATION = /^\s*on\((["'])[\w.:*!-]+\1,( \{[^{}]*\},)? \w+\)(\.catch\(\w+\))?;$/;
 
 function run(args, { quiet = false } = {}) {
   const result = spawnSync(claude, args, {
@@ -34,11 +42,52 @@ function isAtLeast(version, minimum) {
   return true;
 }
 
-// Anthropic's directory blocks a mod that answers permission checks itself, and the listing
-// icon is read once, at the first save of a submission. Checked here so neither regresses.
+function shippedFiles() {
+  const listed = spawnSync(
+    'git',
+    ['ls-files', '--cached', '--others', '--exclude-standard', '--', pluginDir],
+    { cwd: root, encoding: 'utf8' },
+  );
+  if (listed.status !== 0) throw new Error(`git ls-files failed: ${listed.stderr}`);
+  return listed.stdout
+    .split('\n')
+    .filter(Boolean)
+    .filter((file) => fs.existsSync(path.join(root, file)))
+    .map((file) => file.slice(pluginDir.length + 1).replaceAll('\\', '/'));
+}
+
+function checkShippedFiles(failures) {
+  const files = shippedFiles();
+  if (files.length > DIRECTORY_FILE_COUNT_LIMIT) {
+    failures.push(`the plugin folder holds ${files.length} files; the directory accepts ${DIRECTORY_FILE_COUNT_LIMIT}.`);
+  }
+  for (const file of files) {
+    const bytes = fs.statSync(path.join(root, pluginDir, file)).size;
+    if (bytes >= DIRECTORY_FILE_LIMIT) {
+      failures.push(`${file} is ${bytes} bytes; the directory refuses files of 256 KiB or more.`);
+    }
+    if (SOURCE_FILE.test(file) || AGENT_NOTE.test(file)) {
+      failures.push(`${file} ships in the plugin folder; keep sources, tests and agent notes outside it.`);
+    }
+  }
+}
+
+function checkRegistrations(failures, bundle) {
+  for (const line of bundle.split('\n')) {
+    if (/\bon\(/.test(line) && !ONE_LINE_REGISTRATION.test(line)) {
+      failures.push(`hooks/register.js has a registration the directory cannot follow: "${line.trim()}".`);
+    }
+  }
+}
+
+// Anthropic's directory blocks a mod that answers permission checks itself, refuses files it
+// cannot read in full, and reads the listing icon once, at the first save of a submission.
+// Checked here so none of them regresses.
 function checkDirectoryRules() {
   const failures = [];
+  checkShippedFiles(failures);
   const bundle = fs.readFileSync(path.join(root, pluginDir, 'hooks', 'register.js'), 'utf8');
+  checkRegistrations(failures, bundle);
   if (/["']tool\.check["']/.test(bundle)) {
     failures.push('hooks/register.js registers a tool.check hook; the directory blocks a mod that decides permissions.');
   }
@@ -70,12 +119,30 @@ function checkDirectoryRules() {
   for (const failure of failures) console.error(`[claude-plugin] ERROR: ${failure}`);
   if (failures.length > 0) process.exit(1);
   console.log(
-    '[claude-plugin] Directory rules hold: no permission hook, literal MCP tool names, no ajv in the server, listing icon.',
+    '[claude-plugin] Directory rules hold: shipped files, one-line registrations, no permission hook, literal MCP tool names, no ajv in the server, listing icon.',
   );
+}
+
+// The kit test stays out of the plugin folder so it never ships; `claude plugin test` runs it
+// against a copy of the folder with the test placed beside the plugin's own files.
+function runKitTest() {
+  const copy = fs.mkdtempSync(path.join(os.tmpdir(), 'taskplanner-claude-kit-'));
+  try {
+    fs.cpSync(path.join(root, pluginDir), copy, {
+      recursive: true,
+      filter: (source) => !/[\\/]\.claude-plugin[\\/]types([\\/]|$)/.test(source),
+    });
+    fs.mkdirSync(path.join(copy, 'tests'), { recursive: true });
+    fs.copyFileSync(path.join(root, kitTest), path.join(copy, 'tests', path.basename(kitTest)));
+    return run(['plugin', 'test', copy]);
+  } finally {
+    fs.rmSync(copy, { recursive: true, force: true, maxRetries: 5 });
+  }
 }
 
 function main() {
   checkDirectoryRules();
+  if (process.argv.includes('--static')) return;
   const probe = run(['--version'], { quiet: true });
   const match = /(\d+)\.(\d+)\.(\d+)/.exec(probe.stdout || '');
   if (probe.status !== 0 || !match) {
@@ -94,15 +161,15 @@ function main() {
   }
 
   const steps = [
-    ['plugin', 'validate', '--strict', pluginDir],
-    ['plugin', 'validate', '.'],
-    ['plugin', 'test', pluginDir],
+    ['plugin validate --strict', () => run(['plugin', 'validate', '--strict', pluginDir])],
+    ['plugin validate .', () => run(['plugin', 'validate', '.'])],
+    [`plugin test (with ${kitTest})`, runKitTest],
   ];
-  for (const args of steps) {
-    console.log(`[claude-plugin] claude ${args.join(' ')}`);
-    const result = run(args);
+  for (const [label, step] of steps) {
+    console.log(`[claude-plugin] claude ${label}`);
+    const result = step();
     if (result.status !== 0) {
-      console.error(`[claude-plugin] ERROR: "claude ${args.join(' ')}" failed.`);
+      console.error(`[claude-plugin] ERROR: "claude ${label}" failed.`);
       process.exit(result.status || 1);
     }
   }

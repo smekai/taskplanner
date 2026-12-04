@@ -131,7 +131,7 @@ A migration keeps its test: it protects boards users already have.
 
 Two phases with a checkpoint between them: **analyse** (read-only, ends in a ranked report), then **improve** (only what the user accepted, behaviour unchanged). Never mix them: a report written while editing hides what was found. Every finding names the rule it breaks (`A3 mcp/src/server.ts:430 — …`, `T: one action`, `simplicity`), so the report reads as a standard applied rather than a list of opinions.
 
-Scope by default is everything since the last release tag (`git describe --tags --abbrev=0`), plus any hotspot the measurements point at. Built files are never in scope: `dist/`, `mcp/dist/`, `views/*/dist/`, `views/claude/hooks/register.js`, `views/*/ui/`.
+Scope by default is everything since the last release tag (`git describe --tags --abbrev=0`), plus any hotspot the measurements point at. Built files are never in scope: `dist/`, `mcp/dist/`, `views/*/dist/`, `views/claude/plugin/` built files (`dist/`, `ui/`, `hooks/register.js`), `views/*/ui/`.
 
 ### Rules that are not findings
 
@@ -144,7 +144,7 @@ These are deliberate in this repo. Do not report them, and do not "fix" them:
 
 ### Phase 1: analyse
 
-Phase 1 changes no tracked file. Never run `npm run build` in the working tree here: `esbuild.js` rewrites committed files (the plugin bundles in `views/*/dist/`, their `ui/`, and `views/claude/hooks/register.js`). The analysis covers committed `HEAD`, so commit or stash first.
+Phase 1 changes no tracked file. Never run `npm run build` in the working tree here: `esbuild.js` rewrites committed files (the plugin bundles in `views/*/dist/`, their `ui/`, and `views/claude/plugin/hooks/register.js`). The analysis covers committed `HEAD`, so commit or stash first.
 
 #### 1. Baseline (stop if red)
 
@@ -159,7 +159,7 @@ Record the test count, and the bundle sizes from a build in a throwaway worktree
 ```bash
 base="$(mktemp -d)/baseline"
 git worktree add --detach "$base" HEAD
-(cd "$base" && npm ci && npm run build && wc -c dist/extension.js mcp/dist/mcp-server.js views/claude/hooks/register.js)
+(cd "$base" && npm ci && npm run build && wc -c dist/extension.js mcp/dist/mcp-server.js views/claude/plugin/hooks/register.js)
 git worktree remove --force "$base"
 ```
 

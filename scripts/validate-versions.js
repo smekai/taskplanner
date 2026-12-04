@@ -13,7 +13,8 @@ function fail(message) {
 function main() {
   const root = path.resolve(__dirname, '..');
   const hosts = ['claude', 'cursor', 'codex'];
-  const pluginRoot = (host) => path.join(root, 'views', host);
+  const pluginRoot = (host) =>
+    host === 'claude' ? path.join(root, 'views', 'claude', 'plugin') : path.join(root, 'views', host);
   const manifest = (host) => readJson(path.join(pluginRoot(host), `.${host}-plugin`, 'plugin.json'));
   const pkg = readJson(path.join(root, 'package.json'));
   const lock = readJson(path.join(root, 'package-lock.json'));
