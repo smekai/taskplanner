@@ -1,8 +1,9 @@
 /**
- * Validates the Claude Code plugin with Claude Code itself: the manifest, the marketplace, the
- * mod's hooks module, and the mod's kit tests. Needs a `claude` CLI new enough to load mods
- * (set CLAUDE_BIN to use one that is not on PATH). CI has no Claude CLI, so it runs only the
- * directory rules (`--static`); `release:check` runs everything.
+ * Validates the Claude Code plugins: the skills-only directory package in
+ * views/claude/plugin, and the full plugin in views/claude/full (mod, MCP server,
+ * board). Needs a `claude` CLI new enough to load mods for the full checks
+ * (set CLAUDE_BIN to use one that is not on PATH). CI has no Claude CLI, so it
+ * runs only the directory rules (`--static`); `release:check` runs everything.
  */
 const { spawnSync } = require('child_process');
 const fs = require('fs');
@@ -11,7 +12,8 @@ const path = require('path');
 
 const MIN_VERSION = [2, 1, 287];
 const root = path.resolve(__dirname, '..');
-const pluginDir = path.join('views', 'claude', 'plugin');
+const directoryPluginDir = path.join('views', 'claude', 'plugin');
+const fullPluginDir = path.join('views', 'claude', 'full');
 const kitTest = path.join('views', 'claude', 'mod', 'test', 'pane.test.ts');
 const claude = process.env.CLAUDE_BIN || 'claude';
 
@@ -23,11 +25,13 @@ const DEVELOPMENT_FILE = /(^|\/)tsconfig[^/]*\.json$|\.(test|spec)\.[cm]?[jt]sx?
 const MOD_MODULE = './register.js';
 const GIT_LINK_MODES = new Set(['120000', '160000']);
 const AGENT_NOTE = /(^|\/)(CLAUDE|CLAUDE\.local|AGENTS)\.md$|(^|\/)\.claude\/rules\//;
-const ACCEPTED_FILE = /\.(md|txt|json|ya?ml|png|jpe?g|gif|webp|ico|js|html)$/i;
+const DIRECTORY_ACCEPTED_FILE = /\.(md|txt|json|ya?ml|png|jpe?g|gif|webp|ico)$/i;
+const FULL_ACCEPTED_FILE = /\.(md|txt|json|ya?ml|png|jpe?g|gif|webp|ico|js|html)$/i;
 const PACKAGE_LAUNCHER = /\b(npx|bunx|uvx|pnpm dlx|yarn dlx|pipx run)\b/;
 const PLUGIN_ROOT_VARIABLE = '${CLAUDE_PLUGIN_ROOT}';
 const UNFOLLOWABLE_COMMAND = /[$`*]|\.\./;
 const ONE_LINE_REGISTRATION = /^\s*on\((["'])[\w.:*!-]+\1,( \{[^{}]*\},)? \w+\)(\.catch\(\w+\))?;$/;
+const README_MIN_WORDS = 40;
 
 function run(args, { quiet = false } = {}) {
   const result = spawnSync(claude, args, {
@@ -50,7 +54,7 @@ function isAtLeast(version, minimum) {
   return true;
 }
 
-function shippedFiles() {
+function shippedFiles(pluginDir) {
   const listed = spawnSync(
     'git',
     ['ls-files', '--cached', '--others', '--exclude-standard', '--', pluginDir],
@@ -64,7 +68,7 @@ function shippedFiles() {
     .map((file) => file.slice(pluginDir.length + 1).replaceAll('\\', '/'));
 }
 
-function trackedLinks() {
+function trackedLinks(pluginDir) {
   const listed = spawnSync('git', ['ls-files', '--stage', '--', pluginDir], { cwd: root, encoding: 'utf8' });
   if (listed.status !== 0) throw new Error(`git ls-files failed: ${listed.stderr}`);
   return listed.stdout
@@ -73,34 +77,36 @@ function trackedLinks() {
     .map((line) => line.split('\t')[1].slice(pluginDir.length + 1));
 }
 
-function checkShippedFiles(failures) {
-  for (const file of trackedLinks()) {
-    failures.push(`${file} is a symlink or submodule in Git; the directory refuses links in the plugin folder.`);
+function checkShippedFiles(failures, pluginDir, acceptedFile, { allowScripts }) {
+  for (const file of trackedLinks(pluginDir)) {
+    failures.push(`${pluginDir}/${file} is a symlink or submodule in Git; the directory refuses links in the plugin folder.`);
   }
-  const files = shippedFiles();
+  const files = shippedFiles(pluginDir);
   if (files.length > DIRECTORY_FILE_COUNT_LIMIT) {
-    failures.push(`the plugin folder holds ${files.length} files; the directory accepts ${DIRECTORY_FILE_COUNT_LIMIT}.`);
+    failures.push(`${pluginDir} holds ${files.length} files; the directory accepts ${DIRECTORY_FILE_COUNT_LIMIT}.`);
   }
   for (const file of files) {
     const stats = fs.lstatSync(path.join(root, pluginDir, file));
     if (stats.isSymbolicLink()) {
-      failures.push(`${file} is a symlink; the directory refuses links in the plugin folder.`);
+      failures.push(`${pluginDir}/${file} is a symlink; the directory refuses links in the plugin folder.`);
     }
     if (stats.size >= DIRECTORY_FILE_LIMIT) {
-      failures.push(`${file} is ${stats.size} bytes; the directory refuses files of 256 KiB or more.`);
+      failures.push(`${pluginDir}/${file} is ${stats.size} bytes; the directory refuses files of 256 KiB or more.`);
     }
     if (SOURCE_FILE.test(file) || DEVELOPMENT_FILE.test(file) || AGENT_NOTE.test(file)) {
-      failures.push(`${file} ships in the plugin folder; keep sources, tests, configs and agent notes outside it.`);
-    } else if (!ACCEPTED_FILE.test(file)) {
+      failures.push(`${pluginDir}/${file} ships in the plugin folder; keep sources, tests, configs and agent notes outside it.`);
+    } else if (!acceptedFile.test(file)) {
       failures.push(
-        `${file} is a file type the directory doesn't accept; it takes Markdown, text, JSON, YAML and images, and .js and .html from Verified organizations.`,
+        allowScripts
+          ? `${pluginDir}/${file} is a file type the directory doesn't accept; it takes Markdown, text, JSON, YAML and images, and .js and .html from Verified organizations.`
+          : `${pluginDir}/${file} is a file type the directory package can't ship; keep only Markdown, text, JSON, YAML and images.`,
       );
     }
     if (file.endsWith('.md') && PACKAGE_LAUNCHER.test(fs.readFileSync(path.join(root, pluginDir, file), 'utf8'))) {
-      failures.push(`${file} shows a download-and-run command (npx and the like); name the package without a command.`);
+      failures.push(`${pluginDir}/${file} shows a download-and-run command (npx and the like); name the package without a command.`);
     }
     if (file.startsWith('bin/')) {
-      failures.push(`${file} is in a top-level bin/ folder; claude.ai and Cowork refuse to install such a plugin.`);
+      failures.push(`${pluginDir}/${file} is in a top-level bin/ folder; claude.ai and Cowork refuse to install such a plugin.`);
     }
   }
 }
@@ -114,25 +120,88 @@ function commandStrings(value, key = '') {
   return [];
 }
 
-function readPluginJson(...segments) {
+function readPluginJson(pluginDir, ...segments) {
   return JSON.parse(fs.readFileSync(path.join(root, pluginDir, ...segments), 'utf8'));
 }
 
-function checkManifests(failures) {
-  const manifest = readPluginJson('.claude-plugin', 'plugin.json');
+function wordsOutsideCode(markdown) {
+  return markdown
+    .replace(/```[\s\S]*?```/g, ' ')
+    .replace(/`[^`]*`/g, ' ')
+    .match(/[A-Za-z0-9]+(?:'[A-Za-z0-9]+)?/g)?.length ?? 0;
+}
+
+function checkDirectoryPackage(failures) {
+  checkShippedFiles(failures, directoryPluginDir, DIRECTORY_ACCEPTED_FILE, { allowScripts: false });
+  const manifest = readPluginJson(directoryPluginDir, '.claude-plugin', 'plugin.json');
   if (manifest.name !== SUBMITTED_NAME) {
     failures.push(
-      `.claude-plugin/plugin.json names the plugin "${manifest.name}"; the directory submission is bound to "${SUBMITTED_NAME}".`,
+      `${directoryPluginDir}/.claude-plugin/plugin.json names the plugin "${manifest.name}"; the directory submission is bound to "${SUBMITTED_NAME}".`,
     );
   }
-  const hooks = readPluginJson('hooks', 'hooks.json');
+  if (manifest.mcpServers) {
+    failures.push(
+      `${directoryPluginDir}/.claude-plugin/plugin.json declares mcpServers; the directory package must stay skills-only until the organization is Verified.`,
+    );
+  }
+  if (fs.existsSync(path.join(root, directoryPluginDir, 'hooks'))) {
+    failures.push(`${directoryPluginDir}/hooks must not ship in the directory package.`);
+  }
+  if (fs.existsSync(path.join(root, directoryPluginDir, 'dist'))) {
+    failures.push(`${directoryPluginDir}/dist must not ship in the directory package.`);
+  }
+  if (fs.existsSync(path.join(root, directoryPluginDir, 'ui'))) {
+    failures.push(`${directoryPluginDir}/ui must not ship in the directory package.`);
+  }
+  const readmePath = path.join(root, directoryPluginDir, 'README.md');
+  if (!fs.existsSync(readmePath)) {
+    failures.push(`${directoryPluginDir}/README.md is missing.`);
+  } else {
+    const words = wordsOutsideCode(fs.readFileSync(readmePath, 'utf8'));
+    if (words < README_MIN_WORDS) {
+      failures.push(`${directoryPluginDir}/README.md has ${words} words outside code blocks; need at least ${README_MIN_WORDS}.`);
+    }
+  }
+  const icon = path.join(root, directoryPluginDir, '.claude-plugin', 'icon.png');
+  if (!fs.existsSync(icon)) {
+    failures.push(`${directoryPluginDir}/.claude-plugin/icon.png is missing; the directory needs a square PNG of 512-2048 px.`);
+  } else {
+    const png = fs.readFileSync(icon);
+    const width = png.readUInt32BE(16);
+    const height = png.readUInt32BE(20);
+    if (width !== height || width < 512 || width > 2048 || png.length >= 2 * 1024 * 1024) {
+      failures.push(`${directoryPluginDir}/.claude-plugin/icon.png is ${width}x${height}, ${png.length} bytes; need square 512-2048 px under 2 MB.`);
+    }
+  }
+}
+
+function checkRegistrations(failures, bundle) {
+  for (const line of bundle.split(/\r?\n/)) {
+    if (/\bon\(/.test(line) && !ONE_LINE_REGISTRATION.test(line)) {
+      failures.push(`${fullPluginDir}/hooks/register.js has a registration the directory cannot follow: "${line.trim()}".`);
+    }
+  }
+}
+
+function checkFullPlugin(failures) {
+  checkShippedFiles(failures, fullPluginDir, FULL_ACCEPTED_FILE, { allowScripts: true });
+  const manifest = readPluginJson(fullPluginDir, '.claude-plugin', 'plugin.json');
+  if (manifest.name !== SUBMITTED_NAME) {
+    failures.push(
+      `${fullPluginDir}/.claude-plugin/plugin.json names the plugin "${manifest.name}"; keep it "${SUBMITTED_NAME}" so /taskplanner:board keeps working.`,
+    );
+  }
+  if (!manifest.mcpServers?.taskplanner) {
+    failures.push(`${fullPluginDir}/.claude-plugin/plugin.json must declare mcpServers.taskplanner.`);
+  }
+  const hooks = readPluginJson(fullPluginDir, 'hooks', 'hooks.json');
   const modules = Array.isArray(hooks.modules) ? hooks.modules : [];
   if (!modules.includes(MOD_MODULE)) {
-    failures.push(`hooks/hooks.json doesn't load the mod; its modules must list "${MOD_MODULE}".`);
+    failures.push(`${fullPluginDir}/hooks/hooks.json doesn't load the mod; its modules must list "${MOD_MODULE}".`);
   }
   for (const module of modules) {
-    if (!fs.existsSync(path.join(root, pluginDir, 'hooks', module))) {
-      failures.push(`hooks/hooks.json loads "${module}", which isn't in the plugin's hooks/ folder.`);
+    if (!fs.existsSync(path.join(root, fullPluginDir, 'hooks', module))) {
+      failures.push(`${fullPluginDir}/hooks/hooks.json loads "${module}", which isn't in the plugin's hooks/ folder.`);
     }
   }
   for (const command of [...commandStrings(manifest), ...commandStrings(hooks)]) {
@@ -142,66 +211,46 @@ function checkManifests(failures) {
       );
     }
   }
-}
-
-function checkRegistrations(failures, bundle) {
-  for (const line of bundle.split(/\r?\n/)) {
-    if (/\bon\(/.test(line) && !ONE_LINE_REGISTRATION.test(line)) {
-      failures.push(`hooks/register.js has a registration the directory cannot follow: "${line.trim()}".`);
-    }
-  }
-}
-
-// Anthropic's directory blocks a mod that answers permission checks itself, refuses files it
-// cannot read in full, and reads the listing icon once, at the first save of a submission.
-// Checked here so none of them regresses.
-function checkDirectoryRules() {
-  const failures = [];
-  checkShippedFiles(failures);
-  checkManifests(failures);
-  const bundle = fs.readFileSync(path.join(root, pluginDir, 'hooks', 'register.js'), 'utf8');
+  const bundle = fs.readFileSync(path.join(root, fullPluginDir, 'hooks', 'register.js'), 'utf8');
   checkRegistrations(failures, bundle);
   if (/["']tool\.check["']/.test(bundle)) {
-    failures.push('hooks/register.js registers a tool.check hook; the directory blocks a mod that decides permissions.');
+    failures.push(`${fullPluginDir}/hooks/register.js registers a tool.check hook; the directory blocks a mod that decides permissions.`);
   }
   for (const call of bundle.matchAll(/\$\.mcp\.call\(\s*\w+\s*,\s*([^,]+),/g)) {
     if (!/^["'][\w-]+["']$/.test(call[1].trim())) {
-      failures.push(`hooks/register.js calls an MCP tool by a computed name (${call[1].trim()}); use a literal.`);
+      failures.push(`${fullPluginDir}/hooks/register.js calls an MCP tool by a computed name (${call[1].trim()}); use a literal.`);
     }
   }
-  const server = fs.readFileSync(path.join(root, pluginDir, 'dist', 'mcp-server.js'), 'utf8');
+  const server = fs.readFileSync(path.join(root, fullPluginDir, 'dist', 'mcp-server.js'), 'utf8');
   for (const [marker, meaning] of [
     ['ajv-validator', "ajv's remote schema URL"],
     ['new Function', 'runtime code generation'],
   ]) {
     if (server.includes(marker)) {
-      failures.push(`dist/mcp-server.js contains ${meaning} ("${marker}"); esbuild.js's ajv stub no longer applies.`);
+      failures.push(`${fullPluginDir}/dist/mcp-server.js contains ${meaning} ("${marker}"); esbuild.js's ajv stub no longer applies.`);
     }
   }
-  const icon = path.join(root, pluginDir, '.claude-plugin', 'icon.png');
+  const icon = path.join(root, fullPluginDir, '.claude-plugin', 'icon.png');
   if (!fs.existsSync(icon)) {
-    failures.push('.claude-plugin/icon.png is missing; the directory needs a square PNG of 512-2048 px.');
-  } else {
-    const png = fs.readFileSync(icon);
-    const width = png.readUInt32BE(16);
-    const height = png.readUInt32BE(20);
-    if (width !== height || width < 512 || width > 2048 || png.length >= 2 * 1024 * 1024) {
-      failures.push(`.claude-plugin/icon.png is ${width}x${height}, ${png.length} bytes; need square 512-2048 px under 2 MB.`);
-    }
+    failures.push(`${fullPluginDir}/.claude-plugin/icon.png is missing.`);
   }
+}
+
+function checkDirectoryRules() {
+  const failures = [];
+  checkDirectoryPackage(failures);
+  checkFullPlugin(failures);
   for (const failure of failures) console.error(`[claude-plugin] ERROR: ${failure}`);
   if (failures.length > 0) process.exit(1);
   console.log(
-    '[claude-plugin] Directory rules hold: plugin name, shipped files and their types, no links, no download-and-run commands in Markdown, hooks.json loads the mod, command paths, one-line registrations, no permission hook, literal MCP tool names, no ajv in the server, listing icon.',
+    '[claude-plugin] Directory rules hold: skills-only package in views/claude/plugin, full plugin in views/claude/full, file types, sizes, hooks, command paths, one-line registrations, no permission hook, literal MCP tool names, no ajv in the server, listing icon.',
   );
 }
 
-// The kit test stays out of the plugin folder so it never ships; `claude plugin test` runs it
-// against a copy of the folder with the test placed beside the plugin's own files.
 function runKitTest() {
   const copy = fs.mkdtempSync(path.join(os.tmpdir(), 'taskplanner-claude-kit-'));
   try {
-    fs.cpSync(path.join(root, pluginDir), copy, {
+    fs.cpSync(path.join(root, fullPluginDir), copy, {
       recursive: true,
       filter: (source) => !/[\\/]\.claude-plugin[\\/]types([\\/]|$)/.test(source),
     });
@@ -234,7 +283,8 @@ function main() {
   }
 
   const steps = [
-    ['plugin validate --strict', () => run(['plugin', 'validate', '--strict', pluginDir])],
+    ['plugin validate --strict (full)', () => run(['plugin', 'validate', '--strict', fullPluginDir])],
+    ['plugin validate --strict (directory)', () => run(['plugin', 'validate', '--strict', directoryPluginDir])],
     ['plugin validate .', () => run(['plugin', 'validate', '.'])],
     [`plugin test (with ${kitTest})`, runKitTest],
   ];

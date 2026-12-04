@@ -21,9 +21,9 @@ jobs:
       - name: Built plugin files match their sources
         run: >-
           git diff --exit-code --
-          views/claude/plugin/hooks/register.js
-          views/claude/plugin/dist views/claude/plugin/ui
+          views/claude/full/hooks/register.js
+          views/claude/full/dist views/claude/full/ui views/claude/full/skills
           views/cursor/dist views/cursor/ui
           views/codex/dist views/codex/ui
-      - name: Claude plugin folder meets the directory rules
+      - name: Claude plugin folders meet the directory rules
         run: npm run validate:claude-plugin:static
