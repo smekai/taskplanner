@@ -1,5 +1,21 @@
 # Backlog
 
+## TASK-097: Cursor: a live TaskPlanner board and band in the Agents Window
+**Priority:** P3 | **Tags:** ui, feature
+**Updated:** 2026-12-04 09:27
+
+In Claude Code, TaskPlanner has a live board pane beside the chat and a band above the prompt (`views/claude/mod/`). Cursor's Agents Window has neither: today Cursor gets the extension's sidebar, task list and kanban in the editor layout, and the inline MCP Apps board (`taskplanner_board_visual`) inside Agent chat, where it scrolls away with the conversation.
+
+Options to explore (unverified, from third-party write-ups of Cursor 3.x):
+- **Canvas** in the Agents Window side panel: durable interactive artifacts since about April 2026, and plugins may ship canvas templates. Check whether a plugin canvas can read `.tasks/` or call our MCP tools, refresh when the board changes, and send actions back (move, start).
+- **MCP Apps**: whether the `ui://` board resource can be opened in the side panel instead of inline.
+- **Status bar** in the editor layout (VS Code and Cursor): the task in progress, or the next one, plus the count of due recurring tasks, like the Claude band.
+
+Done when one of these gives Cursor users a board that stays visible while the agent works, shipped through the Cursor plugin or the extension.
+
+Sources: https://cursor.com/docs/context/mcp, https://baeseokjae.github.io/posts/cursor-3-guide-2026/, https://baeseokjae.github.io/posts/cursor-3-9-customize-page-guide-2026/
+
+---
 ## TASK-096: Type the Claude mod kit test so lint has no warnings
 **Priority:** P3 | **Tags:** testing, refactor
 **Updated:** 2026-11-26 10:08
