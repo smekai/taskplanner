@@ -41,6 +41,19 @@ The plugin is not in Anthropic's plugin directory yet, so install it from this r
 
 From a shell: `claude plugin install taskplanner --marketplace smekai/taskplanner`. In the Claude Desktop app, click **+** next to the prompt box, then **Plugins**, **Add marketplace** with `smekai/taskplanner`, then **Add plugin**. A plugin installed at user scope also loads in the Desktop Code tab's local sessions.
 
+### Getting updates
+
+Claude Code turns auto-update off for marketplaces added this way, so an install stays on the version it got until you update it. Turn auto-update on once: run `/plugin`, open the **Marketplaces** tab, select `refined-taskplanner` and turn auto-update on. Claude Code then refreshes it during a session; run `/reload-plugins` when it reports an update, or start a new session. To update by hand from a shell:
+
+```
+claude plugin marketplace update refined-taskplanner
+claude plugin update taskplanner@refined-taskplanner
+```
+
+Cursor also loads plugins installed in Claude Code, so an outdated Claude install gives Cursor an outdated TaskPlanner server too.
+
+### Using the board
+
 Then, in a project with `.tasks/`, run `/taskplanner:board` (or the shorter `/taskboard`):
 
 - The pane lists tasks per state (digits switch tabs, `r` refreshes). Open states are sorted by priority, while Done and Rejected keep file order, newest first. A long list shows 50 tasks and a **Show all** button. Pressing a task opens its description and plan. From there you can:
@@ -66,22 +79,31 @@ Requirements and limits:
 
 ## What the board pane does
 
-The pane and the band are a Claude Code mod (`hooks/register.js`, built from `mod/src/` in this repository). This is everything they read, call and send.
+The pane and the band are a Claude Code mod: `hooks/register.js`, built unminified from `views/claude/mod/src/` in this repository. This is everything it reads, runs, calls and sends.
 
-**What it reads**
+### Commands and network
+
+The mod runs no commands and fetches nothing: it makes no `$.process.run`, `$.http.fetch`, `$.model.complete` or `$.session.send` call. The only tools it calls are the two MCP tools of this plugin's own local server, listed next. The MCP server itself makes no network requests either.
+
+### Tools the mod calls itself, without the model asking
+
+Both are called with `$.mcp.call` on this plugin's own server (`taskplanner`), with the tool name written as a fixed string, only when you press one of the pane's buttons:
+
+- `taskplanner_move`, with `workspace_root`, `task_id` and `target_state`, when you press a state button on an open task.
+- `taskplanner_create`, with `workspace_root`, `title`, `priority` and `state`, when you press **Create** or submit the new-task form.
+
+`workspace_root` is the folder that holds `.tasks/`. The mod never calls another server's tools, and it calls nothing on a timer or at session start.
+
+### What it reads
+
+The mod reads local data and part of the conversation, and sends none of it out (see [What it sends, and where](#what-it-sends-and-where)):
 
 - The board files in `.tasks/` (the state files and `config.json`), through Claude Code's file API. It looks in the session folder and the folders above it. Reading the board needs no permission.
 - The session's folder and root, the surfaces attached to it, and the Claude Code version, which decides whether the Desktop type scale is used.
-- The name of each tool Claude calls, and the `file_path` of `Edit`, `Write`, `MultiEdit` and `NotebookEdit` calls. It uses them only to notice when a TaskPlanner tool ran or a file under `.tasks/` changed, and then rereads the board. It does not read prompts, replies or other tool input.
+- From the conversation, only the name of each tool Claude calls and the `file_path` of `Edit`, `Write`, `MultiEdit` and `NotebookEdit` calls, through the `tool.call` hook. It uses them only to notice when a TaskPlanner tool ran or a file under `.tasks/` changed, and then rereads the board. It does not read prompts, replies or other tool input.
+- This plugin's own store (`$.store`), for the folders where you hid the setup band.
 
-**Which tools it calls itself, and when**
-
-- `taskplanner_move`, with `task_id` and `target_state`, when you press a state button on an open task.
-- `taskplanner_create`, with `title`, `priority` and `state`, when you press **Create** or submit the new-task form.
-
-Both carry `workspace_root`, the folder that holds `.tasks/`. Both go to this plugin's own MCP server, never to another server or tool. The mod runs no shell commands.
-
-**Permissions**
+### Permissions
 
 The mod does not answer permission checks: your rules decide each move and create.
 
@@ -102,17 +124,19 @@ To let the pane write without a prompt, allow its two tools in `~/.claude/settin
 
 Start a new session after editing the file. The rule also lets Claude itself move and create tasks without asking. A `deny` rule for the same names stops both. The Desktop Code tab reads the same settings files for local sessions. The mobile surface stays read-only.
 
-**Which prompts it submits**
+### Prompts it submits
+
+The mod submits a prompt (`$.prompt.submit`) only when you press one of these buttons, and only with this fixed text plus the task's ID and title from `.tasks/`:
 
 - **Start with Claude** and the band's **Start**: `Work on TASK-… (title) following the TaskPlanner workflow.`, or `Continue TASK-… (title) following the TaskPlanner workflow.` for a task in progress.
 - **Set up**: `Set up TaskPlanner in this repository with the initialize-taskplanner skill.`
 - **Edit with Claude** only puts `Update TASK-… (title): ` in the prompt box. You finish it and send it yourself.
 
-**What leaves your machine**
+### What it sends, and where
 
-Nothing, apart from the prompts above, which you see in the transcript. The mod makes no network requests. The MCP server (`dist/mcp-server.js`, bundled from `mcp/src/server.ts` in this repository) runs locally over stdio and reads and writes only `.tasks/`. To find that folder it reads these environment variables, which hold paths only: `TASKPLANNER_WORKSPACE_ROOT`, `CLAUDE_PROJECT_DIR`, `CURSOR_WORKSPACE_ROOT`, `VSCODE_WORKSPACE_ROOT`, `PWD` and `INIT_CWD`. It reads no credentials and sends nothing anywhere.
+Nothing leaves your machine, apart from the prompts above, which go to Claude like any prompt you type and which you see in the transcript. The mod makes no network requests; its tool calls go to this plugin's own MCP server on your machine. The MCP server (`dist/mcp-server.js`, bundled from `mcp/src/server.ts` in this repository) runs locally over stdio and reads and writes only `.tasks/`. To find that folder it reads these environment variables, which hold paths only: `TASKPLANNER_WORKSPACE_ROOT`, `CLAUDE_PROJECT_DIR`, `CURSOR_WORKSPACE_ROOT`, `VSCODE_WORKSPACE_ROOT`, `PWD` and `INIT_CWD`. It reads no credentials and sends nothing anywhere.
 
-**Hooks, and what each does with what it sees**
+### Hooks, and what each does with what it sees
 
 | Hook | What it receives | What it does |
 | --- | --- | --- |
@@ -124,12 +148,12 @@ Nothing, apart from the prompts above, which you see in the transcript. The mod 
 | `turn.complete` | the end of each turn | Reads nothing from the turn; it checks whether the `.tasks/` files changed and rereads them if so |
 | `ui.close` | the pane closing | Stops checking the files every 5 seconds |
 
-**Third-party code in the bundles**
+### Third-party code in the bundles
 
-Two files are bundles built by `esbuild.js` in this repository; CI checks that the committed files match their sources:
+Two files are minified bundles built by `esbuild.js` in this repository, each under 256 KiB; CI checks that the committed files match their sources:
 
-- `dist/mcp-server.js` is `mcp/src/server.ts` with the TaskPlanner core, the MCP SDK and zod. The SDK's ajv-based validator is replaced with a stub, because it serves only elicitation, which this server never requests.
-- `ui/board/index.html` is the MCP Apps board (`views/mcp-app/board/`) with the MCP Apps SDK and zod.
+- `dist/mcp-server.js` is `mcp/src/server.ts` with the TaskPlanner core, the MCP SDK and zod. The SDK's ajv-based validator is replaced with a stub, because it serves only elicitation, which this server never requests. zod keeps only its English messages, and the SDK's support for zod 3 schemas is left out, because this server's schemas are zod 4.
+- `ui/board/index.html` is the MCP Apps board (`views/mcp-app/board/`) with the MCP Apps SDK and zod, trimmed the same way.
 
 URL patterns and URL-checking code inside these files belong to those libraries. Neither file fetches anything at run time.
 

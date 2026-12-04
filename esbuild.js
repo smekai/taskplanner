@@ -25,11 +25,14 @@ const boardHtmlOut = path.join(mcpPackageRoot, 'ui', 'board', 'index.html');
 const mcpPackageLibraryOut = path.join(mcpPackageRoot, 'dist', 'index.js');
 
 // Marketplaces copy only a plugin's own folder, so each one carries its own server and board.
-const pluginRoots = ['claude', 'cursor', 'codex'].map((host) =>
-  path.join(__dirname, 'views', host),
-);
+const claudePluginRoot = path.join(__dirname, 'views', 'claude', 'plugin');
+const pluginRoots = [
+  claudePluginRoot,
+  path.join(__dirname, 'views', 'cursor'),
+  path.join(__dirname, 'views', 'codex'),
+];
 
-const claudeModOut = path.join(__dirname, 'views', 'claude', 'hooks', 'register.js');
+const claudeModOut = path.join(claudePluginRoot, 'hooks', 'register.js');
 
 function syncPlugins() {
   if (shared.format !== 'cjs') {

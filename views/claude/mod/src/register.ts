@@ -5,10 +5,15 @@ import type {
   Engine,
   Next,
   On,
+  PaneCloseEvent,
   PaneRenderProps,
   RenderEvent,
   Timer,
   ToolCallEvent,
+  UiInputEvent,
+  UiInputResult,
+  UiPressEvent,
+  UiPressResult,
 } from './modApi.js';
 import {
   BOARD_FILE_PATTERN,
@@ -363,6 +368,7 @@ async function resumeAfterLoad($: Engine): Promise<void> {
 }
 
 async function selectTab($: Engine, state: string): Promise<void> {
+  notice = null;
   activeTab = state;
   detail = null;
   $.ui.invalidate('ui.render');
@@ -470,9 +476,7 @@ async function startSession($: Engine): Promise<void> {
     .version()
     .then(({ version }) => supportsTextScale(version))
     .catch(() => false);
-  $.clock.after(0, () => {
-    void resumeAfterLoad($);
-  });
+  $.clock.after(0, () => void resumeAfterLoad($));
 }
 
 function paneModel(e: RenderEvent<PaneRenderProps>): PaneModel {
@@ -492,84 +496,88 @@ function paneModel(e: RenderEvent<PaneRenderProps>): PaneModel {
   };
 }
 
+function closeDetail($: Engine): void {
+  detail = null;
+  notice = null;
+  $.ui.invalidate('ui.render');
+}
+
+async function startTask($: Engine, task: TaskDetail): Promise<void> {
+  await $.prompt.submit({ text: startPrompt(task), asUser: true });
+}
+
+async function submitSetUp($: Engine): Promise<void> {
+  await $.prompt.submit({ text: SETUP_PROMPT, asUser: true });
+}
+
+function openDraft($: Engine): void {
+  draft = startDraft(board);
+  detail = null;
+  notice = null;
+  $.ui.invalidate('ui.render');
+}
+
+function cancelDraft($: Engine): void {
+  draft = null;
+  $.ui.invalidate('ui.render');
+}
+
+function setDraftTitle(title: string): void {
+  if (draft) draft = { ...draft, title };
+}
+
+function updateDraft($: Engine, change: Partial<Pick<TaskDraft, 'priority' | 'state'>>): void {
+  if (draft) draft = { ...draft, ...change };
+  $.ui.invalidate('ui.render');
+}
+
+function askSetUpDismiss($: Engine): void {
+  isConfirmingSetUpDismiss = true;
+  setUpFailure = null;
+  $.ui.invalidate('ui.render');
+}
+
+async function confirmSetUpDismiss($: Engine): Promise<void> {
+  try {
+    await setSetUpHidden($, true);
+  } catch (error) {
+    isConfirmingSetUpDismiss = false;
+    setUpFailure = errorMessage(error);
+    $.ui.invalidate('ui.render');
+  }
+}
+
+function cancelSetUpDismiss($: Engine): void {
+  isConfirmingSetUpDismiss = false;
+  $.ui.invalidate('ui.render');
+}
+
 function paneActions($: Engine): PaneActions {
   return {
-    selectTab: (state) => {
-      notice = null;
-      void selectTab($, state);
-    },
+    selectTab: (state) => void selectTab($, state),
     openTask: (id, state) => openTask($, id, state),
-    showAll: (state) => {
-      void showAll($, state);
-    },
-    back: () => {
-      detail = null;
-      notice = null;
-      $.ui.invalidate('ui.render');
-    },
-    move: (id, target) => {
-      void moveTask($, id, target);
-    },
-    start: (task) => {
-      void $.prompt.submit({ text: startPrompt(task), asUser: true });
-    },
-    refresh: () => {
-      void refreshBoard($);
-    },
-    edit: (task) => {
-      void editTask($, task);
-    },
-    newTask: () => {
-      draft = startDraft(board);
-      detail = null;
-      notice = null;
-      $.ui.invalidate('ui.render');
-    },
-    cancelNew: () => {
-      draft = null;
-      $.ui.invalidate('ui.render');
-    },
-    setDraftTitle: (title) => {
-      if (draft) draft = { ...draft, title };
-    },
-    setDraftPriority: (priority) => {
-      if (draft) draft = { ...draft, priority };
-      $.ui.invalidate('ui.render');
-    },
-    setDraftState: (state) => {
-      if (draft) draft = { ...draft, state };
-      $.ui.invalidate('ui.render');
-    },
-    create: () => {
-      void createTask($);
-    },
-    setUp: () => {
-      void $.prompt.submit({ text: SETUP_PROMPT, asUser: true });
-    },
+    showAll: (state) => void showAll($, state),
+    back: () => closeDetail($),
+    move: (id, target) => void moveTask($, id, target),
+    start: (task) => void startTask($, task),
+    refresh: () => void refreshBoard($),
+    edit: (task) => void editTask($, task),
+    newTask: () => openDraft($),
+    cancelNew: () => cancelDraft($),
+    setDraftTitle,
+    setDraftPriority: (priority) => updateDraft($, { priority }),
+    setDraftState: (state) => updateDraft($, { state }),
+    create: () => void createTask($),
+    setUp: () => void submitSetUp($),
   };
 }
 
 function setUpBandActions($: Engine): SetUpBandActions {
   return {
-    setUp: () => {
-      void $.prompt.submit({ text: SETUP_PROMPT, asUser: true });
-    },
-    askDismiss: () => {
-      isConfirmingSetUpDismiss = true;
-      setUpFailure = null;
-      $.ui.invalidate('ui.render');
-    },
-    confirmDismiss: () => {
-      setSetUpHidden($, true).catch((error: unknown) => {
-        isConfirmingSetUpDismiss = false;
-        setUpFailure = errorMessage(error);
-        $.ui.invalidate('ui.render');
-      });
-    },
-    cancelDismiss: () => {
-      isConfirmingSetUpDismiss = false;
-      $.ui.invalidate('ui.render');
-    },
+    setUp: () => void submitSetUp($),
+    askDismiss: () => askSetUpDismiss($),
+    confirmDismiss: () => void confirmSetUpDismiss($),
+    cancelDismiss: () => cancelSetUpDismiss($),
   };
 }
 
@@ -591,86 +599,97 @@ async function renderAbovePrompt(
   if (!focus && recurringDue === 0) return next(e);
   const elements = $.ui.resolve(e);
   const below = await next(e);
-  const open = () => {
-    void openPane($);
-  };
+  const open = () => void openPane($);
   if (!focus) {
     return renderDueBand(elements, recurringDue, e.props.bodyColumns, below, open);
   }
   const band = { id: focus.task.id, title: focus.task.title, state: focus.state, recurringDue };
-  return renderBand(elements, band, e.props.bodyColumns, below, {
-    open,
-    start: () => {
-      void $.prompt.submit({ text: startPrompt(taskDetailOf(focus)), asUser: true });
-    },
-  });
+  const start = () => void startTask($, taskDetailOf(focus));
+  return renderBand(elements, band, e.props.bodyColumns, below, { open, start });
+}
+
+async function onSessionStart($: Engine, e: unknown, next: Next<unknown, unknown>): Promise<unknown> {
+  await startSession($);
+  return next(e);
+}
+
+function onRenderPane($: Engine, e: RenderEvent<PaneRenderProps>): ElementNode {
+  return renderPane($.ui.resolve(e), paneModel(e), paneActions($));
+}
+
+async function onPress(
+  $: Engine,
+  e: UiPressEvent,
+  next: Next<UiPressEvent, UiPressResult>,
+): Promise<UiPressResult> {
+  if (!isOwnPlugin(e.plugin)) return next(e);
+  if (e.element === 'create-task' && draft) {
+    await createTask($);
+    return { element: e.element };
+  }
+  const target = board && detail ? moveTargetForKey(board, detail.state, e.element) : null;
+  if (!target || !detail) return next(e);
+  await moveTask($, detail.id, target);
+  return { element: e.element };
+}
+
+async function onInput(
+  $: Engine,
+  e: UiInputEvent,
+  next: Next<UiInputEvent, UiInputResult>,
+): Promise<UiInputResult> {
+  if (!isOwnPlugin(e.plugin) || e.element !== 'new-title' || e.kind !== 'submit' || !draft) {
+    return next(e);
+  }
+  draft = { ...draft, title: e.value };
+  await createTask($);
+  return { element: e.element, value: e.value };
+}
+
+async function onToolCall(
+  $: Engine,
+  e: ToolCallEvent,
+  next: Next<ToolCallEvent, unknown>,
+): Promise<unknown> {
+  if (setUpBandTool !== null && e.tool === setUpBandTool) return answerSetUpBandTool($, e);
+  const result = await next(e);
+  if (shouldRefreshAfterTool(e.tool, e)) $.clock.after(0, () => void refreshBoard($));
+  return result;
+}
+
+async function onPaneClose(
+  _engine: Engine,
+  e: PaneCloseEvent,
+  next: Next<PaneCloseEvent, unknown>,
+): Promise<unknown> {
+  const result = await next(e);
+  if (e.id === PANE_ID) {
+    detail = null;
+    expandedStates.clear();
+    stopPolling();
+  }
+  return result;
+}
+
+async function onTurnComplete($: Engine, e: unknown, next: Next<unknown, unknown>): Promise<unknown> {
+  const result = await next(e);
+  $.clock.after(0, () => void syncIfChanged($));
+  return result;
+}
+
+function passThrough<E, R>(_engine: Engine, e: E, next: Next<E, R>): Promise<R> {
+  return next(e);
 }
 
 export function register(on: On): void {
-  on('session.start', async ($, e, next) => {
-    await startSession($);
-    return next(e);
-  });
-
-  on('command.run', { command: 'taskboard' }, ($) => runBoardCommand($));
-
-  on('command.run', { command: 'taskplanner:board' }, ($) => runBoardCommand($)).catch(
-    (_engine, e, next) => next(e),
-  );
-
-  on('ui.render', { component: 'Pane', requestId: 'taskplanner' }, async ($, e) =>
-    renderPane($.ui.resolve(e), paneModel(e), paneActions($)),
-  );
-
+  on('session.start', onSessionStart);
+  on('command.run', { command: 'taskboard' }, runBoardCommand);
+  on('command.run', { command: 'taskplanner:board' }, runBoardCommand).catch(passThrough);
+  on('ui.render', { component: 'Pane', requestId: 'taskplanner' }, onRenderPane);
   on('ui.render', { component: 'AbovePrompt' }, renderAbovePrompt);
-
-  on('ui.press', async ($, e, next) => {
-    if (!isOwnPlugin(e.plugin)) return next(e);
-    if (e.element === 'create-task' && draft) {
-      await createTask($);
-      return { element: e.element };
-    }
-    const target = board && detail ? moveTargetForKey(board, detail.state, e.element) : null;
-    if (!target || !detail) return next(e);
-    await moveTask($, detail.id, target);
-    return { element: e.element };
-  }).catch((_engine, e, next) => next(e));
-
-  on('ui.input', async ($, e, next) => {
-    if (!isOwnPlugin(e.plugin) || e.element !== 'new-title' || e.kind !== 'submit' || !draft) {
-      return next(e);
-    }
-    draft = { ...draft, title: e.value };
-    await createTask($);
-    return { element: e.element, value: e.value };
-  }).catch((_engine, e, next) => next(e));
-
-  on('tool.call', async ($, e, next) => {
-    if (setUpBandTool !== null && e.tool === setUpBandTool) return answerSetUpBandTool($, e);
-    const result = await next(e);
-    if (shouldRefreshAfterTool(e.tool, e)) {
-      $.clock.after(0, () => {
-        void refreshBoard($);
-      });
-    }
-    return result;
-  }).catch((_engine, e, next) => next(e));
-
-  on('ui.close', async (_engine, e, next) => {
-    const result = await next(e);
-    if (e.id === PANE_ID) {
-      detail = null;
-      expandedStates.clear();
-      stopPolling();
-    }
-    return result;
-  }).catch((_engine, e, next) => next(e));
-
-  on('turn.complete', async ($, e, next) => {
-    const result = await next(e);
-    $.clock.after(0, () => {
-      void syncIfChanged($);
-    });
-    return result;
-  }).catch((_engine, e, next) => next(e));
+  on('ui.press', onPress).catch(passThrough);
+  on('ui.input', onInput).catch(passThrough);
+  on('tool.call', onToolCall).catch(passThrough);
+  on('ui.close', onPaneClose).catch(passThrough);
+  on('turn.complete', onTurnComplete).catch(passThrough);
 }

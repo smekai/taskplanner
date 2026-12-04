@@ -21,7 +21,7 @@ jobs:
       - name: Built plugin files match their sources
         run: >-
           git diff --exit-code --
-          views/claude/hooks/register.js
-          views/claude/dist views/claude/ui
+          views/claude/plugin/hooks/register.js
+          views/claude/plugin/dist views/claude/plugin/ui
           views/cursor/dist views/cursor/ui
           views/codex/dist views/codex/ui

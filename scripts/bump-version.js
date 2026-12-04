@@ -9,7 +9,8 @@ const pkgPath = path.resolve(__dirname, '..', 'package.json');
 const lockPath = path.resolve(__dirname, '..', 'package-lock.json');
 const repo = path.resolve(__dirname, '..');
 const pluginHosts = ['claude', 'cursor', 'codex'];
-const pluginRoot = (host) => path.join(repo, 'views', host);
+const pluginRoot = (host) =>
+  host === 'claude' ? path.join(repo, 'views', 'claude', 'plugin') : path.join(repo, 'views', host);
 const mcpServerPath = path.join(repo, 'mcp', 'src', 'server.ts');
 const projectConfigPath = path.join(repo, '.tasks', 'config.json');
 const mcpPackagePath = path.join(repo, 'mcp', 'package.json');

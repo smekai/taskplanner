@@ -1,14 +1,15 @@
 node_modules/
 dist/
 # Each plugin folder ships its own built MCP server: marketplaces copy only that folder.
-!views/claude/dist/
-!views/claude/dist/**
+!views/claude/plugin/dist/
+!views/claude/plugin/dist/**
 !views/cursor/dist/
 !views/cursor/dist/**
 !views/codex/dist/
 !views/codex/dist/**
 # ...but never the sourcemaps a dev build drops there; the shipped bundle has none.
 views/*/dist/*.map
+views/claude/plugin/dist/*.map
 out/
 *.vsix
 .vscode-test/
@@ -16,6 +17,7 @@ out/
 # Generated npm package artifacts (built by esbuild.js, published from mcp/)
 mcp/ui/
 
-# Written by Claude Code when it loads views/claude with --plugin-dir (mod type declarations)
-views/claude/.claude-plugin/types/
+# Written by Claude Code when it loads views/claude/plugin with --plugin-dir (mod type declarations)
+views/claude/plugin/.claude-plugin/types/
+views/claude/plugin/tsconfig.json
 views/claude/tsconfig.json
