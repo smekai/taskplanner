@@ -15,6 +15,19 @@ Top-level trace of completed work and key decisions. One entry per task moved to
 
 ---
 
+## TASK-088 — 2026-12-04
+**What:** Epic closed: TaskPlanner 3.1 with recurring tasks shipped (phases A–G: TASK-087, 089–094).
+**Outcome:** 3.1.0 on VS Code Marketplace, Open VSX and npm; Codex directory under review; Claude directory refused, tracked in TASK-098.
+
+---
+
+## TASK-093 — 2026-12-04
+**What:** Docs for recurring tasks on every surface, release 3.1.0 from `bed3a16`, hand checks in Claude, VS Code, Cursor and Codex, then publishing.
+**Decisions:** Publish only after checking each host by hand; follow-ups ship as separate fixes (explicit `workspace_root` fallback, trusted publishing workflow, TASK-097, TASK-098).
+**Outcome:** VS Code Marketplace, Open VSX and npm on 3.1.0; repository marketplaces read `main`; Codex directory submitted.
+
+---
+
 ## TASK-094 — 2026-11-26
 **What:** 3.1 code-quality pass over `v3.0.12...HEAD`: due-flag and due-count fixes, the new-task state rule moved to core, config/clock/date fixes, `noUncheckedIndexedAccess`, a lint rule against logic in tests, and the VS Code webviews split into page modules.
 **Decisions:** No npx analysis tools and no coverage (lint, tsc and reading are enough); one PR per group (#48, #49, #50, stacked); duplication between harnesses stays allowed.
