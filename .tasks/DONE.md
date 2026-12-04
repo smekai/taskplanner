@@ -27,7 +27,7 @@ The LinkedIn announcement (TASK-085) follows the release.
 ---
 ## TASK-093: 3.1 phase G: docs and release 3.1 on every store
 **Priority:** P1 | **Tags:** docs, ci | **Epic:** 3.1
-**Updated:** 2026-12-04 10:03
+**Updated:** 2026-12-04 10:19
 
 Phase G of TASK-088. Last in the epic, after phases A–F, including the code quality pass (TASK-094).
 
@@ -41,15 +41,18 @@ Phase G of TASK-088. Last in the epic, after phases A–F, including the code qu
 - **Publish:** VS Code Marketplace, Open VSX, npm `@smekai/taskplanner`, the Claude plugin (repository marketplace; the directory listing is still under review), Cursor and Codex. Tag `v3.1.x`.
 - **Check:** the daily release watch confirms 3.1 is live everywhere.
 
+**Scope narrowed at close (2026-12-04):** this task closes with 3.1.0 live on the VS Code Marketplace, Open VSX and npm, the three repository marketplaces on `main`, and the `v3.1.0` tag. The public directory listings move out: the Codex directory and the Cursor Marketplace to TASK-099, the Claude plugin directory to TASK-098. The all-store check from the release watch is TASK-099's done criterion.
+
 Then TASK-085 (LinkedIn post) can start.
 
 ### Plan
 
 - **Docs (PR #52):** root README, `docs/INSTALL.md`, every host README, the VS Code Marketplace page and `mcp/README.md` explain recurring tasks: cron in UTC, a scheduler (not TaskPlanner) starts each run and records it with `taskplanner_record_run`. Codex submission release notes describe 3.1. Review fixes: the `mcp/README.md` task examples had a blank line after the heading, which drops every metadata field; the Codex downgrade case now uses 9.0.0 vs the installed version.
-- **Release 3.1.0** from `bed3a16`: `[3.1.0] - 2026-11-27` in CHANGELOG, `release:check` green.
+- **Release 3.1.0** from `bed3a16`: `[3.1.0] - 2026-11-27` in CHANGELOG, `release:check` green. Tag `v3.1.0` at `bed3a16` and GitHub Release "TaskPlanner 3.1.0" with the VSIX attached (2026-12-04).
 - **Checked by hand before publishing:** Claude (pane, band), VS Code (list, task view with last run and history, kanban), Cursor (editor views; Agents Window after a Cursor update fixed plugin loading), Codex (`codex exec` end to end on a temp board, and plain-language board questions).
-- **Published:** VS Code Marketplace, Open VSX and npm on 3.1.0; Claude, Cursor and Codex repository marketplaces read `main`. Codex directory: 3.1.0 skills ZIP submitted, under review.
-- **Not done here:** the Claude plugin directory refuses the plugin (mods, local MCP, `.js`/`.ts` files and hooks need a Verified organization) — its own task. Follow-ups: explicit `workspace_root` must not fall back to another board (3.1.1), trusted publishing workflow, TASK-097 (Cursor Agents Window board).
+- **Published and confirmed:** VS Code Marketplace, Open VSX and npm on 3.1.0; the Claude, Cursor and Codex repository marketplaces read `main`.
+- **Moved out, not done here:** Codex directory (3.1.0 submitted, under review) and Cursor Marketplace (never listed) → TASK-099; Claude plugin directory (refused: mods, local MCP and `.js`/`.ts` need a Verified organization) and stale installed copies → TASK-098.
+- **Other follow-ups:** explicit `workspace_root` must not fall back to another board (3.1.1), a trusted publishing release workflow, TASK-097 (Cursor Agents Window board).
 
 ---
 ## TASK-094: 3.1 phase F: code quality pass before the release

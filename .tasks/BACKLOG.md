@@ -1,5 +1,19 @@
 # Backlog
 
+## TASK-099: Directory listings: 3.1 in the Codex directory and the Cursor Marketplace
+**Priority:** P2 | **Tags:** setup, ci
+**Updated:** 2026-12-04 10:19
+
+Split out of TASK-093 at the 3.1 close (2026-12-04). 3.1.0 is live on the VS Code Marketplace, Open VSX and npm, and the Claude, Cursor and Codex repository marketplaces read `main`. Two public listings are not confirmed:
+
+- **Codex plugin directory:** the 3.1.0 skills-only ZIP (`dist/codex/taskplanner-codex-skills-3.1.0.zip`) was submitted on 2026-12-04 and is under review; the listing still shows 3.0.18. Follow it through review and publish it once approved (see `docs/CODEX_PLUGIN_SUBMISSION.md`).
+- **Cursor Marketplace:** TaskPlanner has never been listed; Cursor users get the plugin through the Open VSX extension or a local copy. Submit at cursor.com/marketplace/publish as described in CONTRIBUTING.md ("Cursor Marketplace submit"), or record why not.
+
+The Claude plugin directory is TASK-098.
+
+Done when the daily release watch (TASK-095) shows the Codex directory on 3.1.x, and the Cursor Marketplace either lists TaskPlanner or this task records why it doesn't.
+
+---
 ## TASK-098: Claude: ship TaskPlanner versions to Claude users (plugin directory and updates)
 **Priority:** P1 | **Tags:** setup, ci
 **Updated:** 2026-12-04 10:03

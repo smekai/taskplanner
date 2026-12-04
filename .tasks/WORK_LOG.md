@@ -17,14 +17,14 @@ Top-level trace of completed work and key decisions. One entry per task moved to
 
 ## TASK-088 — 2026-12-04
 **What:** Epic closed: TaskPlanner 3.1 with recurring tasks shipped (phases A–G: TASK-087, 089–094).
-**Outcome:** 3.1.0 on VS Code Marketplace, Open VSX and npm; Codex directory under review; Claude directory refused, tracked in TASK-098.
+**Outcome:** 3.1.0 on VS Code Marketplace, Open VSX and npm, tagged `v3.1.0`; directory listings continue in TASK-099 (Codex, Cursor) and TASK-098 (Claude).
 
 ---
 
 ## TASK-093 — 2026-12-04
 **What:** Docs for recurring tasks on every surface, release 3.1.0 from `bed3a16`, hand checks in Claude, VS Code, Cursor and Codex, then publishing.
-**Decisions:** Publish only after checking each host by hand; follow-ups ship as separate fixes (explicit `workspace_root` fallback, trusted publishing workflow, TASK-097, TASK-098).
-**Outcome:** VS Code Marketplace, Open VSX and npm on 3.1.0; repository marketplaces read `main`; Codex directory submitted.
+**Decisions:** Publish only after checking each host by hand; close with the scope narrowed to what shipped, and move the public directory listings out (TASK-099 for Codex and Cursor, TASK-098 for Claude).
+**Outcome:** VS Code Marketplace, Open VSX and npm on 3.1.0; repository marketplaces read `main`; tag `v3.1.0` and its GitHub Release at `bed3a16`.
 
 ---
 
