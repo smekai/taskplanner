@@ -44,12 +44,15 @@ Anthropic's plugin directory reads only `views/claude/plugin` on `main`. The rul
 | Verified organization: the `.js` and `.html` files and over 500 KiB of non-image text in total are accepted only from one. A PR can't grant this, so report it as **pending** until the portal shows the organization as Verified. | portal |
 | `hooks/hooks.json` lists the mod (`./register.js`) in `modules`, and every listed module is a file in `hooks/`. Command and module paths in it and in `plugin.json`'s `mcpServers` use no variable but `${CLAUDE_PLUGIN_ROOT}`, and no `$(`, backtick, wildcard or `..`. | script |
 | Mod form, so the validator can follow every `$` call: `$.noun.method(...)` written in full; `$` never aliased or destructured; `$` passed only to top-level functions, and closures only as `() => fn($, …)`; event names as string literals; each `on()` registration on one line with a named handler. | script (registrations), read (the `views/claude/mod/src/register.ts` diff) |
+| Every press, input and select of the mod's own controls is answered by the `ui.press`, `ui.input` and `ui.select` hooks, routed by element key (`pressAction` in `boardModel.ts`). Element handlers are the shared no-op `ignore`, so no closure in the view captures `$`. The only closures over `$` left are the two `$.clock.every` callbacks, which can't receive it. | read (the `register.ts` and `paneView.ts` diff), kit test |
+| Every hook handler names its capability parameter `$`, even when it doesn't use it (never `_engine`). | read |
 | In `claude plugin validate --json views/claude/plugin`, the `calls:` note lists each `$` call "via" a top-level function, or the call sits directly in a registered handler. A call with neither comes from a closure. | read |
 | No `tool.check` hook, and `$.mcp.call` takes only literal tool names. | script |
 | The server bundle has no ajv remote schema and no `new Function`. | script |
 | The listing icon `.claude-plugin/icon.png` is square, 512–2048 px and under 2 MB. | script |
-| `README.md` has at least 40 words outside code blocks. Everything the mod does is listed under its heading in "What the board pane does": every `$` API it uses, each tool it calls itself, each prompt it submits, each hook, and everything it reads or sends. The security scan rejects behaviour the README doesn't disclose. | read |
+| `README.md` has at least 40 words outside code blocks. Everything the mod does is listed in "What the board pane does", under headings that match the directory's findings: what it fetches and runs; tools it calls itself; local data it reads, and where it goes; what it reads from the conversation, and where it goes; what it puts in the prompts it submits; credentials; and the hooks table. The security scan rejects behaviour the README doesn't disclose. | read |
 | No credentials anywhere in the folder. | read |
+| No download-and-run command (`npx`, `bunx`, `uvx`, `pnpm dlx`, `yarn dlx`, `pipx run`) in any Markdown file; name the npm package instead. | script |
 | `claude plugin validate --strict views/claude/plugin` passes. | script (in `release:check`) |
 
 The reviewer holds two things for a look, and neither is a failure: the minified server bundle, and `node ${CLAUDE_PLUGIN_ROOT}/dist/mcp-server.js`, which the validator doesn't follow.

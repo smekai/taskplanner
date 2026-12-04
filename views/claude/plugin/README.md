@@ -83,33 +83,36 @@ Requirements and limits:
 - The band looks for the states named **In Progress**, **Next** and **Backlog**. On a board whose `config.json` renames them, the pane works but the band stays empty.
 - `/taskplanner:board` is this plugin's `board` skill, which the mod answers by opening the pane. In Cursor and Codex the same skill shows the board through the MCP tools. `/taskboard` is the short name; `/tasks` is built into Claude Code and `/taskplanner` belongs to the plugin's main skill.
 - The mod runs unsandboxed with your permissions, like any Claude Code mod. [What the board pane does](#what-the-board-pane-does) lists everything it reads, calls and sends.
-- If your project's `.mcp.json` also runs `npx @smekai/taskplanner`, Claude sees the TaskPlanner tools twice. That happens because Claude Code merges servers only when their commands match. Remove the project entry once the plugin is installed.
+- If your project's `.mcp.json` also starts the `@smekai/taskplanner` npm package as a server, Claude sees the TaskPlanner tools twice. That happens because Claude Code merges servers only when their commands match. Remove the project entry once the plugin is installed.
 
 ## What the board pane does
 
 The pane and the band are a Claude Code mod: `hooks/register.js`, built unminified from `views/claude/mod/src/` in this repository. This is everything it reads, runs, calls and sends.
 
-### Commands and network
+### What the mod fetches and what it runs
 
-The mod runs no commands and fetches nothing: it makes no `$.process.run`, `$.http.fetch`, `$.model.complete` or `$.session.send` call. The only tools it calls are the two MCP tools of this plugin's own local server, listed next. The MCP server itself makes no network requests either.
+It fetches nothing from the network, and it runs no command, shell, agent or model: it makes no `$.http.fetch`, `$.process.run`, `$.model.complete` or `$.session.send` call. The only things it runs are the two MCP tools below, on this plugin's own server, which runs locally and makes no network requests either.
 
 ### Tools the mod calls itself, without the model asking
 
-Both are called with `$.mcp.call` on this plugin's own server (`taskplanner`), with the tool name written as a fixed string, only when you press one of the pane's buttons:
+The mod calls two tools with `$.mcp.call`, on this plugin's own server (`taskplanner`), with each tool name written as a fixed string. It calls them only when you press a button in the pane, never on a timer or at session start:
 
 - `taskplanner_move`, with `workspace_root`, `task_id` and `target_state`, when you press a state button on an open task.
 - `taskplanner_create`, with `workspace_root`, `title`, `priority` and `state`, when you press **Create** or submit the new-task form.
 
-`workspace_root` is the folder that holds `.tasks/`. The mod never calls another server's tools, and it calls nothing on a timer or at session start.
+`workspace_root` is the folder that holds `.tasks/`. The mod never calls another server's tools.
 
-### What it reads
+### Local data the mod reads, and where it goes
 
-The mod reads local data and part of the conversation, and sends none of it out (see [What it sends, and where](#what-it-sends-and-where)):
-
-- The board files in `.tasks/` (the state files and `config.json`), through Claude Code's file API. It looks in the session folder and the folders above it. Reading the board needs no permission.
-- The session's folder and root, the surfaces attached to it, and the Claude Code version, which decides whether the Desktop type scale is used.
-- From the conversation, only the name of each tool Claude calls and the `file_path` of `Edit`, `Write`, `MultiEdit` and `NotebookEdit` calls, through the `tool.call` hook. It uses them only to notice when a TaskPlanner tool ran or a file under `.tasks/` changed, and then rereads the board. It does not read prompts, replies or other tool input.
+- The board files in `.tasks/` (the state files and `config.json`), through Claude Code's file API, in the session folder and the folders above it.
+- The session's folder and root, the surfaces attached to it, and the Claude Code version.
 - This plugin's own store (`$.store`), for the folders where you hid the setup band.
+
+None of it leaves your machine. The only place any of it goes is the two tool calls above: the task ID, title, priority and state you chose, and the board folder, sent to this plugin's own MCP server on your machine.
+
+### What the mod reads from the conversation, and where it goes
+
+Through the `tool.call` hook it sees each tool Claude runs. It reads only the tool's name and, for `Edit`, `Write`, `MultiEdit` and `NotebookEdit`, the `file_path`. It uses them only to notice that a TaskPlanner tool ran or a file under `.tasks/` changed, and then rereads the board. It sends none of it anywhere and doesn't keep it. It doesn't read your prompts, Claude's replies, or any other tool input.
 
 ### Permissions
 
@@ -132,26 +135,30 @@ To let the pane write without a prompt, allow its two tools in `~/.claude/settin
 
 Start a new session after editing the file. The rule also lets Claude itself move and create tasks without asking. A `deny` rule for the same names stops both. The Desktop Code tab reads the same settings files for local sessions. The mobile surface stays read-only.
 
-### Prompts it submits
+### What the mod puts in the prompts it submits
 
-The mod submits a prompt (`$.prompt.submit`) only when you press one of these buttons, and only with this fixed text plus the task's ID and title from `.tasks/`:
+The mod submits a prompt (`$.prompt.submit`) only when you press one of these buttons. The prompt is this fixed text plus the task's ID and title from `.tasks/`, and nothing else from the conversation or your files:
 
 - **Start with Claude** and the band's **Start**: `Work on TASK-… (title) following the TaskPlanner workflow.`, or `Continue TASK-… (title) following the TaskPlanner workflow.` for a task in progress.
 - **Set up**: `Set up TaskPlanner in this repository with the initialize-taskplanner skill.`
 - **Edit with Claude** only puts `Update TASK-… (title): ` in the prompt box. You finish it and send it yourself.
 
-### What it sends, and where
+### What the plugin sends, and where
 
-Nothing leaves your machine, apart from the prompts above, which go to Claude like any prompt you type and which you see in the transcript. The mod makes no network requests; its tool calls go to this plugin's own MCP server on your machine. The MCP server (`dist/mcp-server.js`, bundled from `mcp/src/server.ts` in this repository) runs locally over stdio and reads and writes only `.tasks/`. To find that folder it reads these environment variables, which hold paths only: `TASKPLANNER_WORKSPACE_ROOT`, `CLAUDE_PROJECT_DIR`, `CURSOR_WORKSPACE_ROOT`, `VSCODE_WORKSPACE_ROOT`, `PWD` and `INIT_CWD`. It reads no credentials and sends nothing anywhere.
+Nothing leaves your machine, apart from the prompts above, which go to Claude like any prompt you type and which you see in the transcript. The mod makes no network requests; its tool calls go to this plugin's own MCP server on your machine. The MCP server (`dist/mcp-server.js`, bundled from `mcp/src/server.ts` in this repository) runs locally over stdio, reads and writes only `.tasks/`, and sends nothing anywhere.
+
+### Credentials
+
+Neither the mod nor the MCP server reads a credential, token or key, and neither asks for one. To find the board folder, the server reads only these environment variables, which hold folder paths: `TASKPLANNER_WORKSPACE_ROOT`, `CLAUDE_PROJECT_DIR`, `CURSOR_WORKSPACE_ROOT`, `VSCODE_WORKSPACE_ROOT`, `PWD` and `INIT_CWD`. It uses them only to locate `.tasks/` and sends them nowhere.
 
 ### Hooks, and what each does with what it sees
 
 | Hook | What it receives | What it does |
 | --- | --- | --- |
-| `session.start` | the start of a session | Registers `/taskboard` and the `setup_band` tool, reads the Claude Code version, and rereads the board once it has loaded |
+| `session.start` | the start of a session | Registers `/taskboard` and the `setup_band` tool, reads the Claude Code version, and reads the board |
 | `command.run` (`/taskboard`, `/taskplanner:board`) | your command | Opens the pane, or replies with a text digest of the board where no pane can be drawn |
 | `ui.render` (Pane, AbovePrompt) | the pane's or the band's turn to draw | Draws the board and the band from the `.tasks/` files it read. Where there is no board, it checks this plugin's own store (`~/.claude/plugins/store/`) for a mark that you hid the setup band in that folder; one key per folder path, kept on your machine |
-| `ui.press`, `ui.input` | a press on one of this plugin's own buttons, or the new-task form | Calls `taskplanner_move` or `taskplanner_create` for that one action; presses on other plugins' elements pass through |
+| `ui.press`, `ui.input`, `ui.select` | a press, typing or a pick in one of this plugin's own controls | Runs that control's action: switches tabs, opens a task, fills the new-task form, or calls `taskplanner_move` or `taskplanner_create` for that one action. Controls of other plugins pass through |
 | `tool.call` | each tool Claude runs | Answers its own `setup_band` tool by saving or clearing this folder's mark in the plugin store. For other tools it reads the tool name, and `file_path` for file edits. After a TaskPlanner write or an edit under `.tasks/`, it rereads the board. It passes the call through unchanged |
 | `turn.complete` | the end of each turn | Reads nothing from the turn; it checks whether the `.tasks/` files changed and rereads them if so |
 | `ui.close` | the pane closing | Stops checking the files every 5 seconds |
