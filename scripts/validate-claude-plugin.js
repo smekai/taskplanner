@@ -1,8 +1,8 @@
 /**
  * Validates the Claude Code plugin with Claude Code itself: the manifest, the marketplace, the
  * mod's hooks module, and the mod's kit tests. Needs a `claude` CLI new enough to load mods
- * (set CLAUDE_BIN to use one that is not on PATH). CI has no Claude CLI, so this runs in
- * `release:check` only.
+ * (set CLAUDE_BIN to use one that is not on PATH). CI has no Claude CLI, so it runs only the
+ * directory rules (`--static`); `release:check` runs everything.
  */
 const { spawnSync } = require('child_process');
 const fs = require('fs');
@@ -142,6 +142,7 @@ function runKitTest() {
 
 function main() {
   checkDirectoryRules();
+  if (process.argv.includes('--static')) return;
   const probe = run(['--version'], { quiet: true });
   const match = /(\d+)\.(\d+)\.(\d+)/.exec(probe.stdout || '');
   if (probe.status !== 0 || !match) {

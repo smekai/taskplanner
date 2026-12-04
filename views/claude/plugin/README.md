@@ -50,6 +50,14 @@ claude plugin marketplace update refined-taskplanner
 claude plugin update taskplanner@refined-taskplanner
 ```
 
+If you added the marketplace from a local clone of the repository (`/plugin marketplace add /path/to/taskplanner`), Claude Code runs the plugin in place from that clone, and the commands above don't move it forward. Update the clone instead, then run `/reload-plugins` or start a new session:
+
+```
+git -C /path/to/taskplanner pull
+```
+
+Releases after 3.1.0 keep the plugin in `views/claude/plugin` rather than `views/claude`. The clone's marketplace file points to the new folder, so pulling is enough: `claude plugin list` shows the folder it reads under `readFromFolder`. A session already running when you pull keeps the old folder until you reload.
+
 Cursor also loads plugins installed in Claude Code, so an outdated Claude install gives Cursor an outdated TaskPlanner server too.
 
 ### Using the board

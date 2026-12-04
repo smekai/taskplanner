@@ -41,6 +41,7 @@ npm run watch        # Dev build with watch mode
 npm run validate:cursor-plugin  # Validate Cursor plugin manifest/artifacts
 npm run validate:codex-plugin   # Validate Codex plugin manifest/marketplace
 npm run validate:claude-plugin  # claude plugin validate + test (Claude Code 2.1.287+)
+npm run validate:claude-plugin:static  # Directory rules only, no Claude CLI (runs in CI)
 npm run release:check # Build + plugin readiness checks
 npm run smoke:mcp-server        # Pack, install, and exercise the published npm package
 npm test             # Run unit tests (Vitest)

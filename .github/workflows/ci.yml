@@ -25,3 +25,5 @@ jobs:
           views/claude/plugin/dist views/claude/plugin/ui
           views/cursor/dist views/cursor/ui
           views/codex/dist views/codex/ui
+      - name: Claude plugin folder meets the directory rules
+        run: npm run validate:claude-plugin:static
