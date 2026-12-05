@@ -71,7 +71,7 @@ The schedule is in UTC, like every date on the board. TaskPlanner doesn't run an
 
 | Tool | What you get | How to get it today |
 | --- | --- | --- |
-| **Claude Code and Claude Desktop** | A live board pane beside the chat, the current task above the prompt, MCP tools and workflow skills | Not in Anthropic's plugin directory yet: [install from this repository](docs/INSTALL.md#claude-code-and-claude-desktop) |
+| **Claude Code and Claude Desktop** | A live board pane beside the chat, the current task above the prompt, MCP tools and workflow skills | [From this GitHub repository](docs/INSTALL.md#claude-code-and-claude-desktop), which is its own plugin marketplace |
 | **Cursor** | Sidebar and Kanban board, plus MCP tools, skills, a workflow rule and an inline board in Agent chat | Not in the Cursor Marketplace yet: [the extension from Open VSX brings the plugin along](docs/INSTALL.md#cursor) |
 | **Codex** | MCP tools and workflow skills | [This repository's marketplace](docs/INSTALL.md#codex), or the Codex directory (skills only) |
 | **VS Code** | Task list, Kanban board, sidebar and setup menu | [VS Code Marketplace](https://marketplace.visualstudio.com/items?itemName=refined.taskplanner) |

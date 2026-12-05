@@ -15,6 +15,13 @@ Top-level trace of completed work and key decisions. One entry per task moved to
 
 ---
 
+## TASK-098 — 2026-12-05
+**What:** Claude users get TaskPlanner from this GitHub repository's marketplace, with documented updates; the plugin meets every directory rule that code can meet.
+**Decisions:** No directory listing before a Verified organization: the skills-only package (3.1.13–3.1.14) was reverted to keep one Claude plugin folder, `views/claude/plugin`.
+**Outcome:** Directory submission is TASK-100.
+
+---
+
 ## TASK-088 — 2026-12-04
 **What:** Epic closed: TaskPlanner 3.1 with recurring tasks shipped (phases A–G: TASK-087, 089–094).
 **Outcome:** 3.1.0 on VS Code Marketplace, Open VSX and npm, tagged `v3.1.0`; directory listings continue in TASK-099 (Codex, Cursor) and TASK-098 (Claude).

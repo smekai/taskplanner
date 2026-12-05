@@ -12,14 +12,7 @@ Then see [First steps](#first-steps), and [Task format and agent workflow](#task
 
 ## Claude Code and Claude Desktop
 
-Two installs; pick one so skills are not duplicated:
-
-| Install | What you get |
-| --- | --- |
-| **Anthropic's plugin directory** (when listed) | Skills only — read, create, move and plan tasks in `.tasks/` |
-| **This repository's marketplace** | Full plugin — MCP tools, `/taskplanner:board` pane, and a band above the prompt |
-
-### Full plugin (recommended)
+Install from this GitHub repository, which is its own plugin marketplace. TaskPlanner isn't in Anthropic's plugin directory: the directory takes a plugin with a board pane and a local MCP server only from a Verified organization.
 
 In a Claude Code session:
 
@@ -36,7 +29,7 @@ claude plugin install taskplanner --marketplace smekai/taskplanner
 
 In the **Claude Desktop** app: click **+** next to the prompt box, then **Plugins → Add marketplace**, enter `smekai/taskplanner`, and add **taskplanner**. A plugin installed at user scope also loads in the Desktop Code tab.
 
-**Updates.** Claude Code doesn't auto-update a marketplace added this way, so turn it on once: run `/plugin`, open **Marketplaces**, select `refined-taskplanner` and turn auto-update on. Or update by hand with `claude plugin marketplace update refined-taskplanner` and then `claude plugin update taskplanner@refined-taskplanner`, and run `/reload-plugins` or start a new session. A marketplace added from a local clone runs the plugin in place from that clone, so update the clone instead (`git -C /path/to/taskplanner pull`) and reload; its marketplace file points to `views/claude/full`, and `claude plugin list` shows the folder in use under `readFromFolder`. Cursor also loads plugins installed in Claude Code, so an outdated Claude install gives Cursor an outdated TaskPlanner server.
+**Updates.** Claude Code doesn't auto-update a marketplace added this way, so turn it on once: run `/plugin`, open **Marketplaces**, select `refined-taskplanner` and turn auto-update on. Or update by hand with `claude plugin marketplace update refined-taskplanner` and then `claude plugin update taskplanner@refined-taskplanner`, and run `/reload-plugins` or start a new session. A marketplace added from a local clone runs the plugin in place from that clone, so update the clone instead (`git -C /path/to/taskplanner pull`) and reload; its marketplace file points to `views/claude/plugin`, and `claude plugin list` shows the folder in use under `readFromFolder`. Cursor also loads plugins installed in Claude Code, so an outdated Claude install gives Cursor an outdated TaskPlanner server.
 
 Then, in any project, ask Claude to *set up TaskPlanner*, or open the board with `/taskboard`. You get:
 
@@ -44,11 +37,7 @@ Then, in any project, ask Claude to *set up TaskPlanner*, or open the board with
 - **A board pane** beside the transcript, with a list per state, task details, **Start with Claude** and a new-task form
 - **A band above the prompt** that names the task in progress, or the next one to pick
 
-The pane and the band are a Claude Code *mod*, an API Anthropic marks as early access. They need Claude Code 2.1.287 or later in the terminal, or 2.1.286 or later in the Desktop Code tab. Details, limits, permissions and everything the mod reads and sends: [`views/claude/full/README.md`](../views/claude/full/README.md).
-
-### Directory package (skills only)
-
-When Anthropic's plugin directory lists TaskPlanner, install from there for skills without the pane or MCP server. The skills operate on `.tasks/` files directly. Package README: [`views/claude/plugin/README.md`](../views/claude/plugin/README.md).
+The pane and the band are a Claude Code *mod*, an API Anthropic marks as early access. They need Claude Code 2.1.287 or later in the terminal, or 2.1.286 or later in the Desktop Code tab. Details, limits, permissions and everything the mod reads and sends: [`views/claude/plugin/README.md`](../views/claude/plugin/README.md).
 
 ## Cursor
 
