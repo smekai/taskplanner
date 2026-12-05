@@ -1,20 +1,21 @@
 # Backlog
 
-## TASK-100: Claude: restore the full plugin in the directory after Verified
+## TASK-100: Claude: submit the plugin to Anthropic's directory once the organization is Verified
 **Priority:** P2 | **Tags:** setup, ci
-**Updated:** 2026-12-04 20:42
+**Updated:** 2026-12-05 16:42
 
-Follow-up to TASK-098. The directory package under `views/claude/plugin` ships skills only so an unverified organization can list; the full plugin (pane, band, local MCP server) lives in `views/claude/full` for the repository marketplace.
+Follow-up to TASK-098. Anthropic's plugin directory accepts mods, local MCP servers and `.js`/`.html` files only from a Verified organization, so TaskPlanner for Claude installs from this GitHub repository's marketplace for now. The plugin stays in `views/claude/plugin`, kept directory-ready by the `pre-review` skill on every PR.
 
-**Start when** the Anthropic developer portal shows the organization as Verified (mods, local MCP servers, and `.js`/`.html` accepted).
+A skills-only directory package was tried in 3.1.13–3.1.14 and withdrawn: a directory listing without the board pane and tools isn't worth a second install path.
+
+**Start when** the Anthropic developer portal shows the organization as Verified.
 
 **Steps:**
-1. Move `views/claude/full` back into `views/claude/plugin` (manifest with `mcpServers`, hooks, dist, ui, disclosures README).
-2. Point `.claude-plugin/marketplace.json` `source` back at `./views/claude/plugin`.
-3. Undo the build/version/validator split that treated the two folders separately (esbuild, bump-version, validate-versions, validate-claude-plugin, CI).
-4. Re-run `npm run release:check` and the `pre-review` skill, then Re-validate in the portal.
+1. Run `npm run release:check` and the `pre-review` skill.
+2. Submit `views/claude/plugin` in the portal, or Re-validate the existing submission on that folder, and fix or appeal what it finds.
+3. Update the install guide, README and the store-status watch once the listing is live.
 
-**Done when** the Claude plugin directory serves a version that includes the board pane and the MCP server, and repository-marketplace installs still work from the same folder.
+**Done when** the Claude plugin directory serves the current version, with the board pane and the MCP server, and repository-marketplace installs still work from the same folder.
 
 ---
 ## TASK-099: Directory listings: 3.1 in the Codex directory and the Cursor Marketplace

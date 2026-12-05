@@ -1,5 +1,27 @@
 # Done
 
+## TASK-098: Claude: ship TaskPlanner versions to Claude users (plugin directory and updates)
+**Priority:** P1 | **Tags:** setup, ci
+**Updated:** 2026-12-05 18:46
+
+Getting a new version to Claude users didn't work yet. Two problems seen while releasing 3.1.0 (2026-12-04):
+
+**1. Anthropic's plugin directory refuses the plugin.** The portal's blocking findings (Verified-only: local MCP servers, mods, and `.js`/`.html`) mean an unverified organization cannot list the full plugin. **Outcome:** no directory listing for now. Claude users install the one plugin, `views/claude/plugin` (pane, band, MCP server), from this GitHub repository's marketplace. Submitting it to the directory once the organization is Verified is **TASK-100**.
+
+**2. Installed copies don't update.** Auto-update is off for repository marketplaces; local clones need `git pull` then reload.
+
+Done when Claude users can get the current version from GitHub in a documented way, with the directory submission deferred to TASK-100.
+
+### Plan
+
+Done (PRs #55–#60):
+- **Directory findings fixed** that code could fix: the plugin folder holds only what ships, the mod routes every control through `ui.press` / `ui.input` / `ui.select` so no closure captures `$`, and the README answers each disclosure finding. The `pre-review` skill and `validate-claude-plugin.js` (also in CI) keep it that way on every PR.
+- **The directory itself needs a Verified organization** for mods, local MCP servers and `.js`/`.html`. A skills-only package (`views/claude/plugin` beside `views/claude/full`, 3.1.13–3.1.14) was tried and reverted: one Claude plugin folder again, `views/claude/plugin`, installed from this GitHub repository's marketplace.
+- **Updates documented** in docs/INSTALL.md and the plugin README: turning on auto-update for the repository marketplace, updating by hand, and local-clone installs (`git pull`, `/reload-plugins`, `readFromFolder`).
+- **Server and board** bundles halved by dropping zod locales and zod 3 support.
+- Submitting to the directory after Verified is TASK-100.
+
+---
 ## TASK-088: TaskPlanner 3.1 release: recurring tasks
 **Priority:** P0 | **Tags:** feature, core, ui, docs | **Epic:** 3.1
 **Updated:** 2026-12-04 10:03

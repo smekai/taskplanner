@@ -4,7 +4,7 @@ VS Code / Cursor extension for markdown task tracking under `.tasks/`. Core is V
 
 **Stack:** TypeScript (strict), esbuild, Vitest, ESLint, Prettier.
 
-**Layout:** one folder per harness on a shared core. `src/core/` (domain library), `mcp/` (MCP server + npm package), `views/vscode/` (VS Code / Cursor extension), `views/mcp-app/` (board inside MCP hosts), `views/claude/`, `views/cursor/`, `views/codex/` (one plugin per host, each with its own skills and built files), `test/core/` (core tests), `dist/`. Each folder has a short `CLAUDE.md`. Claude has two ship folders: `views/claude/plugin/` (skills-only directory package) and `views/claude/full/` (repository marketplace: mod, MCP server, board); sources stay beside them.
+**Layout:** one folder per harness on a shared core. `src/core/` (domain library), `mcp/` (MCP server + npm package), `views/vscode/` (VS Code / Cursor extension), `views/mcp-app/` (board inside MCP hosts), `views/claude/`, `views/cursor/`, `views/codex/` (one plugin per host, each with its own skills and built files), `test/core/` (core tests), `dist/`. Each folder has a short `CLAUDE.md`; the Claude plugin ships only `views/claude/plugin/`, with its sources beside it.
 
 **Harnesses:** a harness imports only `src/core/` and itself; duplicating code between harnesses is fine. `.eslintrc.json` overrides enforce it.
 
