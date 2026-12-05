@@ -56,7 +56,7 @@ If you added the marketplace from a local clone of the repository (`/plugin mark
 git -C /path/to/taskplanner pull
 ```
 
-The plugin lives in `views/claude/plugin` (3.1.0 used `views/claude`, and 3.1.13–3.1.14 used `views/claude/full`). The clone's marketplace file names the folder, so pulling is enough: `claude plugin list` shows the folder it reads under `readFromFolder`. A session already running when you pull keeps the old folder until you reload.
+The plugin lives in `views/claude/plugin` (3.1.0 used `views/claude`, and 3.1.13–3.1.14 used `views/claude/full`). The clone's marketplace file names the folder, so pulling is enough: `claude plugin list` shows the folder it reads under **Read from** (`readFromFolder` with `--json`). A session already running when you pull keeps the old folder until you reload.
 
 Cursor also loads plugins installed in Claude Code, so an outdated Claude install gives Cursor an outdated TaskPlanner server too.
 

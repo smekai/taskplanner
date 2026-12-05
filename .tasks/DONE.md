@@ -2,15 +2,15 @@
 
 ## TASK-098: Claude: ship TaskPlanner versions to Claude users (plugin directory and updates)
 **Priority:** P1 | **Tags:** setup, ci
-**Updated:** 2026-12-05 16:42
+**Updated:** 2026-12-05 18:46
 
-Getting a new version to Claude users doesn't work yet. Two problems seen while releasing 3.1.0 (2026-12-04):
+Getting a new version to Claude users didn't work yet. Two problems seen while releasing 3.1.0 (2026-12-04):
 
-**1. Anthropic's plugin directory refuses the plugin.** The portal's blocking findings (Verified-only: local MCP servers, mods, and `.js`/`.html`) mean an unverified org cannot ship the full plugin. **Approach:** ship a skills-only package from `views/claude/plugin` for the directory, and keep the full plugin (pane, band, MCP server) in `views/claude/full` for the repository marketplace. Restoring the full plugin into the directory after Verified is **TASK-100**.
+**1. Anthropic's plugin directory refuses the plugin.** The portal's blocking findings (Verified-only: local MCP servers, mods, and `.js`/`.html`) mean an unverified organization cannot list the full plugin. **Outcome:** no directory listing for now. Claude users install the one plugin, `views/claude/plugin` (pane, band, MCP server), from this GitHub repository's marketplace. Submitting it to the directory once the organization is Verified is **TASK-100**.
 
-**2. Installed copies don't update.** Documented in TASK-098 work already on `main`: auto-update is off for repository marketplaces; local clones need `git pull` then reload.
+**2. Installed copies don't update.** Auto-update is off for repository marketplaces; local clones need `git pull` then reload.
 
-Done when Claude users can get the current version in a documented way, and the directory submission either passes or is replaced by a package that can.
+Done when Claude users can get the current version from GitHub in a documented way, with the directory submission deferred to TASK-100.
 
 ### Plan
 

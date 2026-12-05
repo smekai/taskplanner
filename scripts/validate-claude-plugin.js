@@ -125,6 +125,9 @@ function checkManifests(failures) {
       `.claude-plugin/plugin.json names the plugin "${manifest.name}"; the directory submission is bound to "${SUBMITTED_NAME}".`,
     );
   }
+  if (!manifest.mcpServers?.taskplanner) {
+    failures.push('.claude-plugin/plugin.json must declare mcpServers.taskplanner.');
+  }
   const hooks = readPluginJson('hooks', 'hooks.json');
   const modules = Array.isArray(hooks.modules) ? hooks.modules : [];
   if (!modules.includes(MOD_MODULE)) {
