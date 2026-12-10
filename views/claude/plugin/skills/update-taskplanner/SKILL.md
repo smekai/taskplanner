@@ -5,13 +5,13 @@ description: Synchronize an existing TaskPlanner board with the version bundled 
 
 # Update a TaskPlanner Board
 
-<!-- TASKPLANNER:VERSION:3.1.15 -->
+<!-- TASKPLANNER:VERSION:3.1.16 -->
 
 ## Compare versions
 
 1. Read `.tasks/config.json`. The numeric `version` is only the task-file schema; never use it as the product version.
-2. Compare `taskplannerVersion` with the version in this skill's `TASKPLANNER:VERSION` marker, ignoring any SemVer build metadata after `+`.
-3. A missing or malformed stored value is legacy: synchronize once. Bundled version newer: synchronize. Equal: no synchronization unless the user explicitly asked for a refresh. Bundled version older: warn and do not downgrade.
+2. Compare `boardSkillsVersion` with the version in this skill's `TASKPLANNER:VERSION` marker, ignoring any SemVer build metadata after `+`.
+3. A missing or malformed stored value: synchronize once. Bundled version newer: synchronize. Equal: no synchronization unless the user explicitly asked for a refresh. Bundled version older than `boardSkillsVersion` or `taskplannerVersion`: warn and do not downgrade.
 
 The bundled version is authoritative. Do not look for newer versions elsewhere.
 
@@ -19,6 +19,7 @@ The bundled version is authoritative. Do not look for newer versions elsewhere.
 
 1. Add missing safe TaskPlanner config defaults while preserving task states, IDs, priorities, tags, insertion and sort choices, and unknown user fields. Do not change schema `version` except for a defined schema migration.
 2. Never rewrite task sections, state files, or any file outside `.tasks/`.
-3. Only after all writes succeed, set `taskplannerVersion` to the marker version and save the config. On failure, leave the previous value so a later run retries.
+3. Only after all writes succeed, set `boardSkillsVersion` to the marker version and save the config. On failure, leave the previous value so a later run retries.
+4. Never write `taskplannerVersion`. It records the full TaskPlanner setup, which also refreshes files outside `.tasks/`; leaving it alone lets that setup still run where it is used.
 
 When TaskPlanner tools are in the session and can access the active repository, use them for task operations. The synchronization itself uses direct file operations on `.tasks/config.json`.

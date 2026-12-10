@@ -2,7 +2,7 @@
 
 ## TASK-101: Claude directory package passes the portal's text check
 **Priority:** P1 | **Tags:** docs, setup
-**Updated:** 2026-12-10 15:14
+**Updated:** 2026-12-10 21:01
 
 The portal flags the skills-only package in `views/claude/plugin`: names of agent and settings files (CLAUDE.md, AGENTS.md, .cursorrules, .mcp.json), install/upgrade wording, and web addresses in skills, README and `plugin.json`. The UI band and pane stay in the full plugin (`views/claude/full`, GitHub marketplace): a mod is `.js`, which the directory takes only from a Verified organization.
 
@@ -10,9 +10,10 @@ The portal flags the skills-only package in `views/claude/plugin`: names of agen
 
 Done. The skills no longer get copied between the two Claude folders. `views/claude/full/skills` keeps the full text; `views/claude/plugin/skills` is trimmed:
 - initialize and update work only inside `.tasks/`: no agent-file blocks, no README attribution, no upgrade checks;
+- they record their own `boardSkillsVersion` and never write the shared `taskplannerVersion`, so the full plugin, Codex and Cursor still sync their managed files;
 - no install, marketplace, GitHub or full-plugin wording.
 
-The directory `plugin.json` keeps only `homepage` as a link, and the README has no links. `validate:claude-plugin:static` now also scans the directory package's Markdown and JSON for the portal's flagged words, and the `pre-review` skill has a row for that. `release:check` passes with 549 tests. PR #60 is closed: the split stays.
+The README limits the "only `.tasks/`" promise to board setup and update. The directory `plugin.json` keeps only `homepage` as a link. `validate:claude-plugin:static` scans the directory package for the portal's flagged words, and the `pre-review` skill has a row for that. PR #60 is closed: the split stays.
 
 ---
 ## TASK-088: TaskPlanner 3.1 release: recurring tasks

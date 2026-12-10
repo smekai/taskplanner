@@ -5,7 +5,7 @@ description: Manage tasks stored in .tasks markdown files. Use when the user men
 
 # TaskPlanner
 
-<!-- TASKPLANNER:VERSION:3.1.15 -->
+<!-- TASKPLANNER:VERSION:3.1.16 -->
 
 TaskPlanner stores a git-tracked board in `.tasks/`. Use MCP tools when available, always passing the absolute active repository as `workspace_root`. If a tool is unavailable or cannot see that repository, use the direct file workflow below without blocking the user.
 
@@ -13,10 +13,12 @@ TaskPlanner stores a git-tracked board in `.tasks/`. Use MCP tools when availabl
 
 Run this once before the first TaskPlanner operation in a session:
 
-1. Read `.tasks/config.json` and compare `taskplannerVersion` with the embedded version above. Ignore any SemVer build metadata after `+`.
-2. If the stored value is missing, malformed, or older, follow the sibling `update-taskplanner` skill before continuing.
+1. Read `.tasks/config.json` and compare `boardSkillsVersion` with the embedded version above. Ignore any SemVer build metadata after `+`.
+2. If it is missing, malformed, or older, follow the sibling `update-taskplanner` skill before continuing.
 3. If equal, continue without writes.
-4. If the stored value is newer, warn that these skills are older than the board and do not downgrade it.
+4. If `boardSkillsVersion` or `taskplannerVersion` is newer, warn that these skills are older than the board and do not downgrade it.
+
+These skills never write `taskplannerVersion`: it records the full TaskPlanner setup, which also covers files outside `.tasks/`.
 
 The version bundled in these skills is authoritative. Do not look for newer versions elsewhere.
 

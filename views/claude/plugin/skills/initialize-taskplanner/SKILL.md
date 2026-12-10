@@ -5,11 +5,11 @@ description: Initialize TaskPlanner in a repository. Use for setup, initialize, 
 
 # Initialize TaskPlanner
 
-<!-- TASKPLANNER:VERSION:3.1.15 -->
+<!-- TASKPLANNER:VERSION:3.1.16 -->
 
 1. Locate the active repository root. If `.tasks/config.json` already exists, do not replace the board; follow the sibling `update-taskplanner` skill instead.
-2. Create `.tasks/` and `config.json` with schema `version: 4`, `taskplannerVersion` set to the version in this skill's `TASKPLANNER:VERSION` marker, `idPrefix: "TASK"`, `nextId: 1`, the six default states (Backlog, Next, In Progress, Done, Rejected, Recurring), priorities P0-P4, empty tags, top insertion, required AI plans, and priority sorting.
+2. Create `.tasks/` and `config.json` with schema `version: 4`, `boardSkillsVersion` set to the version in this skill's `TASKPLANNER:VERSION` marker (leave `taskplannerVersion` out: it records the full TaskPlanner setup, which these skills don't do), `idPrefix: "TASK"`, `nextId: 1`, the six default states (Backlog, Next, In Progress, Done, Rejected, Recurring), priorities P0-P4, empty tags, top insertion, required AI plans, and priority sorting.
 3. Create missing state files with `# <State>` headings and create `WORK_LOG.md` with a short completion-log heading/template. Never overwrite an existing file.
-4. Verify every required board file exists and the stored `taskplannerVersion` matches that marker.
+4. Verify every required board file exists and the stored `boardSkillsVersion` matches that marker.
 
 This skill writes only inside `.tasks/`. The workflow itself comes from the sibling `taskplanner` skill, so no other project file needs to change.

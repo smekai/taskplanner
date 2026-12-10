@@ -2,7 +2,7 @@
 
 Markdown-based task management for AI agents. This package gives Claude Code skills that read, create, move, plan, and implement tasks stored in `.tasks/` files in your repository.
 
-It is skills only: no server, hooks or scripts. The skills work on the `.tasks/` files with Claude's own file tools and write nothing outside `.tasks/`.
+It is skills only: no server, hooks or scripts. The skills work on the `.tasks/` files with Claude's own file tools. Setting up or updating a board writes only inside `.tasks/`; when you ask Claude to implement a task, it changes your project as that task needs, and may add a changelog line.
 
 ## What's included
 
