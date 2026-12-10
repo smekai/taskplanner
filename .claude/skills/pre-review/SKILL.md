@@ -21,7 +21,7 @@ It needs Claude Code 2.1.287 or later. Without it, run the parts that don't need
 npm run build && npm run typecheck && npm run lint && npm test && npm run validate:versions && npm run validate:claude-plugin:static
 ```
 
-The build rewrites committed files: `views/*/dist/`, `views/*/ui/`, `views/claude/full/hooks/register.js` and `views/claude/full/skills/` (copied from `views/claude/plugin/skills`).
+The build rewrites committed files: `views/*/dist/`, `views/*/ui/`, `views/claude/full/hooks/register.js`.
 - On Windows `git status` can list a rewritten file whose content matches the commit except for line endings. For each file it lists, run `git diff --ignore-cr-at-eol --quiet -- <file>`. If that exits 0, restore the file with `git checkout -- <file>`.
 - Any other change to a built file is real. Commit it, because CI compares built files with their sources.
 
@@ -30,7 +30,7 @@ The build rewrites committed files: `views/*/dist/`, `views/*/ui/`, `views/claud
 Two folders:
 
 - **`views/claude/plugin`** — skills-only package Anthropic's directory reads on `main` (Markdown, JSON, images; no `mcpServers`, hooks, `.js` or `.html`).
-- **`views/claude/full`** — full plugin for the repository marketplace (mod, MCP server, board HTML, skills copy). Restore it into the directory after Verified (TASK-100).
+- **`views/claude/full`** — full plugin for the repository marketplace (mod, MCP server, board HTML, its own full skills). Restore it into the directory after Verified (TASK-100).
 
 The rules come from three places:
 - the [pre-submission checklist](https://claude.com/docs/plugins/pre-submission-checklist);
@@ -49,8 +49,8 @@ The rules come from three places:
 | Accepted file types only: Markdown, text, JSON, YAML, and PNG, JPEG, GIF, WebP or ICO images. No `.js`, `.html`, top-level `bin/`, or symlinks. | script |
 | Each file is under 256 KiB, and there are at most 512 files. | script |
 | Listing icon `.claude-plugin/icon.png` is square, 512–2048 px and under 2 MB. | script |
-| `README.md` has at least 40 words outside code blocks. It may name the full plugin and its repository, but gives no install command or link to install steps for it. | script (word count), read |
-| No Markdown file tells Claude or the user to add an MCP server or install another plugin: no `@smekai/taskplanner`, `claude mcp add`, `/plugin install`, `/plugin marketplace add`, `--marketplace`, `mcpServers` or `INSTALL.md`. The directory refuses text that adds a server the plugin doesn't declare. | script |
+| `README.md` has at least 40 words outside code blocks. | script |
+| The portal's text check: no Markdown or JSON file holds install or download steps, package-manager names (`npm`), variables (`$TOKEN`, `${...}`), web addresses, bare domains or emails, or names of agent and settings files (`CLAUDE.md`, `AGENTS.md`, `.cursorrules`, `.mcp.json`, `settings.json`), hook names or Claude Code options. Only `homepage` in `plugin.json` holds a link. So the directory skills work only inside `.tasks/` and don't mention the full plugin. The check matches words; if a skill truly needs one, appeal in the portal instead of rewording around it. | script |
 | No credentials anywhere in the folder. | read |
 | No download-and-run command (`npx`, `bunx`, `uvx`, `pnpm dlx`, `yarn dlx`, `pipx run`) in any Markdown file. | script |
 | `claude plugin validate --strict views/claude/plugin` passes. | script (in `release:check`) |
@@ -76,7 +76,7 @@ Verified is not required for this package. Report the Verified row as **n/a** (d
 | No credentials; no download-and-run commands in Markdown. | read / script |
 | `claude plugin validate --strict views/claude/full` and the mod kit test pass. | script (in `release:check`) |
 
-Skills in `views/claude/plugin/skills` are the source of truth; the build copies them into `views/claude/full/skills`.
+Each Claude folder keeps its own skills: `views/claude/full/skills` has the full text (agent-instruction blocks, README attribution, upgrade checks); `views/claude/plugin/skills` is the trimmed directory text. Change both when a workflow changes.
 
 ## 3. The report
 

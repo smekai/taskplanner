@@ -5,20 +5,20 @@ description: Manage tasks stored in .tasks markdown files. Use when the user men
 
 # TaskPlanner
 
-<!-- TASKPLANNER:VERSION:3.1.14 -->
+<!-- TASKPLANNER:VERSION:3.1.15 -->
 
 TaskPlanner stores a git-tracked board in `.tasks/`. Use MCP tools when available, always passing the absolute active repository as `workspace_root`. If a tool is unavailable or cannot see that repository, use the direct file workflow below without blocking the user.
 
 ## Version preflight
 
-Run this once before the first TaskPlanner operation in a Codex/Cursor task:
+Run this once before the first TaskPlanner operation in a session:
 
-1. Read `.tasks/config.json` and compare `taskplannerVersion` with the embedded version above. Strip SemVer build metadata such as `+codex.*` before comparing.
+1. Read `.tasks/config.json` and compare `taskplannerVersion` with the embedded version above. Ignore any SemVer build metadata after `+`.
 2. If the stored value is missing, malformed, or older, follow the sibling `update-taskplanner` skill before continuing.
-3. If equal, continue without writes, except when the `upgradeChecks` array in the config is missing or lacks `"3.0"`: then run the sibling `update-taskplanner` skill's **Upgrading to 3.0** checks first.
-4. If the stored value is newer, warn that the installed plugin is older and do not downgrade managed files.
+3. If equal, continue without writes.
+4. If the stored value is newer, warn that these skills are older than the board and do not downgrade it.
 
-The installed skill bundle is authoritative. Never query GitHub or invoke a marketplace update.
+The version bundled in these skills is authoritative. Do not look for newer versions elsewhere.
 
 ## Board files
 
@@ -49,7 +49,7 @@ Prefer `taskplanner_board`, `taskplanner_list`, `taskplanner_get`, `taskplanner_
 - Create by reading `idPrefix` and `nextId`, generating the padded ID, incrementing and saving `nextId`, then inserting one complete section at the configured top/bottom position.
 - Update only the selected task section; preserve its ID and every unrelated section.
 - Move by cutting the complete section, including its separator, from the source state file and inserting it into the target state file.
-- Preserve user configuration choices and all content outside the selected task or TaskPlanner marker blocks.
+- Preserve user configuration choices and all content outside the selected task.
 
 ## Implementing work
 

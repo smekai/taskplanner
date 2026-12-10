@@ -1,11 +1,10 @@
 {
   "name": "taskplanner",
   "displayName": "TaskPlanner",
-  "version": "3.1.14",
+  "version": "3.1.15",
   "description": "Task-first AI workflows over markdown tasks in your repo: skills that read and write .tasks/ boards for Claude Code.",
-  "author": { "name": "smekai", "url": "https://github.com/smekai" },
+  "author": { "name": "smekai" },
   "homepage": "https://github.com/smekai/taskplanner#readme",
-  "repository": "https://github.com/smekai/taskplanner",
   "license": "MIT",
   "keywords": ["tasks", "planner", "project-management", "markdown", "ai-workflow", "kanban"],
   "commands": []
