@@ -30,6 +30,7 @@ const FULL_ACCEPTED_FILE = /\.(md|txt|json|ya?ml|png|jpe?g|gif|webp|ico|js|html)
 const PACKAGE_LAUNCHER = /\b(npx|bunx|uvx|pnpm dlx|yarn dlx|pipx run)\b/;
 const DIRECTORY_FLAGGED_TEXT =
   /@smekai\/taskplanner|claude mcp add|mcpServers|\bnpm\b|\$[A-Z_]{2,}|\$\{|https?:\/\/|\bwww\.|[\w.+-]+@[\w-]+\.\w+|\b[\w-]+\.(?:com|org|net|io|dev|ai|app)\b|(?:^|[\s`'"(/])(?:CLAUDE|AGENTS)\.md\b|\.cursorrules|\.mcp\.json|settings(?:\.local)?\.json|\binstall|\bdownload|\bmarketplace|\bSessionStart\b|--allowedTools/i;
+const MANIFEST_FOLDER_PATH = /(?:^|[\s"(])\.[\w-]+\//;
 const PLUGIN_ROOT_VARIABLE = '${CLAUDE_PLUGIN_ROOT}';
 const UNFOLLOWABLE_COMMAND = /[$`*]|\.\./;
 const ONE_LINE_REGISTRATION = /^\s*on\((["'])[\w.:*!-]+\1,( \{[^{}]*\},)? \w+\)(\.catch\(\w+\))?;$/;
@@ -134,10 +135,7 @@ function wordsOutsideCode(markdown) {
 }
 
 function directoryScannedText(file) {
-  const text = fs.readFileSync(path.join(root, directoryPluginDir, file), 'utf8');
-  if (file !== '.claude-plugin/plugin.json') return text;
-  const { homepage, ...rest } = JSON.parse(text);
-  return JSON.stringify(rest);
+  return fs.readFileSync(path.join(root, directoryPluginDir, file), 'utf8');
 }
 
 function checkDirectoryPackage(failures) {
@@ -154,11 +152,20 @@ function checkDirectoryPackage(failures) {
     );
   }
   for (const file of shippedFiles(directoryPluginDir).filter((name) => /\.(md|json)$/.test(name))) {
-    const flagged = DIRECTORY_FLAGGED_TEXT.exec(directoryScannedText(file));
+    const text = directoryScannedText(file);
+    const flagged = DIRECTORY_FLAGGED_TEXT.exec(text);
     if (flagged) {
       failures.push(
-        `${directoryPluginDir}/${file} has "${flagged[0].trim()}"; the portal's text check refuses install steps, commands, variables, web addresses, and names of agent or settings files in the directory package. Only plugin.json's homepage may hold a link.`,
+        `${directoryPluginDir}/${file} has "${flagged[0].trim()}"; the portal's text check refuses install steps, commands, variables, web addresses, and names of agent or settings files in the directory package. No file there holds a link, not even plugin.json's homepage.`,
       );
+    }
+    if (file === '.claude-plugin/plugin.json') {
+      const folderPath = MANIFEST_FOLDER_PATH.exec(text);
+      if (folderPath) {
+        failures.push(
+          `${directoryPluginDir}/${file} has "${folderPath[0].trim()}"; the manifest folder-path rule refuses a path like .tasks/ in plugin.json.`,
+        );
+      }
     }
   }
   if (fs.existsSync(path.join(root, directoryPluginDir, 'hooks'))) {

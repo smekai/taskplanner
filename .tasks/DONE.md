@@ -1,5 +1,19 @@
 # Done
 
+## TASK-102: Claude directory manifest holds no link or path
+**Priority:** P1 | **Tags:** setup, ci
+**Updated:** 2026-12-11 18:22
+
+The portal's text check still refuses the skills-only package, naming only `.claude-plugin/plugin.json` (download, web address, or link). The manifest's only link is `homepage`, and `description` names `.tasks/`. Remove both from the directory manifest and make the static check scan the whole manifest. Part of TASK-098.
+
+### Plan
+
+- Directory `plugin.json`: `homepage`, `commands` and the `.tasks/` path in `description` removed.
+- `scripts/validate-claude-plugin.js` scans the whole manifest and refuses dot-folder paths in it; pre-review and `views/claude/CLAUDE.md` say so.
+- `npm run release:check` passes; a manifest with a link makes the static check fail.
+- Next: Check for new commits in the portal; appeal if `plugin.json` is refused again.
+
+---
 ## TASK-101: Claude directory package passes the portal's text check
 **Priority:** P1 | **Tags:** docs, setup
 **Updated:** 2026-12-10 21:01
