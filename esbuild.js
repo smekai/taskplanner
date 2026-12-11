@@ -24,9 +24,8 @@ const mcpServerOut = path.join(mcpPackageRoot, 'dist', 'mcp-server.js');
 const boardHtmlOut = path.join(mcpPackageRoot, 'ui', 'board', 'index.html');
 const mcpPackageLibraryOut = path.join(mcpPackageRoot, 'dist', 'index.js');
 
-// The directory package stays skills-only in views/claude/plugin. The repository marketplace
-// ships the full plugin from views/claude/full (MCP server, board HTML, mod, skills copy).
-const claudeDirectoryRoot = path.join(__dirname, 'views', 'claude', 'plugin');
+// views/claude/plugin is the skills-only directory package with its own trimmed skills; the
+// repository marketplace ships the full plugin from views/claude/full (MCP server, board HTML, mod).
 const claudeFullRoot = path.join(__dirname, 'views', 'claude', 'full');
 const pluginRoots = [
   claudeFullRoot,
@@ -35,13 +34,6 @@ const pluginRoots = [
 ];
 
 const claudeModOut = path.join(claudeFullRoot, 'hooks', 'register.js');
-
-function syncClaudeSkills() {
-  const fromSkills = path.join(claudeDirectoryRoot, 'skills');
-  const toSkills = path.join(claudeFullRoot, 'skills');
-  fs.rmSync(toSkills, { recursive: true, force: true });
-  fs.cpSync(fromSkills, toSkills, { recursive: true });
-}
 
 function syncPlugins() {
   if (shared.format !== 'cjs') {
@@ -60,8 +52,6 @@ function syncPlugins() {
       fs.copyFileSync(from, to);
     }
   }
-
-  syncClaudeSkills();
 
   if (production) {
     fs.rmSync(`${mcpServerOut}.map`, { force: true });

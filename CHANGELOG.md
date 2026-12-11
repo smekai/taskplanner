@@ -6,6 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+- In the Claude directory package, setting up or updating a board now writes only inside `.tasks/`: no agent instructions or README attribution. It records its own `boardSkillsVersion`, so the full setup elsewhere still refreshes those files. The package carries no links or install wording. Agent instructions, the board pane and the band still come with the full plugin from this repository's marketplace (TASK-101).
 - Anthropic's Claude plugin directory gets a skills-only package from `views/claude/plugin`; the full plugin (board pane, band, MCP server) moves to `views/claude/full` for the repository marketplace, until the organization is Verified (TASK-098, follow-up TASK-100).
 - The MCP server and the board in MCP hosts are less than half their size (server 514 KB → 241 KB, board 409 KB → 211 KB), in the npm package and every plugin: they no longer carry zod's error messages in other languages or zod 3 support that TaskPlanner never used (TASK-098).
 - The Claude board pane's mod is written in the form the directory checks, and its README says exactly what the mod reads, calls and sends. The install guide explains how to turn on updates for the Claude plugin, which Claude Code leaves off for repository marketplaces (TASK-098).

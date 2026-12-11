@@ -28,7 +28,8 @@ const AGENT_NOTE = /(^|\/)(CLAUDE|CLAUDE\.local|AGENTS)\.md$|(^|\/)\.claude\/rul
 const DIRECTORY_ACCEPTED_FILE = /\.(md|txt|json|ya?ml|png|jpe?g|gif|webp|ico)$/i;
 const FULL_ACCEPTED_FILE = /\.(md|txt|json|ya?ml|png|jpe?g|gif|webp|ico|js|html)$/i;
 const PACKAGE_LAUNCHER = /\b(npx|bunx|uvx|pnpm dlx|yarn dlx|pipx run)\b/;
-const SERVER_SETUP = /@smekai\/taskplanner|claude mcp add|\/plugin (install|marketplace add)|--marketplace|mcpServers|INSTALL\.md/;
+const DIRECTORY_FLAGGED_TEXT =
+  /@smekai\/taskplanner|claude mcp add|mcpServers|\bnpm\b|\$[A-Z_]{2,}|\$\{|https?:\/\/|\bwww\.|[\w.+-]+@[\w-]+\.\w+|\b[\w-]+\.(?:com|org|net|io|dev|ai|app)\b|(?:^|[\s`'"(/])(?:CLAUDE|AGENTS)\.md\b|\.cursorrules|\.mcp\.json|settings(?:\.local)?\.json|\binstall|\bdownload|\bmarketplace|\bSessionStart\b|--allowedTools/i;
 const PLUGIN_ROOT_VARIABLE = '${CLAUDE_PLUGIN_ROOT}';
 const UNFOLLOWABLE_COMMAND = /[$`*]|\.\./;
 const ONE_LINE_REGISTRATION = /^\s*on\((["'])[\w.:*!-]+\1,( \{[^{}]*\},)? \w+\)(\.catch\(\w+\))?;$/;
@@ -132,6 +133,13 @@ function wordsOutsideCode(markdown) {
     .match(/[A-Za-z0-9]+(?:'[A-Za-z0-9]+)?/g)?.length ?? 0;
 }
 
+function directoryScannedText(file) {
+  const text = fs.readFileSync(path.join(root, directoryPluginDir, file), 'utf8');
+  if (file !== '.claude-plugin/plugin.json') return text;
+  const { homepage, ...rest } = JSON.parse(text);
+  return JSON.stringify(rest);
+}
+
 function checkDirectoryPackage(failures) {
   checkShippedFiles(failures, directoryPluginDir, DIRECTORY_ACCEPTED_FILE, { allowScripts: false });
   const manifest = readPluginJson(directoryPluginDir, '.claude-plugin', 'plugin.json');
@@ -145,11 +153,11 @@ function checkDirectoryPackage(failures) {
       `${directoryPluginDir}/.claude-plugin/plugin.json declares mcpServers; the directory package must stay skills-only until the organization is Verified.`,
     );
   }
-  for (const file of shippedFiles(directoryPluginDir).filter((name) => name.endsWith('.md'))) {
-    const setup = SERVER_SETUP.exec(fs.readFileSync(path.join(root, directoryPluginDir, file), 'utf8'));
-    if (setup) {
+  for (const file of shippedFiles(directoryPluginDir).filter((name) => /\.(md|json)$/.test(name))) {
+    const flagged = DIRECTORY_FLAGGED_TEXT.exec(directoryScannedText(file));
+    if (flagged) {
       failures.push(
-        `${directoryPluginDir}/${file} mentions "${setup[0]}"; the directory package must not tell Claude or the user to add an MCP server or install another plugin. Name the full plugin without its address or install command.`,
+        `${directoryPluginDir}/${file} has "${flagged[0].trim()}"; the portal's text check refuses install steps, commands, variables, web addresses, and names of agent or settings files in the directory package. Only plugin.json's homepage may hold a link.`,
       );
     }
   }
@@ -252,7 +260,7 @@ function checkDirectoryRules() {
   for (const failure of failures) console.error(`[claude-plugin] ERROR: ${failure}`);
   if (failures.length > 0) process.exit(1);
   console.log(
-    '[claude-plugin] Directory rules hold: skills-only package in views/claude/plugin with no server-setup text, full plugin in views/claude/full, file types, sizes, hooks, command paths, one-line registrations, no permission hook, literal MCP tool names, no ajv in the server, listing icon.',
+    '[claude-plugin] Directory rules hold: skills-only package in views/claude/plugin with no flagged text, full plugin in views/claude/full, file types, sizes, hooks, command paths, one-line registrations, no permission hook, literal MCP tool names, no ajv in the server, listing icon.',
   );
 }
 
