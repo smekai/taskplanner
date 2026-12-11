@@ -5,7 +5,7 @@ description: Initialize TaskPlanner in a repository. Use for setup, initialize, 
 
 # Initialize TaskPlanner
 
-<!-- TASKPLANNER:VERSION:3.1.17 -->
+<!-- TASKPLANNER:VERSION:3.1.18 -->
 
 1. Locate the active repository root. If `.tasks/config.json` already exists, do not replace the board; follow the sibling `update-taskplanner` skill instead.
 2. Create `.tasks/` and `config.json` with schema `version: 4`, `boardSkillsVersion` set to the version in this skill's `TASKPLANNER:VERSION` marker (leave `taskplannerVersion` out: it records the full TaskPlanner setup, which these skills don't do), `idPrefix: "TASK"`, `nextId: 1`, the six default states (Backlog, Next, In Progress, Done, Rejected, Recurring), priorities P0-P4, empty tags, top insertion, required AI plans, and priority sorting.

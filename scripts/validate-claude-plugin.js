@@ -153,11 +153,19 @@ function checkDirectoryPackage(failures) {
   }
   for (const file of shippedFiles(directoryPluginDir).filter((name) => /\.(md|json)$/.test(name))) {
     const text = directoryScannedText(file);
-    const flagged = DIRECTORY_FLAGGED_TEXT.exec(text) ?? (file.endsWith('.json') ? MANIFEST_FOLDER_PATH.exec(text) : null);
+    const flagged = DIRECTORY_FLAGGED_TEXT.exec(text);
     if (flagged) {
       failures.push(
         `${directoryPluginDir}/${file} has "${flagged[0].trim()}"; the portal's text check refuses install steps, commands, variables, web addresses, and names of agent or settings files in the directory package. No file there holds a link, not even plugin.json's homepage.`,
       );
+    }
+    if (file === '.claude-plugin/plugin.json') {
+      const folderPath = MANIFEST_FOLDER_PATH.exec(text);
+      if (folderPath) {
+        failures.push(
+          `${directoryPluginDir}/${file} has "${folderPath[0].trim()}"; the manifest folder-path rule refuses a path like .tasks/ in plugin.json.`,
+        );
+      }
     }
   }
   if (fs.existsSync(path.join(root, directoryPluginDir, 'hooks'))) {
