@@ -15,6 +15,13 @@ Top-level trace of completed work and key decisions. One entry per task moved to
 
 ---
 
+## TASK-102 — 2026-12-11
+**What:** The directory `plugin.json` loses `homepage`, `commands` and the `.tasks/` path in its description; the static check scans the whole manifest.
+**Decisions:** Skills only goes to the directory, the UI waits for Verified (TASK-100). The portal's finding named only `plugin.json`, so the manifest is the one change; no appeal yet.
+**Outcome:** Check for new commits in the portal after merge; if it refuses `plugin.json` again, appeal.
+
+---
+
 ## TASK-101 — 2026-12-10
 **What:** The skills-only Claude directory package is trimmed to pass the portal's text check, and a static check now guards against the flagged words.
 **Decisions:** The split stays (PR #60 closed): the UI is a `.js` mod, which only a Verified organization can list. The directory skills manage only `.tasks/`; each Claude folder keeps its own skills.
