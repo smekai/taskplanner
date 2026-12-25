@@ -548,7 +548,12 @@ async function checkRecurring(serverPath, installDir, tempRoot) {
     const after = recorded.structuredContent.task;
     expect(after.due === false, 'The task is still due right after a run.');
     expect(after.runs?.[0]?.endsWith('— all stores current'), `Runs: ${JSON.stringify(after.runs)}`);
-    expect(read('RECURRING.md').includes('### Runs'), 'RECURRING.md lacks the Runs history.');
+    expect(!/Last run|### Runs/.test(read('RECURRING.md')), 'A run was written to RECURRING.md.');
+    expect(read('.gitignore') === 'local/\n', `.tasks/.gitignore holds: ${read('.gitignore')}`);
+    expect(
+      recorded.structuredContent.isRunLogTrackedByGit === false,
+      'record_run reports an untracked run log as tracked by git.',
+    );
 
     const dueAfter = await c.callTool(tool('list'), { workspace_root, due: true });
     expect(dueAfter.structuredContent.totalCount === 0, 'list due:true still lists a run task.');
@@ -597,6 +602,46 @@ async function checkRecurring(serverPath, installDir, tempRoot) {
 
     log('recurring OK (migrated state, due, record_run, due filter, refusals, clearing and restoring with history).');
   });
+  await checkParallelRuns(serverPath, installDir, workspace_root);
+}
+
+const PARALLEL_SERVERS = 3;
+const RUNS_PER_SERVER = 12;
+
+/** Each agent has its own server process, so nothing but the lock on the run log keeps their runs apart. */
+async function checkParallelRuns(serverPath, installDir, workspace_root) {
+  const server = { args: [serverPath], cwd: installDir };
+  const task_id = await withServer({ ...server, label: 'parallel-setup' }, async (c) => {
+    const created = await c.callTool(tool('create'), {
+      workspace_root,
+      title: 'Watched by several agents',
+      repeats: '@hourly',
+    });
+    return created.structuredContent.task.id;
+  });
+
+  const recordAll = (agent) =>
+    withServer({ ...server, label: `parallel-${agent}` }, async (c) => {
+      for (let run = 0; run < RUNS_PER_SERVER; run++) {
+        await c.callTool(tool('record_run'), { workspace_root, task_id, result: `${agent}/${run}` });
+      }
+    });
+  await Promise.all(Array.from({ length: PARALLEL_SERVERS }, (_, agent) => recordAll(agent)));
+
+  const { runs } = await withServer({ ...server, label: 'parallel-check' }, async (c) => {
+    const listed = await c.callTool(tool('list'), { workspace_root, query: task_id });
+    expect(
+      listed.structuredContent.tasks[0].runs.length === 7,
+      'list prints more than the 7 latest runs of a task.',
+    );
+    return (await c.callTool(tool('get'), { workspace_root, task_id })).structuredContent.task;
+  });
+  const expected = PARALLEL_SERVERS * RUNS_PER_SERVER;
+  expect(
+    new Set(runs.map((run) => run.split(' — ')[1])).size === expected,
+    `Parallel record_run calls kept ${runs.length} of ${expected} runs.`,
+  );
+  log(`parallel runs OK (${expected} runs from ${PARALLEL_SERVERS} servers, none lost).`);
 }
 
 const LIBRARY_EXPORTS = ['parseTasks', 'serializeTask', 'TaskStore', 'FileStore', 'ConfigManager'];

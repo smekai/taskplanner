@@ -5,7 +5,7 @@ description: Synchronize an existing TaskPlanner project with the installed skil
 
 # Update TaskPlanner Project
 
-<!-- TASKPLANNER:VERSION:3.1.18 -->
+<!-- TASKPLANNER:VERSION:3.1.19 -->
 
 ## Compare versions
 
@@ -20,7 +20,7 @@ The installed package is authoritative. Do not query GitHub or run plugin/market
 
 Perform every step before recording the new version:
 
-1. Add missing safe defaults (`readmeAttribution: true` and other absent TaskPlanner config defaults) while preserving task states, IDs, priorities, tags, insertion/sort choices, and unknown user fields. Do not change schema `version` except for a defined schema migration.
+1. Add missing safe defaults (`readmeAttribution: true` and other absent TaskPlanner config defaults) while preserving task states, IDs, priorities, tags, insertion/sort choices, and unknown user fields. Do not change schema `version` except for a defined schema migration. Make sure `.tasks/.gitignore` has the line `local/`, adding only that line: `.tasks/local/` holds the run history of recurring tasks, which stays out of git.
 2. Generate the TaskPlanner workflow from the current config and upsert exactly one block between `<!-- TASKPLANNER:START -->` and `<!-- TASKPLANNER:END -->` in `AGENTS.md`, `CLAUDE.md`, and `.cursorrules`. Create a missing instruction file, but preserve every byte of user content outside the markers.
 3. When `readmeAttribution` is true and a root `README.md` exists, upsert exactly this block; never create a README for it:
 

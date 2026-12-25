@@ -2,6 +2,11 @@ import { normalizeStates } from '../../../../src/core/config/configStates.js';
 import { filterAndPaginate, sortTasks } from '../../../../src/core/filter/taskFilter.js';
 import { DEFAULT_STATES, TaskState, isDueWork } from '../../../../src/core/model/state.js';
 import type { Task } from '../../../../src/core/model/task.js';
+import {
+  RUN_LOG_FILE,
+  parseRunLog,
+  withLoggedRuns,
+} from '../../../../src/core/parser/runLog.js';
 import { countTaskHeadings, parseTasks } from '../../../../src/core/parser/taskParser.js';
 import { isWaiting } from '../../../../src/core/util/time.js';
 import {
@@ -67,6 +72,7 @@ export function buildBoard(
   const displayCounts = new Map<string, number>();
   const tasks = new Map<string, IndexedTask[]>();
   const deferredStates: string[] = [];
+  const { log } = parseRunLog(fileTexts.get(RUN_LOG_FILE) ?? '');
   let issueCount = 0;
   for (const state of states) {
     const text = fileTexts.get(state.fileName) ?? '';
@@ -77,10 +83,11 @@ export function buildBoard(
       continue;
     }
     const parsed = parseTasks(text);
+    const stateTasks = parsed.tasks.map((task) => withLoggedRuns(task, log));
     issueCount += parsed.errors.length;
-    tasksByState.set(state.name, parsed.tasks);
-    displayCounts.set(state.name, parsed.tasks.length);
-    for (const task of parsed.tasks) indexTask(tasks, { task, state: state.name });
+    tasksByState.set(state.name, stateTasks);
+    displayCounts.set(state.name, stateTasks.length);
+    for (const task of stateTasks) indexTask(tasks, { task, state: state.name });
   }
   const viewStates = states.flatMap(
     (state) =>

@@ -7,6 +7,15 @@ import { FileStore } from './fileStore.js';
 import { IdGenerator } from '../id/idGenerator.js';
 import { DuplicateResolution } from '../validation/duplicateDetector.js';
 import { countTaskHeadings, maxTaskIdNumber, taskIdsIn } from '../parser/taskParser.js';
+import {
+  RUN_LOG_FILE,
+  RunEntry,
+  RunLog,
+  hasMarkdownRuns,
+  markdownRuns,
+  withLoggedRuns,
+  withoutMarkdownRuns,
+} from '../parser/runLog.js';
 import { currentTimestamp } from '../util/time.js';
 import {
   ArchiveResult,
@@ -23,8 +32,6 @@ export type TaskStoreListener = () => void;
 
 const DEFERRED_STATE_NAMES = new Set(COMPLETED_STATE_NAMES);
 
-export const MAX_RUNS = 7;
-
 function addAll(target: Set<string>, values: Iterable<string>): void {
   for (const value of values) {
     target.add(value);
@@ -37,6 +44,7 @@ export function isDeferredStateName(stateName: string): boolean {
 
 export class TaskStore {
   private tasksByState: Map<string, Task[]> = new Map();
+  private runLog: RunLog = new Map();
   private observedNextIds = new Map<string, number>();
   private parseWarningsByFile: Map<string, ParseIssue[]> = new Map();
   private parseErrorsByFile: Map<string, ParseIssue[]> = new Map();
@@ -68,6 +76,13 @@ export class TaskStore {
     this.parseErrorsByFile = new Map();
     this.deferredUnloadedStates.clear();
     this.deferredSectionCounts.clear();
+    this.reloadRunLog();
+  }
+
+  private reloadRunLog(): void {
+    const { log, warnings } = this.fileStore.runLog.read();
+    this.runLog = log;
+    this.recordIssues(RUN_LOG_FILE, { errors: [], warnings });
   }
 
   private applyDeferredState(state: TaskState, raw: string): void {
@@ -125,6 +140,7 @@ export class TaskStore {
       return;
     }
     const pr = this.fileStore.readState(state);
+    this.reloadRunLog();
     this.observeTaskIds(pr.tasks);
     this.tasksByState.set(stateName, pr.tasks);
     this.deferredUnloadedStates.delete(stateName);
@@ -190,11 +206,20 @@ export class TaskStore {
   }
 
   getTasksByState(stateName: string): Task[] {
-    return this.tasksByState.get(stateName) ?? [];
+    return this.markdownTasks(stateName).map((task) => withLoggedRuns(task, this.runLog));
   }
 
   getAllTasks(): Map<string, Task[]> {
-    return new Map(this.tasksByState);
+    return new Map(
+      [...this.tasksByState.keys()].map((stateName) => [
+        stateName,
+        this.getTasksByState(stateName),
+      ]),
+    );
+  }
+
+  private markdownTasks(stateName: string): Task[] {
+    return this.tasksByState.get(stateName) ?? [];
   }
 
   getMaxTaskIdNumber(): number {
@@ -234,7 +259,7 @@ export class TaskStore {
     if (afterDays <= 0 || !doneState) return { archived: 0, files: [] };
 
     this.ensureStateLoaded(doneState.name);
-    const { keep, byFile } = planArchive(this.getTasksByState(doneState.name), afterDays, now);
+    const { keep, byFile } = planArchive(this.markdownTasks(doneState.name), afterDays, now);
 
     let archived = 0;
     for (const [fileName, moving] of byFile) {
@@ -306,7 +331,7 @@ export class TaskStore {
     for (const [stateName, tasks] of this.tasksByState) {
       const task = tasks.find((candidate) => candidate.attributes?.[key] === value);
       if (task) {
-        return { task, stateName };
+        return { task: withLoggedRuns(task, this.runLog), stateName };
       }
     }
     return null;
@@ -333,6 +358,11 @@ export class TaskStore {
   }
 
   findTask(taskId: string): { task: Task; stateName: string } | null {
+    const found = this.findMarkdownTask(taskId);
+    return found && { ...found, task: withLoggedRuns(found.task, this.runLog) };
+  }
+
+  private findMarkdownTask(taskId: string): { task: Task; stateName: string } | null {
     let hit = this.findInMemory(taskId);
     if (hit) {
       return hit;
@@ -385,7 +415,7 @@ export class TaskStore {
   }
 
   private locate(taskId: string): { task: Task; stateName: string; state: TaskState } | null {
-    const found = this.findTask(taskId);
+    const found = this.findMarkdownTask(taskId);
     if (!found) return null;
     const state = this.findState(found.stateName);
     return state ? { ...found, state } : null;
@@ -394,7 +424,7 @@ export class TaskStore {
   private positionOf(taskId: string): { state: TaskState; tasks: Task[]; index: number } | null {
     const found = this.locate(taskId);
     if (!found) return null;
-    const tasks = [...this.getTasksByState(found.stateName)];
+    const tasks = [...this.markdownTasks(found.stateName)];
     const index = tasks.findIndex((t) => t.id === taskId);
     return index === -1 ? null : { state: found.state, tasks, index };
   }
@@ -422,7 +452,7 @@ export class TaskStore {
       updatedAt: currentTimestamp(),
     };
 
-    const tasks = this.getTasksByState(stateName);
+    const tasks = this.markdownTasks(stateName);
     if (this.config.insertPosition === 'top') {
       tasks.unshift(newTask);
     } else {
@@ -442,12 +472,14 @@ export class TaskStore {
     if (!targetState) return null;
 
     if (targetIndex !== undefined && found.stateName === targetStateName) {
-      return this.reorderTaskToIndex(taskId, targetIndex) ? found.task : null;
+      return this.reorderTaskToIndex(taskId, targetIndex)
+        ? withLoggedRuns(found.task, this.runLog)
+        : null;
     }
 
-    const sourceTasks = this.getTasksByState(found.stateName).filter((t) => t.id !== taskId);
+    const sourceTasks = this.markdownTasks(found.stateName).filter((t) => t.id !== taskId);
     const moved: Task = { ...found.task, updatedAt: currentTimestamp() };
-    const targetTasks = [...this.getTasksByState(targetStateName)].filter((t) => t.id !== taskId);
+    const targetTasks = [...this.markdownTasks(targetStateName)].filter((t) => t.id !== taskId);
     if (targetIndex !== undefined) {
       targetTasks.splice(Math.max(0, Math.min(targetIndex, targetTasks.length)), 0, moved);
     } else if (this.config.insertPosition === 'top') {
@@ -466,14 +498,14 @@ export class TaskStore {
       );
     }
     if (targetStateName === STATE_NAMES.done) this.archiveCompleted();
-    return moved;
+    return withLoggedRuns(moved, this.runLog);
   }
 
   deleteTask(taskId: string): boolean {
     const found = this.locate(taskId);
     if (!found) return false;
 
-    const tasks = this.getTasksByState(found.stateName).filter((t) => t.id !== taskId);
+    const tasks = this.markdownTasks(found.stateName).filter((t) => t.id !== taskId);
     this.commit({ state: found.state, tasks });
     return true;
   }
@@ -481,7 +513,9 @@ export class TaskStore {
   updateTask(taskId: string, updates: Partial<Omit<Task, 'id'>>, now = new Date()): Task | null {
     const found = this.locate(taskId);
     if (!found) return null;
-    if (!TaskStore.hasChanges(found.task, updates)) return found.task;
+    if (!TaskStore.hasChanges(found.task, updates)) {
+      return withLoggedRuns(found.task, this.runLog);
+    }
 
     const updatedTask: Task = {
       ...found.task,
@@ -489,11 +523,11 @@ export class TaskStore {
       id: taskId,
       updatedAt: currentTimestamp(now),
     };
-    const tasks = this.getTasksByState(found.stateName).map((t) =>
+    const tasks = this.markdownTasks(found.stateName).map((t) =>
       t.id === taskId ? updatedTask : t,
     );
     this.commit({ state: found.state, tasks });
-    return updatedTask;
+    return withLoggedRuns(updatedTask, this.runLog);
   }
 
   recordRun(taskId: string, result: string, now = new Date()): Task | null {
@@ -503,11 +537,29 @@ export class TaskStore {
       throw new Error(`${taskId} has no **Repeats:** schedule; only recurring tasks record runs.`);
     }
 
-    const lastRun = currentTimestamp(now);
     const summary = result.replace(/\s+/g, ' ').trim();
-    const entry = summary ? `${lastRun} — ${summary}` : lastRun;
-    const runs = [entry, ...(found.task.runs ?? [])].slice(0, MAX_RUNS);
-    return this.updateTask(taskId, { lastRun, runs }, now);
+    const at = currentTimestamp(now);
+    const run: RunEntry = summary ? { task: taskId, at, result: summary } : { task: taskId, at };
+    const toMove = this.statesWithMarkdownRuns();
+    this.runLog = this.fileStore.runLog.record(
+      run,
+      toMove.flatMap(({ tasks }) => tasks.flatMap(markdownRuns)),
+    );
+    if (toMove.length > 0) {
+      // WHY: the log is written first, so a failed markdown write leaves a history in both places, which merges, rather than in neither.
+      this.commit(
+        ...toMove.map(({ state, tasks }) => ({ state, tasks: tasks.map(withoutMarkdownRuns) })),
+      );
+    } else {
+      this.notifyListeners();
+    }
+    return withLoggedRuns(withoutMarkdownRuns(found.task), this.runLog);
+  }
+
+  private statesWithMarkdownRuns(): { state: TaskState; tasks: Task[] }[] {
+    return this.config.states
+      .map((state) => ({ state, tasks: this.markdownTasks(state.name) }))
+      .filter(({ tasks }) => tasks.some(hasMarkdownRuns));
   }
 
   private static hasChanges(task: Task, updates: Partial<Omit<Task, 'id'>>): boolean {
@@ -588,7 +640,7 @@ export class TaskStore {
         continue;
       }
 
-      const tasks = [...this.getTasksByState(stateName)];
+      const tasks = [...this.markdownTasks(stateName)];
       const sortedIndexes = [...indexes].sort((a, b) => b - a);
       for (const index of sortedIndexes) {
         if (index >= 0 && index < tasks.length) {

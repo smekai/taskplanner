@@ -1,5 +1,85 @@
 # Done
 
+## TASK-104: Keep recurring run logs out of git
+**Priority:** P0 | **Tags:** core, feature | **Epic:** 3.2
+**Updated:** 2026-12-25 11:58
+
+Phase A of TASK-103, the first fix of 3.2.
+
+### Problem
+`taskplanner_record_run` writes `**Last run:**` and a `### Runs` entry into `.tasks/RECURRING.md`, which is tracked by git. Every run therefore dirties the working tree, even when nothing happened. In a real project an hourly PR review task does this 24 times a day, and with `MAX_RUNS = 7` its useful history is gone after 7 hours.
+
+### Goal
+Recording a run never changes a tracked file. `RECURRING.md` holds only the task itself: title, schedule, assignee, description.
+
+### Requirements
+1. Store run data (last run and run history) per task ID in a local file under `.tasks/`, for example `.tasks/local/runs.json`.
+2. Exclude it from git automatically, with no manual step: on TaskPlanner initialization, and on the first recorded run for existing boards. Suggested: a `.tasks/.gitignore` owned by TaskPlanner, so the project's root `.gitignore` stays untouched. If the file exists, add only the missing line.
+3. Record every run, including those where nothing changed. No separate quiet mode is needed.
+4. Due status, the `due: true` filter, `taskplanner_get`, the VS Code and MCP App boards and the band read last run and history from the local file. What they show does not change.
+5. Migrate existing boards: on the first recorded run, move `**Last run:**` and `### Runs` from `RECURRING.md` into the local file without losing entries. This is the only time a run may change a tracked file. Until then, keep reading the old format.
+6. Update the agent instructions, including the fallback for agents without the tools, which currently tells them to edit `**Last run:**` and `### Runs` by hand. Update the docs and the changelog too.
+
+### Edge cases
+- A missing or corrupted local file must not break the board: treat the task as never run.
+- A fresh clone or another git worktree has no local history, so the task shows as due there. Accept and document this.
+- Two agents recording at the same time must not lose entries.
+- If the local file is already tracked by git, `.gitignore` has no effect: detect this and tell the user.
+
+### Decided 2026-12-25
+- **TASK-095 history leaves the README stats PR.** The watch rebuilt that branch from `main` on every run, so its `### Runs` never held more than one entry, and the full numbers are in `history.jsonl` beside its prompt. It records the run on the main checkout, where git ignores the file.
+- **`MAX_RUNS` is 50**, since history no longer adds noise to git.
+
+### Done when
+- In a git repo with a new board, recording a run leaves `git status` clean once the setup files are committed.
+- On an existing board, only the first run changes `RECURRING.md`; later runs leave `git status` clean.
+- Tests cover due status, migration, a missing or corrupted file, and the `.gitignore` setup.
+
+### Plan
+
+- **Storage:** `.tasks/local/RUNS.md`, one line per run (`- TASK-001 — YYYY-MM-DD HH:mm — result`), up to 50 per task. Parsing and merging in `src/core/parser/runLog.ts`, file, lock, `.gitignore` line and tracked-by-git check in `src/core/store/runLogFile.ts` and `fileLock.ts`.
+- **Why this file (decided with the user 2026-12-25):** markdown, like the rest of the board, instead of the JSON lines built first. `RECURRING.md` itself stays in git: ignoring it would keep old versions working, but new clones, worktrees and teammates would lose the tasks, not only their runs.
+- **`TaskStore`** holds tasks as markdown has them and merges logged runs only into what it returns, so no board write puts runs back into `RECURRING.md`. A run no longer changes `**Updated:**`.
+- **Migration:** the first recorded run moves the runs of the whole board, log first, markdown second. Runs that come back with another branch or an older version merge without duplicates.
+- **Edges:** MCP lists show the latest 7 runs, `taskplanner_get` all; `record_run` warns when git tracks the log. The VS Code watcher and the Claude pane follow the file.
+- **Text:** agent instructions, four skill sets, READMEs, install guide, Codex submission, changelog. The release-watch prompt records on the main checkout and works with old and new versions.
+- **Checked:** every step of `release:check`, git status on new and 3.1 boards, 36 runs from 3 servers at once with none lost (27 kept without the lock). Not checked by hand in VS Code, Cursor or the Claude pane.
+
+---
+## TASK-085: LinkedIn post with the TaskPlanner-in-Claude animation
+**Priority:** P0 | **Tags:** docs
+**Updated:** 2026-12-25 08:56
+
+After TASK-086 (product README, install guide) and the 3.1 release with recurring tasks (epic TASK-088; it starts once TASK-093 ships 3.1). Draft a LinkedIn post announcing TaskPlanner with the animation recorded for the README (TASK-084): what it is, how it looks in Claude, and where it runs, linking to the install guide. Covers the "Announce on LinkedIn" item of TASK-076.
+
+The user publishes the post; we hand over the text and the media file (GIF, plus MP4 if LinkedIn needs it).
+
+### Plan
+
+- Done: 3.1 is live and the user published the announcement on LinkedIn (reported 2026-12-24).
+
+---
+## TASK-098: Claude: ship TaskPlanner versions to Claude users (plugin directory and updates)
+**Priority:** P1 | **Tags:** setup, ci
+**Updated:** 2026-12-25 08:56
+
+Getting a new version to Claude users doesn't work yet. Two problems seen while releasing 3.1.0 (2026-12-04):
+
+**1. Anthropic's plugin directory refuses the plugin.** The portal's blocking findings (Verified-only: local MCP servers, mods, and `.js`/`.html`) mean an unverified org cannot ship the full plugin. **Approach:** ship a skills-only package from `views/claude/plugin` for the directory, and keep the full plugin (pane, band, MCP server) in `views/claude/full` for the repository marketplace. Restoring the full plugin into the directory after Verified is **TASK-100**.
+
+**2. Installed copies don't update.** Documented in TASK-098 work already on `main`: auto-update is off for repository marketplaces; local clones need `git pull` then reload.
+
+Done when Claude users can get the current version in a documented way, and the directory submission either passes or is replaced by a package that can.
+
+### Plan
+
+- Anthropic's directory gets a skills-only package from `views/claude/plugin`; the full plugin (pane, band, MCP server) lives in `views/claude/full` for the repository marketplace. Build, versions and validators treat the two folders separately.
+- The portal's text check took two more fixes: TASK-101 (skill wording) and TASK-102 (no link or folder path in the manifest).
+- The install guide explains how to turn on updates for the repository marketplace.
+- **Confirmed:** the daily watch shows 3.1.18 in the directory, dated 2026-12-13.
+- **Follow-ups:** the full plugin in the directory after Verified (TASK-100); README and install guide still say "not listed yet" (TASK-106).
+
+---
 ## TASK-102: Claude directory manifest holds no link or path
 **Priority:** P1 | **Tags:** setup, ci
 **Updated:** 2026-12-11 18:22
@@ -12,76 +92,5 @@ The portal's text check still refuses the skills-only package, naming only `.cla
 - `scripts/validate-claude-plugin.js` scans the whole manifest and refuses dot-folder paths in it; pre-review and `views/claude/CLAUDE.md` say so.
 - `npm run release:check` passes; a manifest with a link makes the static check fail.
 - Next: Check for new commits in the portal; appeal if `plugin.json` is refused again.
-
----
-## TASK-101: Claude directory package passes the portal's text check
-**Priority:** P1 | **Tags:** docs, setup
-**Updated:** 2026-12-10 21:01
-
-The portal flags the skills-only package in `views/claude/plugin`: names of agent and settings files (CLAUDE.md, AGENTS.md, .cursorrules, .mcp.json), install/upgrade wording, and web addresses in skills, README and `plugin.json`. The UI band and pane stay in the full plugin (`views/claude/full`, GitHub marketplace): a mod is `.js`, which the directory takes only from a Verified organization.
-
-### Plan
-
-Done. The skills no longer get copied between the two Claude folders. `views/claude/full/skills` keeps the full text; `views/claude/plugin/skills` is trimmed:
-- initialize and update work only inside `.tasks/`: no agent-file blocks, no README attribution, no upgrade checks;
-- they record their own `boardSkillsVersion` and never write the shared `taskplannerVersion`, so the full plugin, Codex and Cursor still sync their managed files;
-- no install, marketplace, GitHub or full-plugin wording.
-
-The README limits the "only `.tasks/`" promise to board setup and update. The directory `plugin.json` keeps only `homepage` as a link. `validate:claude-plugin:static` scans the directory package for the portal's flagged words, and the `pre-review` skill has a row for that. PR #60 is closed: the split stays.
-
----
-## TASK-088: TaskPlanner 3.1 release: recurring tasks
-**Priority:** P0 | **Tags:** feature, core, ui, docs | **Epic:** 3.1
-**Updated:** 2026-12-04 10:03
-
-Scope for 3.1. Some work never reaches Done. The daily store-status watch (Claude directory, Cursor Marketplace, Codex directory, VS Code Marketplace, Open VSX, npm) runs every day as the `taskplanner-release-watch` scheduled task, and the board doesn't know about it. 3.1 puts that kind of work on the board.
-
-### Decisions
-- **Model:** a new built-in **Recurring** state (`RECURRING.md`). Tasks in it never leave it. A config migration adds the state to existing boards, the same way Rejected was added.
-- **Schedule:** a cron expression in `**Repeats:**`, evaluated in UTC like every other date on the board. The board shows a task as due when the cron has fired since `**Last run:**`.
-- **Run result:** `**Last run:**` plus a `### Runs` section with the last 7 one-line results. Older lines are trimmed automatically.
-- TaskPlanner doesn't run anything itself. A scheduler (a Claude scheduled task, cron, CI) does the work and records the run through MCP.
-- **Quality gate:** before the release, a code quality pass with the project skill `/code-quality`.
-
-### Phases
-- A. TASK-087: core. The state, the fields, `isDue` and `recordRun`. Done (PR #40).
-- B. TASK-089: MCP tools, including `taskplanner_record_run`. Done (PR #42).
-- C. TASK-090: views (Claude pane and band, MCP-app board, VS Code) and agent instructions. Done (PR #43).
-- D. TASK-091: the daily release watch records its runs on the board as TASK-095. Done (PR #45, first run 2026-11-26).
-- E. TASK-092: skip the write when nothing changed. Already delivered in 3.0 by TASK-077; closed without code.
-- F. TASK-094: code quality pass with `/code-quality`. Done (PRs #48–#51).
-- G. TASK-093: docs and release on every store. Done (PR #52; 3.1.0 on VS Code Marketplace, Open VSX and npm on 2026-12-04).
-
-The LinkedIn announcement (TASK-085) follows the release.
-
----
-## TASK-093: 3.1 phase G: docs and release 3.1 on every store
-**Priority:** P1 | **Tags:** docs, ci | **Epic:** 3.1
-**Updated:** 2026-12-04 10:19
-
-Phase G of TASK-088. Last in the epic, after phases A–F, including the code quality pass (TASK-094).
-
-- **Docs:**
-  - Root README "How it works" with a recurring task example.
-  - `docs/INSTALL.md` task format and agent workflow.
-  - Per-host READMEs and the VS Code Marketplace README.
-  - Say plainly that cron runs in UTC and that TaskPlanner doesn't run the schedule itself.
-- **Changelog:** a `[3.1.0]` section with the date. Release notes written for users.
-- **Gate:** `npm run release:check` green.
-- **Publish:** VS Code Marketplace, Open VSX, npm `@smekai/taskplanner`, the Claude plugin (repository marketplace; the directory listing is still under review), Cursor and Codex. Tag `v3.1.x`.
-- **Check:** the daily release watch confirms 3.1 is live everywhere.
-
-**Scope narrowed at close (2026-12-04):** this task closes with 3.1.0 live on the VS Code Marketplace, Open VSX and npm, the three repository marketplaces on `main`, and the `v3.1.0` tag. The public directory listings move out: the Codex directory and the Cursor Marketplace to TASK-099, the Claude plugin directory to TASK-098. The all-store check from the release watch is TASK-099's done criterion.
-
-Then TASK-085 (LinkedIn post) can start.
-
-### Plan
-
-- **Docs (PR #52):** root README, `docs/INSTALL.md`, every host README, the VS Code Marketplace page and `mcp/README.md` explain recurring tasks: cron in UTC, a scheduler (not TaskPlanner) starts each run and records it with `taskplanner_record_run`. Codex submission release notes describe 3.1. Review fixes: the `mcp/README.md` task examples had a blank line after the heading, which drops every metadata field; the Codex downgrade case now uses 9.0.0 vs the installed version.
-- **Release 3.1.0** from `bed3a16`: `[3.1.0] - 2026-11-27` in CHANGELOG, `release:check` green. Tag `v3.1.0` at `bed3a16` and GitHub Release "TaskPlanner 3.1.0" with the VSIX attached (2026-12-04).
-- **Checked by hand before publishing:** Claude (pane, band), VS Code (list, task view with last run and history, kanban), Cursor (editor views; Agents Window after a Cursor update fixed plugin loading), Codex (`codex exec` end to end on a temp board, and plain-language board questions).
-- **Published and confirmed:** VS Code Marketplace, Open VSX and npm on 3.1.0; the Claude, Cursor and Codex repository marketplaces read `main`.
-- **Moved out, not done here:** Codex directory (3.1.0 submitted, under review) and Cursor Marketplace (never listed) → TASK-099; Claude plugin directory (refused: mods, local MCP and `.js`/`.ts` need a Verified organization) and stale installed copies → TASK-098.
-- **Other follow-ups:** explicit `workspace_root` must not fall back to another board (3.1.1), a trusted publishing release workflow, TASK-097 (Cursor Agents Window board).
 
 ---

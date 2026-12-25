@@ -5,7 +5,7 @@ description: Synchronize an existing TaskPlanner board with the version bundled 
 
 # Update a TaskPlanner Board
 
-<!-- TASKPLANNER:VERSION:3.1.18 -->
+<!-- TASKPLANNER:VERSION:3.1.19 -->
 
 ## Compare versions
 
@@ -17,7 +17,7 @@ The bundled version is authoritative. Do not look for newer versions elsewhere.
 
 ## Synchronize
 
-1. Add missing safe TaskPlanner config defaults while preserving task states, IDs, priorities, tags, insertion and sort choices, and unknown user fields. Do not change schema `version` except for a defined schema migration.
+1. Add missing safe TaskPlanner config defaults while preserving task states, IDs, priorities, tags, insertion and sort choices, and unknown user fields. Do not change schema `version` except for a defined schema migration. Make sure `.tasks/.gitignore` has the line `local/`, adding only that line: `.tasks/local/` holds the run history of recurring tasks, which stays out of git.
 2. Never rewrite task sections, state files, or any file outside `.tasks/`.
 3. Only after all writes succeed, set `boardSkillsVersion` to the marker version and save the config. On failure, leave the previous value so a later run retries.
 4. Never write `taskplannerVersion`. It records the full TaskPlanner setup, which also refreshes files outside `.tasks/`; leaving it alone lets that setup still run where it is used.

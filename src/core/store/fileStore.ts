@@ -15,6 +15,7 @@ import {
   type WorkLogEntryDraft,
 } from './archive.js';
 import { writeFileAtomic } from './atomicWrite.js';
+import { RunLogFile } from './runLogFile.js';
 
 export interface PreparedWrite {
   filePath: string;
@@ -23,7 +24,11 @@ export interface PreparedWrite {
 }
 
 export class FileStore {
-  constructor(private tasksDir: string) {}
+  readonly runLog: RunLogFile;
+
+  constructor(private tasksDir: string) {
+    this.runLog = new RunLogFile(tasksDir);
+  }
 
   readState(state: TaskState): ParseResult {
     const filePath = path.join(this.tasksDir, state.fileName);
@@ -117,6 +122,7 @@ export class FileStore {
     if (!fs.existsSync(workLogPath)) {
       fs.writeFileSync(workLogPath, DEFAULT_WORK_LOG_CONTENT, 'utf-8');
     }
+    this.runLog.keepOutOfGit();
   }
 
   getStateFilePath(state: TaskState): string {

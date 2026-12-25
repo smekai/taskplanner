@@ -5,7 +5,7 @@ description: Manage tasks stored in .tasks markdown files. Use when the user men
 
 # TaskPlanner
 
-<!-- TASKPLANNER:VERSION:3.1.18 -->
+<!-- TASKPLANNER:VERSION:3.1.19 -->
 
 TaskPlanner stores a git-tracked board in `.tasks/`. Use MCP tools when available, always passing the absolute active repository as `workspace_root`. If a tool is unavailable or cannot see that repository, use the direct file workflow below without blocking the user.
 
@@ -63,6 +63,8 @@ Prefer `taskplanner_board`, `taskplanner_list`, `taskplanner_get`, `taskplanner_
 
 ## Recurring tasks
 
-A task with `**Repeats:**` (a cron schedule in UTC, such as `0 7 * * *`) never finishes and stays in Recurring. It is due when the schedule has fired since `**Last run:**`; `taskplanner_list` with `due: true` returns those. To run one, do its work and call `taskplanner_record_run` with a one-line result. Never move it to In Progress or Done. Without tools, set `**Last run:**` (UTC) and add `- YYYY-MM-DD HH:mm — result` at the top of its `### Runs` list, keeping the last 7.
+A task with `**Repeats:**` (a cron schedule in UTC, such as `0 7 * * *`) never finishes and stays in Recurring. It is due when the schedule has fired since its last run; `taskplanner_list` with `due: true` returns those. To run one, do its work and call `taskplanner_record_run` with a one-line result. Never move it to In Progress or Done.
+
+Runs are kept in `.tasks/local/RUNS.md`, which `.tasks/.gitignore` keeps out of git, so a run never changes a tracked file. A fresh clone or another worktree has no history, and its recurring tasks show as due. Without tools, the last run is the task's latest time in that file. Record a run by adding one line at the end, `- TASK-001 — YYYY-MM-DD HH:mm — one line` (UTC), and make sure `.tasks/.gitignore` has the line `local/`. A task that still has `**Last run:**` or `### Runs` comes from an older version: add those runs to the file the same way and delete them from the task.
 
 Never change task IDs or modify unrelated task sections.

@@ -597,6 +597,74 @@ var COLLAPSED_STATES = /* @__PURE__ */ new Set([
   STATE_NAMES.rejected
 ]);
 
+// src/core/parser/runLog.ts
+var RUN_LOG_FILE = "local/RUNS.md";
+var MAX_RUNS = 50;
+var RUN_SEPARATOR = " \u2014 ";
+var LOG_LINE_RE = /^[-*] +(\S+) — (.*\S)\s*$/;
+function groupByTask(entries) {
+  const log = /* @__PURE__ */ new Map();
+  for (const entry of entries) {
+    const runs = log.get(entry.task);
+    if (runs) runs.push(entry);
+    else log.set(entry.task, [entry]);
+  }
+  return log;
+}
+function runEntryOrNull(line) {
+  const [, task, run] = line.match(LOG_LINE_RE) ?? [];
+  return task && run ? entryFromRunLine(task, run) : null;
+}
+function parseRunLog(text) {
+  const entries = [];
+  const brokenLines = [];
+  for (const [index, line] of text.replace(/^\uFEFF/, "").split(/\r?\n/).entries()) {
+    if (!line.trim() || line.startsWith("#")) continue;
+    const entry = runEntryOrNull(line);
+    if (entry) entries.push(entry);
+    else brokenLines.push(index + 1);
+  }
+  const [firstBroken] = brokenLines;
+  const warnings = firstBroken === void 0 ? [] : [
+    {
+      line: firstBroken,
+      message: `${brokenLines.length} line(s) are not run records and are ignored; expected "- TASK-001 \u2014 YYYY-MM-DD HH:mm \u2014 result".`
+    }
+  ];
+  return { log: groupByTask(entries), warnings };
+}
+function runLineOf({ at, result }) {
+  return [at, result].filter(Boolean).join(RUN_SEPARATOR);
+}
+function entryFromRunLine(task, line) {
+  const [at = "", ...result] = line.split(RUN_SEPARATOR);
+  if (!parseTimestamp(at)) return { task, result: line };
+  return result.length > 0 ? { task, at, result: result.join(RUN_SEPARATOR) } : { task, at };
+}
+function markdownRuns(task) {
+  const entries = [...task.runs ?? []].reverse().map((line) => entryFromRunLine(task.id, line));
+  const { lastRun } = task;
+  if (!lastRun || entries.some(({ at }) => at === lastRun)) return entries;
+  return [...entries, entryFromRunLine(task.id, lastRun)];
+}
+function timeOf(entry) {
+  return parseTimestamp(entry.at)?.getTime() ?? 0;
+}
+function mergeOldestFirst(moved, logged) {
+  const known = new Set(logged.map(runLineOf));
+  return [...moved.filter((entry) => !known.has(runLineOf(entry))), ...logged].sort((a, b) => timeOf(a) - timeOf(b)).slice(-MAX_RUNS);
+}
+function withLoggedRuns(task, log) {
+  const logged = log.get(task.id);
+  if (!logged) return task;
+  const newestFirst = mergeOldestFirst(markdownRuns(task), logged).reverse();
+  return {
+    ...task,
+    lastRun: newestFirst.find((entry) => entry.at)?.at,
+    runs: newestFirst.map(runLineOf)
+  };
+}
+
 // src/core/model/task.ts
 var Priority = /* @__PURE__ */ ((Priority2) => {
   Priority2["P0"] = "P0";
@@ -918,6 +986,7 @@ function buildBoard(states, fileTexts, options, workspaceRoot) {
   const displayCounts = /* @__PURE__ */ new Map();
   const tasks = /* @__PURE__ */ new Map();
   const deferredStates = [];
+  const { log } = parseRunLog(fileTexts.get(RUN_LOG_FILE) ?? "");
   let issueCount2 = 0;
   for (const state of states) {
     const text = fileTexts.get(state.fileName) ?? "";
@@ -928,10 +997,11 @@ function buildBoard(states, fileTexts, options, workspaceRoot) {
       continue;
     }
     const parsed = parseTasks(text);
+    const stateTasks = parsed.tasks.map((task) => withLoggedRuns(task, log));
     issueCount2 += parsed.errors.length;
-    tasksByState.set(state.name, parsed.tasks);
-    displayCounts.set(state.name, parsed.tasks.length);
-    for (const task of parsed.tasks) indexTask(tasks, { task, state: state.name });
+    tasksByState.set(state.name, stateTasks);
+    displayCounts.set(state.name, stateTasks.length);
+    for (const task of stateTasks) indexTask(tasks, { task, state: state.name });
   }
   const viewStates = states.flatMap(
     (state) => filterAndPaginate(tasksByState, [state], {
@@ -1570,6 +1640,11 @@ async function readSignature($, tasksDir) {
     const stat = await $.fs.stat(joinPath(tasksDir, entry.name));
     files.push({ name: entry.name, size: stat.size, mtimeMs: stat.mtimeMs });
   }
+  const runLogPath = joinPath(tasksDir, RUN_LOG_FILE);
+  if (await $.fs.exists(runLogPath)) {
+    const stat = await $.fs.stat(runLogPath);
+    files.push({ name: RUN_LOG_FILE, size: stat.size, mtimeMs: stat.mtimeMs });
+  }
   return boardSignature(files);
 }
 function forgetBoard() {
@@ -1663,6 +1738,7 @@ async function loadBoard($) {
   for (const state of states) {
     texts.set(state.fileName, await readTextOrEmpty($, joinPath(tasksDir, state.fileName)));
   }
+  texts.set(RUN_LOG_FILE, await readTextOrEmpty($, joinPath(tasksDir, RUN_LOG_FILE)));
   applyBoard({ states, texts, root }, new Date(await $.clock.now()));
   lastSignature = signature;
 }

@@ -57,15 +57,11 @@ Some work never finishes: a daily check, a weekly dependency update. It lives in
 ## TASK-051: Check the release on every store
 **Priority:** P2 | **Tags:** ci
 **Repeats:** 0 8 * * *
-**Last run:** 2026-11-27 08:04
-
-### Runs
-- 2026-11-27 08:04 — npm 3.1.0 ✅ · VS Code 3.1.0 ✅ · Open VSX 3.1.0 ✅
 
 ---
 ```
 
-The schedule is in UTC, like every date on the board. TaskPlanner doesn't run anything on its own: a scheduler you already have (a Claude scheduled task, cron, CI) does the work and records the run with the `taskplanner_record_run` tool.
+The schedule is in UTC, like every date on the board. TaskPlanner doesn't run anything on its own: a scheduler you already have (a Claude scheduled task, cron, CI) does the work and records the run with the `taskplanner_record_run` tool. The board shows the last run and the results; they are kept in a local file that git ignores, so a daily run never leaves a change to commit.
 
 ## Works with
 

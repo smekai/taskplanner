@@ -116,7 +116,9 @@ ${config.aiPlanRequired ? '5' : '4'}. **Move** to Done — ${config.aiPlanRequir
 ${planSection}${workLogSection}
 ### Recurring tasks
 
-A task with \`**Repeats:**\` (a cron schedule in UTC, e.g. \`0 7 * * *\`) is work that never finishes; it lives in the Recurring state. It is due when its schedule has fired since \`**Last run:**\`; \`taskplanner_list\` with \`due: true\` lists those. To run one, do the work and record it with \`taskplanner_record_run\` and a one-line result. Never move it to In Progress or Done, and do not add a plan. Without tools, set \`**Last run:** YYYY-MM-DD HH:mm\` (UTC) and add \`- YYYY-MM-DD HH:mm — result\` at the top of its \`### Runs\` list, keeping the last 7. TaskPlanner does not start runs itself; a scheduler does.
+A task with \`**Repeats:**\` (a cron schedule in UTC, e.g. \`0 7 * * *\`) is work that never finishes; it lives in the Recurring state. It is due when its schedule has fired since its last run; \`taskplanner_list\` with \`due: true\` lists those. To run one, do the work and record it with \`taskplanner_record_run\` and a one-line result. Never move it to In Progress or Done, and do not add a plan. TaskPlanner does not start runs itself; a scheduler does.
+
+Runs are kept in \`.tasks/local/RUNS.md\`, which \`.tasks/.gitignore\` keeps out of git, so a run never changes a tracked file. A fresh clone or another worktree has no history, and its recurring tasks show as due. Without tools, the last run is the task's latest time in that file. Record a run by adding one line at the end, \`- TASK-001 — YYYY-MM-DD HH:mm — one line\` (UTC), and make sure \`.tasks/.gitignore\` has the line \`local/\`. A task that still has \`**Last run:**\` or \`### Runs\` comes from an older version: add those runs to the file the same way and delete them from the task.
 
 ## Mandatory checklist
 
