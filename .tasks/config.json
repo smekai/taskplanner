@@ -1,11 +1,11 @@
 {
   "version": 4,
-  "taskplannerVersion": "3.1.18",
+  "taskplannerVersion": "3.1.20",
   "upgradeChecks": [
     "3.0"
   ],
   "idPrefix": "TASK",
-  "nextId": 103,
+  "nextId": 108,
   "states": [
     {
       "name": "Backlog",

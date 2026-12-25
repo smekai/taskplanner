@@ -116,6 +116,13 @@ describe('generateAiInstructions', () => {
     expect(claudeMd).toContain('`taskplanner_record_run`');
   });
 
+  it('sends an agent without tools to the local run history, not to the tracked file', () => {
+    const { claudeMd } = generateAiInstructions(createDefaultConfig());
+
+    expect(claudeMd).toContain('- TASK-001 — YYYY-MM-DD HH:mm — one line');
+    expect(claudeMd).toContain('`.tasks/local/RUNS.md`');
+  });
+
   it('still requires the task to move, with hand-editing as the fallback', () => {
     const { claudeMd } = generateAiInstructions(createDefaultConfig());
     expect(claudeMd).toContain('must actually **move**');

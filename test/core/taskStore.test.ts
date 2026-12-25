@@ -4,7 +4,8 @@ import * as path from 'path';
 import * as os from 'os';
 import { ConfigManager } from '../../src/core/config/configManager.js';
 import { FileStore } from '../../src/core/store/fileStore.js';
-import { MAX_RUNS, TaskStore } from '../../src/core/store/taskStore.js';
+import { MAX_RUNS } from '../../src/core/parser/runLog.js';
+import { TaskStore } from '../../src/core/store/taskStore.js';
 import { Priority } from '../../src/core/model/task.js';
 
 describe('TaskStore', () => {
@@ -375,21 +376,18 @@ describe('TaskStore', () => {
         '2026-11-25 07:12 — ok',
         '2026-11-24 07:05 — all stores on 3.0.28',
       ]);
-      const onDisk = fs.readFileSync(path.join(tmpDir, 'RECURRING.md'), 'utf8');
-      expect(onDisk).toContain('**Last run:** 2026-11-25 07:12');
-      expect(onDisk).toContain('### Runs\n\n- 2026-11-25 07:12 — ok\n');
     });
 
-    // A run recorded for a given time stamps Updated from the same clock, not the machine's.
-    it('stamps Updated with the time of the run', () => {
+    it('leaves RECURRING.md byte for byte as it was, Updated included', () => {
       // Arrange
       const created = recurring();
+      const before = fs.readFileSync(path.join(tmpDir, 'RECURRING.md'), 'utf8');
 
       // Act
-      const task = taskStore.recordRun(created.id, 'ok', new Date('2026-11-25T07:12:30Z'));
+      taskStore.recordRun(created.id, 'ok', new Date('2027-01-25T07:12:30Z'));
 
       // Assert
-      expect(task?.updatedAt).toBe('2026-11-25 07:12');
+      expect(fs.readFileSync(path.join(tmpDir, 'RECURRING.md'), 'utf8')).toBe(before);
     });
 
     it('keeps only the latest MAX_RUNS entries', () => {

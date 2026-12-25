@@ -104,7 +104,7 @@ The mod calls two tools with `$.mcp.call`, on this plugin's own server (`taskpla
 
 ### Local data the mod reads, and where it goes
 
-- The board files in `.tasks/` (the state files and `config.json`), through Claude Code's file API, in the session folder and the folders above it.
+- The board files in `.tasks/` (the state files, `config.json` and the run history of recurring tasks, `local/RUNS.md`), through Claude Code's file API, in the session folder and the folders above it.
 - The session's folder and root, the surfaces attached to it, and the Claude Code version.
 - This plugin's own store (`$.store`), for the folders where you hid the setup band.
 
@@ -150,7 +150,7 @@ The mod submits a prompt (`$.prompt.submit`) only when you press one of these bu
 
 ### What the plugin sends, and where
 
-Nothing leaves your machine, apart from the prompts above, which go to Claude like any prompt you type and which you see in the transcript. The mod makes no network requests; its tool calls go to this plugin's own MCP server on your machine. The MCP server (`dist/mcp-server.js`, bundled from `mcp/src/server.ts` in this repository) runs locally over stdio, reads and writes only `.tasks/`, and sends nothing anywhere.
+Nothing leaves your machine, apart from the prompts above, which go to Claude like any prompt you type and which you see in the transcript. The mod makes no network requests; its tool calls go to this plugin's own MCP server on your machine. The MCP server (`dist/mcp-server.js`, bundled from `mcp/src/server.ts` in this repository) runs locally over stdio, reads and writes only `.tasks/`, and sends nothing anywhere. It starts one other program: after `taskplanner_record_run` it asks your local `git` (`git check-ignore`) whether it ignores the run history, to warn you if it doesn't.
 
 ### Credentials
 

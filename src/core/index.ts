@@ -28,7 +28,8 @@ export { renderWorkLogEntry } from './store/archive.js';
 export type { WorkLogEntryDraft } from './store/archive.js';
 export { renderBoardDigest } from './ai/boardDigest.js';
 export type { BoardDigestOptions, BoardDigestState } from './ai/boardDigest.js';
-export { TaskStore, isDeferredStateName, MAX_RUNS } from './store/taskStore.js';
+export { TaskStore, isDeferredStateName } from './store/taskStore.js';
+export { MAX_RUNS } from './parser/runLog.js';
 export { parseCron, isValidCron, previousFire, isDue, scheduleFiredSince } from './util/cron.js';
 export type { CronSchedule } from './util/cron.js';
 export {

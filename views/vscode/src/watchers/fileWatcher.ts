@@ -1,5 +1,6 @@
 import * as vscode from 'vscode';
 import { ConfigManager } from '../../../../src/core/config/configManager.js';
+import { RUN_LOG_FILE } from '../../../../src/core/parser/runLog.js';
 import { TaskStore } from '../../../../src/core/store/taskStore.js';
 import { checkAndPromptDuplicateConflicts } from '../commands/resolveConflicts.js';
 
@@ -10,7 +11,7 @@ export function createFileWatcher(
   taskStore: TaskStore,
   logChannel?: vscode.OutputChannel,
 ): vscode.Disposable {
-  const pattern = new vscode.RelativePattern(workspacePath, `${taskDirName}/*.md`);
+  const pattern = new vscode.RelativePattern(workspacePath, `${taskDirName}/{*.md,${RUN_LOG_FILE}}`);
   const watcher = vscode.workspace.createFileSystemWatcher(pattern);
 
   let debounceTimer: ReturnType<typeof setTimeout> | null = null;

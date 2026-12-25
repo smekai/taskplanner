@@ -5,7 +5,9 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { z } from 'zod';
 import { ConfigManager } from '../../src/core/config/configManager.js';
+import { FileStore } from '../../src/core/store/fileStore.js';
 import { TaskStore } from '../../src/core/store/taskStore.js';
+import { MAX_RUNS, RUN_LOG_FILE } from '../../src/core/parser/runLog.js';
 import { Task, Priority, isPriority } from '../../src/core/model/task.js';
 import { COMPLETED_STATE_NAMES, isDueWork, stateForNewTask } from '../../src/core/model/state.js';
 import { ParseIssue } from '../../src/core/model/parseResult.js';
@@ -91,14 +93,15 @@ async function freshStore(
 ): Promise<{
   taskStore: TaskStore;
   configManager: ConfigManager;
+  fileStore: FileStore;
   workspaceRoot: string;
 }> {
   const tasksDir = await findTasksDir(explicitRoot);
-  const { configManager, taskStore } = openBoard(tasksDir, { loadAllStates });
+  const { configManager, fileStore, taskStore } = openBoard(tasksDir, { loadAllStates });
   for (const diagnostic of configManager.getDiagnostics()) {
     console.error(`TaskPlanner config: ${diagnostic.message}`);
   }
-  return { taskStore, configManager, workspaceRoot: path.dirname(tasksDir) };
+  return { taskStore, configManager, fileStore, workspaceRoot: path.dirname(tasksDir) };
 }
 
 interface BoardIssue {
@@ -176,6 +179,12 @@ function structuredTask(task: Task, stateName: string): Record<string, unknown> 
   };
 }
 
+const RECENT_RUNS = 7;
+
+function withRecentRuns(task: Task): Task {
+  return task.runs ? { ...task, runs: task.runs.slice(0, RECENT_RUNS) } : task;
+}
+
 const REPEATS_FORMAT =
   'a 5-field cron expression in UTC (minute hour day-of-month month day-of-week), such as "0 7 * * *", or one of @hourly, @daily, @weekly, @monthly, @yearly';
 
@@ -226,7 +235,7 @@ const WORKSPACE_ROOT_INPUT = z
 
 const server = new McpServer({
   name: 'taskplanner',
-  version: '3.1.18',
+  version: '3.1.20',
 });
 
 server.registerTool(
@@ -251,7 +260,7 @@ server.registerTool(
     const states = digestStates.map(({ name, tasks }) => ({
       name,
       count: tasks.length,
-      ...(include_tasks ? { tasks: tasks.map((task) => structuredTask(task, name)) } : {}),
+      ...(include_tasks ? { tasks: tasks.map((task) => structuredTask(withRecentRuns(task), name)) } : {}),
     }));
 
     const issues = boardIssues(taskStore);
@@ -327,7 +336,7 @@ server.registerTool(
       if (tasks.length === 0) continue;
 
       lines.push(`## ${s.name} (${tasks.length})`);
-      for (const task of tasks) {
+      for (const task of tasks.map(withRecentRuns)) {
         lines.push(formatTask(task, s.name), '\n---');
         structuredTasks.push(structuredTask(task, s.name));
       }
@@ -519,7 +528,7 @@ server.registerTool(
           text: `Moved ${result.id}: ${result.title} → ${validState.name}`,
         },
       ],
-      structuredContent: { task: structuredTask(result, validState.name) },
+      structuredContent: { task: structuredTask(withRecentRuns(result), validState.name) },
     };
   },
 );
@@ -596,17 +605,22 @@ server.registerTool(
         },
       ],
       structuredContent: {
-        task: structuredTask(result, existing?.stateName ?? 'Unknown'),
+        task: structuredTask(withRecentRuns(result), existing?.stateName ?? 'Unknown'),
       },
     };
   },
 );
 
+const VISIBLE_RUN_LOG_WARNING =
+  `\n\nWARNING: git does not ignore .tasks/${RUN_LOG_FILE}, so every run shows up as a change. Tell the user. ` +
+  `If git tracks the file, "git rm --cached .tasks/${RUN_LOG_FILE}" and a commit fix it and keep the file; ` +
+  `otherwise a rule in a .gitignore includes it again and has to go.`;
+
 server.registerTool(
   'taskplanner_record_run',
   {
     description:
-      'Record one run of a recurring task after doing its work: sets Last run to now (UTC) and adds the result to its Runs history, which keeps the last 7. Recurring tasks are never moved to Done.',
+      `Record one run of a recurring task after doing its work: sets its last run to now (UTC) and adds the result to its history, of which the last ${MAX_RUNS} are shown. The history is a local file that git ignores (.tasks/${RUN_LOG_FILE}), so a run leaves the working tree clean. Recurring tasks are never moved to Done.`,
     inputSchema: {
       workspace_root: WORKSPACE_ROOT_INPUT,
       task_id: z.string().describe('ID of a task that has a repeats schedule'),
@@ -618,7 +632,7 @@ server.registerTool(
     annotations: APPEND_ANNOTATIONS,
   },
   async ({ workspace_root, task_id, result }) => {
-    const { taskStore } = await freshStore(workspace_root);
+    const { taskStore, fileStore } = await freshStore(workspace_root);
     const found = taskStore.findTask(task_id);
     if (!found) {
       return {
@@ -639,14 +653,18 @@ server.registerTool(
     }
 
     const recorded = taskStore.recordRun(found.task.id, result ?? '') ?? found.task;
+    const isVisibleToGit = fileStore.runLog.isVisibleToGit();
     return {
       content: [
         {
           type: 'text',
-          text: `Recorded a run of ${recorded.id}: ${recorded.title} at ${recorded.lastRun} UTC.`,
+          text: `Recorded a run of ${recorded.id}: ${recorded.title} at ${recorded.lastRun} UTC.${isVisibleToGit ? VISIBLE_RUN_LOG_WARNING : ''}`,
         },
       ],
-      structuredContent: { task: structuredTask(recorded, found.stateName) },
+      structuredContent: {
+        task: structuredTask(withRecentRuns(recorded), found.stateName),
+        isRunLogVisibleToGit: isVisibleToGit,
+      },
     };
   },
 );

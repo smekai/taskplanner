@@ -57,6 +57,7 @@ import {
   readConfigStates,
   taskDetailOf,
 } from './boardReader.js';
+import { RUN_LOG_FILE } from '../../../../src/core/parser/runLog.js';
 import { scheduleFiredSince } from '../../../../src/core/util/cron.js';
 import { PaneModel, renderBand, renderDueBand, renderPane, renderSetUpBand } from './paneView.js';
 import type { TaskState } from '../../../../src/core/model/state.js';
@@ -168,6 +169,11 @@ async function readSignature($: Engine, tasksDir: string): Promise<string> {
     const stat = await $.fs.stat(joinPath(tasksDir, entry.name));
     files.push({ name: entry.name, size: stat.size, mtimeMs: stat.mtimeMs });
   }
+  const runLogPath = joinPath(tasksDir, RUN_LOG_FILE);
+  if (await $.fs.exists(runLogPath)) {
+    const stat = await $.fs.stat(runLogPath);
+    files.push({ name: RUN_LOG_FILE, size: stat.size, mtimeMs: stat.mtimeMs });
+  }
   return boardSignature(files);
 }
 
@@ -270,6 +276,7 @@ async function loadBoard($: Engine): Promise<void> {
   for (const state of states) {
     texts.set(state.fileName, await readTextOrEmpty($, joinPath(tasksDir, state.fileName)));
   }
+  texts.set(RUN_LOG_FILE, await readTextOrEmpty($, joinPath(tasksDir, RUN_LOG_FILE)));
   applyBoard({ states, texts, root }, new Date(await $.clock.now()));
   lastSignature = signature;
 }

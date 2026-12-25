@@ -151,16 +151,12 @@ Reading that task back reports `assignee: "owner"`, and the value survives `task
 `taskplanner_move`. (The serializer normalises metadata onto a single `|`-joined line when it
 rewrites a section — the field and its value are preserved, the line layout is not.)
 
-A recurring task lives in the Recurring state and adds a schedule, its last run and up to 7 results:
+A recurring task lives in the Recurring state and adds a schedule:
 
 ```markdown
 ## TASK-002: Check the release on every store
 **Priority:** P2
 **Repeats:** 0 8 * * *
-**Last run:** 2026-11-27 08:04
-
-### Runs
-- 2026-11-27 08:04 — all stores on 3.1.0
 
 ---
 ```
@@ -169,6 +165,13 @@ A recurring task lives in the Recurring state and adds a schedule, its last run 
 date on the board. The server never runs the schedule: whatever runs the work calls
 `taskplanner_record_run`, and `taskplanner_list` with `due: true` returns the tasks whose
 schedule has fired since their last run.
+
+Runs are appended to `.tasks/local/RUNS.md`, and the server keeps that folder out
+of git with a `local/` line in `.tasks/.gitignore`. A run therefore changes no tracked file, and a
+fresh clone or another worktree starts without the history. `taskplanner_get` returns the last 50 runs of a task; lists
+show the latest 7. Boards from 3.1 that hold `**Last run:**` and `### Runs` in markdown are read as
+before and moved on the first recorded run. For a library consumer, `TaskStore` returns `lastRun` and
+`runs` from both places, while `parseTasks` sees only what the markdown holds.
 
 ## License
 

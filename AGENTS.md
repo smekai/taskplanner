@@ -18,7 +18,7 @@ npm run release:check    # full pre-release gate
 
 **Versioning:** every commit bumps patch via `.githooks/pre-commit` (`scripts/bump-version.js`). Use `--no-verify` only when the exact version was already set and validated.
 
-**Architecture:** one markdown file per state; config in `.tasks/config.json`; dates UTC via `src/core/util/time.ts` (`YYYY-MM-DD` / `YYYY-MM-DD HH:MM` only).
+**Architecture:** one markdown file per state; config in `.tasks/config.json`; dates UTC via `src/core/util/time.ts` (`YYYY-MM-DD` / `YYYY-MM-DD HH:MM` only). Runs of recurring tasks are local: `.tasks/local/RUNS.md`, kept out of git by `.tasks/.gitignore`. `TaskStore` holds tasks as markdown has them and merges logged runs only into what it returns, so no board write puts runs back into markdown; the Claude pane does the same merge with `src/core/parser/runLog.ts`.
 
 **Comments:** `npm run lint` fails on comments in `src/`, `mcp/src/`, `views/vscode/src/`, `views/mcp-app/` and `views/claude/mod/src/`; tests are exempt (machine directives exempt; `WHY:` escape hatch). Prefer clearer names over comments.
 
@@ -98,7 +98,9 @@ If `.tasks/WORK_LOG.md` exists, append one short entry at the top when moving to
 
 ### Recurring tasks
 
-A task with `**Repeats:**` (a cron schedule in UTC, e.g. `0 7 * * *`) is work that never finishes; it lives in the Recurring state. It is due when its schedule has fired since `**Last run:**`; `taskplanner_list` with `due: true` lists those. To run one, do the work and record it with `taskplanner_record_run` and a one-line result. Never move it to In Progress or Done, and do not add a plan. Without tools, set `**Last run:** YYYY-MM-DD HH:mm` (UTC) and add `- YYYY-MM-DD HH:mm — result` at the top of its `### Runs` list, keeping the last 7. TaskPlanner does not start runs itself; a scheduler does.
+A task with `**Repeats:**` (a cron schedule in UTC, e.g. `0 7 * * *`) is work that never finishes; it lives in the Recurring state. It is due when its schedule has fired since its last run; `taskplanner_list` with `due: true` lists those. To run one, do the work and record it with `taskplanner_record_run` and a one-line result. Never move it to In Progress or Done, and do not add a plan. TaskPlanner does not start runs itself; a scheduler does.
+
+Runs are kept in `.tasks/local/RUNS.md`, which `.tasks/.gitignore` keeps out of git, so a run never changes a tracked file. A fresh clone or another worktree has no history, and its recurring tasks show as due. Without tools, the last run is the task's latest time in that file. Record a run by adding one line at the end, `- TASK-001 — YYYY-MM-DD HH:mm — one line` (UTC), and make sure `.tasks/.gitignore` has the line `local/`. A task that still has `**Last run:**` or `### Runs` comes from an older version: add those runs to the file the same way and delete them from the task.
 
 ## Mandatory checklist
 

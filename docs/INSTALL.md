@@ -191,24 +191,31 @@ With a plugin installed, agents do each step through the TaskPlanner MCP tools i
 
 ### Recurring tasks
 
-Work that never finishes, such as a daily check, lives in the **Recurring** state (`RECURRING.md`). A recurring task has a cron schedule and keeps its last 7 results:
+Work that never finishes, such as a daily check, lives in the **Recurring** state (`RECURRING.md`). A recurring task has a cron schedule:
 
 ```markdown
 ## TASK-004: Update dependencies
 **Priority:** P2 | **Tags:** maintenance
 **Repeats:** 0 7 * * 1
-**Last run:** 2026-11-23 07:12
-
-### Runs
-- 2026-11-23 07:12 — 3 packages updated, tests green
-- 2026-11-16 07:05 — nothing to update
 
 ---
 ```
 
+Its runs are kept apart, in `.tasks/local/RUNS.md`, one line per run:
+
+```markdown
+# Runs
+
+- TASK-004 — 2026-11-16 07:05 — nothing to update
+- TASK-004 — 2026-11-23 07:12 — 3 packages updated, tests green
+```
+
 - **The schedule is in UTC.** `0 7 * * 1` is Mondays at 07:00 UTC, whatever your time zone. Five-field cron and shortcuts such as `@daily` work.
-- **Due** means the schedule has fired since `**Last run:**`. A task with a `**Waiting until:**` date in the future is not due yet. The board views mark due tasks, and `taskplanner_list` with `due: true` lists them.
-- **TaskPlanner doesn't run the schedule itself.** A scheduler you already have (a Claude scheduled task, cron, CI) starts the agent. The agent does the work and calls `taskplanner_record_run` with a one-line result, which sets `**Last run:**` and adds the line to `### Runs`.
+- **Due** means the schedule has fired since the last run. A task with a `**Waiting until:**` date in the future is not due yet. The board views mark due tasks, and `taskplanner_list` with `due: true` lists them.
+- **TaskPlanner doesn't run the schedule itself.** A scheduler you already have (a Claude scheduled task, cron, CI) starts the agent. The agent does the work and calls `taskplanner_record_run` with a one-line result, which adds a line to the run history. The file keeps every run; the board views and `taskplanner_get` show the last 50 of each task.
+- **The run history stays out of git.** TaskPlanner adds `local/` to `.tasks/.gitignore` when it sets up a board and when it records a run, so commit that file once and a run never shows up as a change. If git sees the history anyway, because it already tracks the file or another rule includes it again, `taskplanner_record_run` says how to fix that.
+- **The history belongs to one working copy.** A fresh clone or another git worktree starts without it, so recurring tasks show as due there until their first run.
+- **Boards from 3.1** kept `**Last run:**` and `### Runs` in the task itself. They still work. The first run recorded after the update moves those lines for the whole board into the history and is the only run that changes a tracked file. Update TaskPlanner in every tool you use on the board: an older version doesn't see the new history.
 - Recurring tasks never move to In Progress or Done and need no plan. Create one with `taskplanner_create` and a `repeats` schedule; it goes to Recurring on its own.
 - Existing boards gain the Recurring state once, the first time TaskPlanner 3.1 opens them. If you remove it from `config.json`, it stays removed.
 

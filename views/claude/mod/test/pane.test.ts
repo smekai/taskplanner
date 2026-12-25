@@ -144,7 +144,8 @@ function engine(
   on('fs.exists', ($: unknown, e: { path: string }) => ({
     value:
       (options.hasBoard ?? true) &&
-      boardRoots.some((root) => posixPath(e.path) === `${root}/.tasks/config.json`),
+      boardRoots.some((root) => posixPath(e.path).startsWith(`${root}/.tasks/`)) &&
+      baseName(e.path) in files,
   }));
   on('fs.read', async ($: unknown, e: { path: string }) => {
     if (gate) await gate;
@@ -391,6 +392,19 @@ test('a run recorded this hour keeps the band hidden', async ($, on) => {
 
   const band = await $.ui.mount({ ...BAND, surface: 'desktop' });
 
+  expect(await band.find({ type: 'Text', text: /Recurring/ })).toBeUndefined();
+});
+
+test('the open pane notices a run recorded in the local log, and the due band goes away', async ($, on) => {
+  const world = engine(on, { now: HALF_PAST_TEN });
+  onlyRecurringWork(world);
+  await startSession($, world.clock);
+  await $.command.run({ command: 'taskboard', args: '' });
+  world.files['RUNS.md'] = '- TASK-005 — 2026-11-25 10:15 — ok\n';
+
+  await world.clock.advance(5000);
+
+  const band = await $.ui.mount({ ...BAND, surface: 'desktop' });
   expect(await band.find({ type: 'Text', text: /Recurring/ })).toBeUndefined();
 });
 

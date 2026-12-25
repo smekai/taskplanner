@@ -230,6 +230,29 @@ describe('focusTask', () => {
   });
 });
 
+describe('runs from the local log', () => {
+  const RECURRING = [{ name: 'Recurring', fileName: 'RECURRING.md', order: 0 }];
+  const LOGGED = new Map([
+    ['RECURRING.md', recurringFile(0, 'TASK-999')],
+    [
+      'local/RUNS.md',
+      '# Runs\n\n- TASK-999 — 2026-11-24 07:00 — late\n- TASK-999 — 2026-11-25 07:00 — ok\n',
+    ],
+  ]);
+
+  it('stops a task being due once the log holds a run since its schedule fired', () => {
+    const { snapshot } = buildBoard(RECURRING, LOGGED, COLLAPSED, null);
+    expect(snapshot.dueCounts).toEqual({ Recurring: 0 });
+  });
+
+  it('shows the last run and the history in the open task, newest first', () => {
+    const { tasks } = buildBoard(RECURRING, LOGGED, COLLAPSED, null);
+    const { text } = taskDetailOf(findTask(tasks, 'TASK-999')!);
+    expect(text).toContain('**Last run:** 2026-11-25 07:00');
+    expect(text).toContain('### Runs\n\n- 2026-11-25 07:00 — ok\n- 2026-11-24 07:00 — late');
+  });
+});
+
 describe('taskDetailOf', () => {
   it('carries the fields the pane shows', () => {
     const { tasks } = buildBoard(DEFAULT_STATES, FILES, COLLAPSED, null);
