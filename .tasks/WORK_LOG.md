@@ -17,7 +17,7 @@ Top-level trace of completed work and key decisions. One entry per task moved to
 
 ## TASK-104 — 2026-12-25
 **What:** Recording a run of a recurring task changes no tracked file: runs live in `.tasks/local/RUNS.md`, ignored through `.tasks/.gitignore`.
-**Decisions:** a local markdown file with one line per run (the user preferred it to JSON lines), so it reads like the rest of the board and an agent without tools can add a line; `RECURRING.md` stays in git because the tasks are shared and only their runs are local; a file lock, since each agent has its own server; `MAX_RUNS` 50. The release watch no longer commits its runs.
+**Decisions:** a local markdown file with one line per run (the user preferred it to JSON lines), so it reads like the rest of the board and an agent without tools can add a line; `RECURRING.md` stays in git because the tasks are shared and only their runs are local; runs are only appended, so several agents need no lock and an unreadable line survives; the last 50 runs are shown. The release watch no longer commits its runs.
 **Outcome:** 3.1 boards move their history on the first recorded run. Older installed versions still write to markdown; the two histories merge.
 
 ---

@@ -235,7 +235,7 @@ const WORKSPACE_ROOT_INPUT = z
 
 const server = new McpServer({
   name: 'taskplanner',
-  version: '3.1.19',
+  version: '3.1.20',
 });
 
 server.registerTool(
@@ -611,15 +611,16 @@ server.registerTool(
   },
 );
 
-const TRACKED_RUN_LOG_WARNING =
-  `\n\nWARNING: git tracks .tasks/${RUN_LOG_FILE}, so every run shows up as a change. Tell the user; to stop it, ` +
-  `run "git rm --cached .tasks/${RUN_LOG_FILE}" and commit. The file itself stays.`;
+const VISIBLE_RUN_LOG_WARNING =
+  `\n\nWARNING: git does not ignore .tasks/${RUN_LOG_FILE}, so every run shows up as a change. Tell the user. ` +
+  `If git tracks the file, "git rm --cached .tasks/${RUN_LOG_FILE}" and a commit fix it and keep the file; ` +
+  `otherwise a rule in a .gitignore includes it again and has to go.`;
 
 server.registerTool(
   'taskplanner_record_run',
   {
     description:
-      `Record one run of a recurring task after doing its work: sets its last run to now (UTC) and adds the result to its history, which keeps the last ${MAX_RUNS}. The history is a local file that git ignores (.tasks/${RUN_LOG_FILE}), so a run leaves the working tree clean. Recurring tasks are never moved to Done.`,
+      `Record one run of a recurring task after doing its work: sets its last run to now (UTC) and adds the result to its history, of which the last ${MAX_RUNS} are shown. The history is a local file that git ignores (.tasks/${RUN_LOG_FILE}), so a run leaves the working tree clean. Recurring tasks are never moved to Done.`,
     inputSchema: {
       workspace_root: WORKSPACE_ROOT_INPUT,
       task_id: z.string().describe('ID of a task that has a repeats schedule'),
@@ -652,17 +653,17 @@ server.registerTool(
     }
 
     const recorded = taskStore.recordRun(found.task.id, result ?? '') ?? found.task;
-    const isTracked = fileStore.runLog.isTrackedByGit();
+    const isVisibleToGit = fileStore.runLog.isVisibleToGit();
     return {
       content: [
         {
           type: 'text',
-          text: `Recorded a run of ${recorded.id}: ${recorded.title} at ${recorded.lastRun} UTC.${isTracked ? TRACKED_RUN_LOG_WARNING : ''}`,
+          text: `Recorded a run of ${recorded.id}: ${recorded.title} at ${recorded.lastRun} UTC.${isVisibleToGit ? VISIBLE_RUN_LOG_WARNING : ''}`,
         },
       ],
       structuredContent: {
         task: structuredTask(withRecentRuns(recorded), found.stateName),
-        isRunLogTrackedByGit: isTracked,
+        isRunLogVisibleToGit: isVisibleToGit,
       },
     };
   },

@@ -6,7 +6,7 @@ import { ConfigManager } from '../config/configManager.js';
 import { FileStore } from './fileStore.js';
 import { IdGenerator } from '../id/idGenerator.js';
 import { DuplicateResolution } from '../validation/duplicateDetector.js';
-import { countTaskHeadings, maxTaskIdNumber, taskIdsIn } from '../parser/taskParser.js';
+import { countTaskHeadings, maxTaskIdNumber, parseTasks, taskIdsIn } from '../parser/taskParser.js';
 import {
   RUN_LOG_FILE,
   RunEntry,
@@ -31,6 +31,7 @@ import {
 export type TaskStoreListener = () => void;
 
 const DEFERRED_STATE_NAMES = new Set(COMPLETED_STATE_NAMES);
+const MOVE_RUNS_ATTEMPTS = 3;
 
 function addAll(target: Set<string>, values: Iterable<string>): void {
   for (const value of values) {
@@ -540,26 +541,33 @@ export class TaskStore {
     const summary = result.replace(/\s+/g, ' ').trim();
     const at = currentTimestamp(now);
     const run: RunEntry = summary ? { task: taskId, at, result: summary } : { task: taskId, at };
-    const toMove = this.statesWithMarkdownRuns();
-    this.runLog = this.fileStore.runLog.record(
-      run,
-      toMove.flatMap(({ tasks }) => tasks.flatMap(markdownRuns)),
-    );
-    if (toMove.length > 0) {
-      // WHY: the log is written first, so a failed markdown write leaves a history in both places, which merges, rather than in neither.
-      this.commit(
-        ...toMove.map(({ state, tasks }) => ({ state, tasks: tasks.map(withoutMarkdownRuns) })),
-      );
-    } else {
-      this.notifyListeners();
-    }
-    return withLoggedRuns(withoutMarkdownRuns(found.task), this.runLog);
+    this.moveMarkdownRunsToLog();
+    this.fileStore.runLog.record(run);
+    this.reloadRunLog();
+    this.notifyListeners();
+    return this.findTask(taskId)?.task ?? null;
   }
 
-  private statesWithMarkdownRuns(): { state: TaskState; tasks: Task[] }[] {
-    return this.config.states
-      .map((state) => ({ state, tasks: this.markdownTasks(state.name) }))
-      .filter(({ tasks }) => tasks.some(hasMarkdownRuns));
+  private moveMarkdownRunsToLog(): void {
+    const loaded = this.config.states.filter(({ name }) => !this.isStateDeferredUnloaded(name));
+    for (const state of loaded) {
+      let attempts = MOVE_RUNS_ATTEMPTS;
+      while (attempts > 0 && !this.tryMoveRunsToLog(state)) attempts -= 1;
+    }
+  }
+
+  private tryMoveRunsToLog(state: TaskState): boolean {
+    const original = this.fileStore.readRawContent(state);
+    const { tasks } = parseTasks(original);
+    if (!tasks.some(hasMarkdownRuns)) return true;
+    this.fileStore.runLog.addMissing(tasks.flatMap(markdownRuns));
+    const isMoved = this.fileStore.replaceIfUnchanged(
+      state,
+      original,
+      tasks.map(withoutMarkdownRuns),
+    );
+    this.parseStateIntoStore(state.name);
+    return isMoved;
   }
 
   private static hasChanges(task: Task, updates: Partial<Omit<Task, 'id'>>): boolean {

@@ -1,5 +1,32 @@
 # Next
 
+## TASK-107: Architecture review of the whole solution, and code cleanup
+**Priority:** P1 | **Tags:** core, refactor | **Epic:** 3.2
+**Updated:** 2026-12-25 13:05
+
+Phase E of TASK-103, before TASK-096 and TASK-062. Asked for by the user on 2026-12-25: check the architecture of the whole solution again, and bring the code in order.
+
+### Scope
+The whole repository, not only what 3.2 changed: `src/core/`, `mcp/`, `views/vscode/`, `views/mcp-app/`, `views/claude/mod/`, the scripts and the tests. Built files are out.
+
+### How
+1. **Review, read-only.** Follow `/code-quality` (Part 3) with the scope widened to the whole repository. Questions for the architecture itself:
+   - Does each module have one reason to change, and is every rule about tasks in core rather than in a harness?
+   - Is there one clear way to read, change and write a board, and is it safe when several agents and editors work on it at once?
+   - Which large files (webviews, `server.ts`, `taskStore.ts`) should be split, and along which line?
+   - What can be deleted?
+2. **Report** the ranked findings in `### Plan`, then stop: the user picks what to fix.
+3. **Fix** what was picked, one finding per commit, behaviour unchanged unless the finding is a bug. The rest becomes its own tasks.
+
+### Already found
+- **A write from an open store loses other people's edits.** Reproduced on 2026-12-25: a store reads `NEXT.md`, someone else renames one task there and adds another, then the store updates a third task. The rename and the new task disappear. `TaskStore.commit` serializes the tasks it holds in memory over the file it has just read. The MCP server opens the board anew on every call and VS Code reloads on file changes, so the window is short, but nothing closes it. TASK-104 fixed this for moving run history only (`FileStore.replaceIfUnchanged`). TASK-064, which changes how a state file is written, comes first and touches the same code.
+
+### Done when
+- The user has seen the findings and chosen what to fix.
+- The chosen findings are fixed, and `npm run release:check` passes.
+- The rest has tasks.
+
+---
 ## TASK-096: Type the Claude mod kit test so lint has no warnings
 **Priority:** P3 | **Tags:** testing, refactor | **Epic:** 3.2
 **Updated:** 2026-12-25 08:56
@@ -11,9 +38,9 @@ Give the kit a small local type for what the test uses (mount, press, the engine
 ---
 ## TASK-062: Run the published-artifact smoke test under Vitest instead of a hand-rolled script
 **Priority:** P3 | **Tags:** testing | **Epic:** 3.2
-**Updated:** 2026-12-25 08:57
+**Updated:** 2026-12-25 13:06
 
-**Decision for 3.2 (TASK-103, phase E): option 1 together with option 3.** A separate Vitest project, with the SDK's client instead of the hand-rolled one.
+**Decision for 3.2 (TASK-103, phase F): option 1 together with option 3.** A separate Vitest project, with the SDK's client instead of the hand-rolled one.
 
 `scripts/smoke-test-mcp-server.js` is ~475 lines of plain CJS: a hand-rolled `expect()` (line 29), a hand-rolled `log()` for progress, and a 110-line `McpClient` implementing JSON-RPC over stdout (lines 39–110). Raised in review of PR #11: should it be TypeScript, or component-style tests instead of a script?
 

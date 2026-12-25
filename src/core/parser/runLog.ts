@@ -6,7 +6,7 @@ export const RUN_LOG_FILE = 'local/RUNS.md';
 export const MAX_RUNS = 50;
 
 const RUN_SEPARATOR = ' — ';
-const LOG_HEADING = '# Runs\n\n';
+export const RUN_LOG_HEADING = '# Runs\n\n';
 const LOG_LINE_RE = /^[-*] +(\S+) — (.*\S)\s*$/;
 
 export interface RunEntry {
@@ -59,11 +59,8 @@ export function parseRunLog(text: string): RunLogParse {
   return { log: groupByTask(entries), warnings };
 }
 
-export function serializeRunLog(log: RunLog): string {
-  const lines = [...log.values()]
-    .flat()
-    .map((entry) => `- ${entry.task}${RUN_SEPARATOR}${runLineOf(entry)}\n`);
-  return `${LOG_HEADING}${lines.join('')}`;
+export function runLogLines(entries: readonly RunEntry[]): string {
+  return entries.map((entry) => `- ${entry.task}${RUN_SEPARATOR}${runLineOf(entry)}\n`).join('');
 }
 
 function runLineOf({ at, result }: RunEntry): string {
@@ -99,29 +96,22 @@ function timeOf(entry: RunEntry): number {
   return parseTimestamp(entry.at)?.getTime() ?? 0;
 }
 
-function mergeOldestFirst(moved: readonly RunEntry[], logged: readonly RunEntry[]): RunEntry[] {
-  const known = new Set(logged.map(runLineOf));
-  return [...moved.filter((entry) => !known.has(runLineOf(entry))), ...logged]
-    .sort((a, b) => timeOf(a) - timeOf(b))
-    .slice(-MAX_RUNS);
+export function runsMissingFrom(log: RunLog, entries: readonly RunEntry[]): RunEntry[] {
+  return entries.filter(
+    (entry) => !log.get(entry.task)?.some((logged) => runLineOf(logged) === runLineOf(entry)),
+  );
 }
 
 export function withLoggedRuns(task: Task, log: RunLog): Task {
   const logged = log.get(task.id);
   if (!logged) return task;
-  const newestFirst = mergeOldestFirst(markdownRuns(task), logged).reverse();
+  const newestFirst = [...runsMissingFrom(log, markdownRuns(task)), ...logged]
+    .sort((a, b) => timeOf(a) - timeOf(b))
+    .slice(-MAX_RUNS)
+    .reverse();
   return {
     ...task,
     lastRun: newestFirst.find((entry) => entry.at)?.at,
     runs: newestFirst.map(runLineOf),
   };
-}
-
-export function addRun(log: RunLog, moved: readonly RunEntry[], run: RunEntry): RunLog {
-  const next = new Map(log);
-  for (const [task, entries] of groupByTask(moved)) {
-    next.set(task, mergeOldestFirst(entries, next.get(task) ?? []));
-  }
-  next.set(run.task, mergeOldestFirst([], [...(next.get(run.task) ?? []), run]));
-  return next;
 }

@@ -2,11 +2,11 @@
 
 ## TASK-106: 3.2 docs, quality pass and release on every store
 **Priority:** P1 | **Tags:** docs, ci | **Epic:** 3.2
-**Updated:** 2026-12-25 08:56
+**Updated:** 2026-12-25 13:05
 
-Phase F of TASK-103. Last in the epic, after phases A–E.
+Phase G of TASK-103. Last in the epic, after phases A–F.
 
-- **Quality:** a `/code-quality` pass over what 3.2 changed.
+- **Quality:** a short `/code-quality` pass over what changed after TASK-107, which reviews the whole solution.
 - **Docs already out of date:**
   - The README says TaskPlanner is not in Anthropic's plugin directory, and `docs/INSTALL.md` says "when listed". The directory has served the skills-only package 3.1.18 since 2026-12-13.
   - `docs/CODEX_PLUGIN_SUBMISSION.md` links to `learn.chatgpt.com/docs/submit-plugins`, which returns 404. The current pages are under `developers.openai.com/plugins/`.
@@ -20,7 +20,7 @@ Phase F of TASK-103. Last in the epic, after phases A–E.
 ---
 ## TASK-103: TaskPlanner 3.2 release: runs out of git, the right board, MCP in Codex
 **Priority:** P0 | **Tags:** feature, core, setup, docs | **Epic:** 3.2
-**Updated:** 2026-12-25 09:09
+**Updated:** 2026-12-25 13:05
 
 Scope for 3.2, agreed 2026-12-25: fix what 3.1 left broken, and make the MCP tools easy to get in Codex.
 
@@ -29,8 +29,9 @@ Scope for 3.2, agreed 2026-12-25: fix what 3.1 left broken, and make the MCP too
 - B. TASK-105: an explicit `workspace_root` never opens another board. **Next.**
 - C. TASK-081: MCP tools in Codex without waiting for OpenAI's approval.
 - D. TASK-064, part 2 only: a new section is appended instead of rewriting the state file.
-- E. TASK-096 and TASK-062: no lint warnings, and the smoke test under Vitest.
-- F. TASK-106: docs, quality pass and release. Last.
+- E. TASK-107: architecture review of the whole solution, and code cleanup. Added 2026-12-25.
+- F. TASK-096 and TASK-062: no lint warnings, and the smoke test under Vitest.
+- G. TASK-106: docs, quality pass and release. Last.
 
 ### Not in 3.2
 - TASK-021 with TASK-059 (dates and statistics): the candidate theme for 3.3.

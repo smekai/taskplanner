@@ -1,20 +1,20 @@
-import { execFileSync } from 'child_process';
+import { spawnSync } from 'child_process';
 import * as fs from 'fs';
 import * as path from 'path';
 import {
   RUN_LOG_FILE,
+  RUN_LOG_HEADING,
   RunEntry,
-  RunLog,
   RunLogParse,
-  addRun,
   parseRunLog,
-  serializeRunLog,
+  runLogLines,
+  runsMissingFrom,
 } from '../parser/runLog.js';
 import { writeFileAtomic } from './atomicWrite.js';
-import { withFileLock } from './fileLock.js';
 
 const IGNORED_FOLDER_LINE = 'local/';
 const IGNORES_LOCAL_FOLDER_RE = /^\/?local(\/\*{0,2})?$/;
+const GIT_NOT_IGNORED_STATUS = 1;
 const GIT_TIMEOUT_MS = 5_000;
 
 export class RunLogFile {
@@ -33,14 +33,12 @@ export class RunLogFile {
     }
   }
 
-  record(run: RunEntry, moved: readonly RunEntry[]): RunLog {
-    fs.mkdirSync(path.dirname(this.filePath), { recursive: true });
-    this.keepOutOfGit();
-    return withFileLock(`${this.filePath}.lock`, () => {
-      const log = addRun(parseRunLog(this.readText()).log, moved, run);
-      writeFileAtomic(this.filePath, serializeRunLog(log));
-      return log;
-    });
+  record(run: RunEntry): void {
+    this.append([run]);
+  }
+
+  addMissing(entries: readonly RunEntry[]): void {
+    this.append(runsMissingFrom(parseRunLog(this.readText()).log, entries));
   }
 
   keepOutOfGit(): void {
@@ -52,19 +50,24 @@ export class RunLogFile {
     writeFileAtomic(ignorePath, `${current}${gap}${IGNORED_FOLDER_LINE}${lineEnding}`);
   }
 
-  isTrackedByGit(): boolean {
-    try {
-      const tracked = execFileSync('git', ['ls-files', '--', RUN_LOG_FILE], {
-        cwd: this.tasksDir,
-        encoding: 'utf-8',
-        stdio: ['ignore', 'pipe', 'ignore'],
-        timeout: GIT_TIMEOUT_MS,
-        windowsHide: true,
-      });
-      return tracked.trim().length > 0;
-    } catch {
-      return false;
-    }
+  isVisibleToGit(): boolean {
+    const { status } = spawnSync('git', ['check-ignore', '--quiet', '--', RUN_LOG_FILE], {
+      cwd: this.tasksDir,
+      stdio: 'ignore',
+      timeout: GIT_TIMEOUT_MS,
+      windowsHide: true,
+    });
+    return status === GIT_NOT_IGNORED_STATUS;
+  }
+
+  // WHY: one append per call and no rewrite, so agents recording at the same time need no lock and a line nobody can read stays in the file.
+  private append(entries: readonly RunEntry[]): void {
+    if (entries.length === 0) return;
+    fs.mkdirSync(path.dirname(this.filePath), { recursive: true });
+    this.keepOutOfGit();
+    const current = this.readText();
+    const lead = current === '' ? RUN_LOG_HEADING : current.endsWith('\n') ? '' : '\n';
+    fs.appendFileSync(this.filePath, `${lead}${runLogLines(entries)}`, 'utf-8');
   }
 
   private readText(): string {

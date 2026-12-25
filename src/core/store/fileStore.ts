@@ -50,6 +50,13 @@ export class FileStore {
     return { filePath, content, isUnchanged: exists && content === original };
   }
 
+  replaceIfUnchanged(state: TaskState, original: string, tasks: Task[]): boolean {
+    const content = serializeBoard(parseTasks(original).segments, tasks);
+    if (this.readRawContent(state) !== original) return false;
+    writeFileAtomic(this.getStateFilePath(state), content);
+    return true;
+  }
+
   commitWrites(writes: PreparedWrite[]): void {
     for (const write of writes) {
       if (!write.isUnchanged) writeFileAtomic(write.filePath, write.content);

@@ -2,7 +2,7 @@
 
 ## TASK-104: Keep recurring run logs out of git
 **Priority:** P0 | **Tags:** core, feature | **Epic:** 3.2
-**Updated:** 2026-12-25 11:58
+**Updated:** 2026-12-25 13:05
 
 Phase A of TASK-103, the first fix of 3.2.
 
@@ -37,13 +37,14 @@ Recording a run never changes a tracked file. `RECURRING.md` holds only the task
 
 ### Plan
 
-- **Storage:** `.tasks/local/RUNS.md`, one line per run (`- TASK-001 — YYYY-MM-DD HH:mm — result`), up to 50 per task. Parsing and merging in `src/core/parser/runLog.ts`, file, lock, `.gitignore` line and tracked-by-git check in `src/core/store/runLogFile.ts` and `fileLock.ts`.
+- **Storage:** `.tasks/local/RUNS.md`, one line per run (`- TASK-001 — YYYY-MM-DD HH:mm — result`). The file is only ever appended to; readers show the last 50 runs of each task. Parsing and merging in `src/core/parser/runLog.ts`, the file, the `.gitignore` line and the git check in `src/core/store/runLogFile.ts`.
 - **Why this file (decided with the user 2026-12-25):** markdown, like the rest of the board, instead of the JSON lines built first. `RECURRING.md` itself stays in git: ignoring it would keep old versions working, but new clones, worktrees and teammates would lose the tasks, not only their runs.
+- **Why append-only (PR review):** the first version rewrote the file under a lock with a timeout. A slow writer could lose its lock and overwrite another run, and lines the reader rejected were dropped. Appending needs no lock and never removes a line.
 - **`TaskStore`** holds tasks as markdown has them and merges logged runs only into what it returns, so no board write puts runs back into `RECURRING.md`. A run no longer changes `**Updated:**`.
-- **Migration:** the first recorded run moves the runs of the whole board, log first, markdown second. Runs that come back with another branch or an older version merge without duplicates.
-- **Edges:** MCP lists show the latest 7 runs, `taskplanner_get` all; `record_run` warns when git tracks the log. The VS Code watcher and the Claude pane follow the file.
+- **Migration:** the first recorded run reads each state file anew, copies its runs to the log and replaces the file only if it has not changed meanwhile; otherwise it starts over, up to 3 times, then leaves the file for the next run. Two agents migrating at the same moment can log a moved run twice; none is lost.
+- **Edges:** MCP lists show the latest 7 runs, `taskplanner_get` the last 50; `record_run` warns when git does not ignore the log (`git check-ignore`). The VS Code watcher and the Claude pane follow the file.
 - **Text:** agent instructions, four skill sets, READMEs, install guide, Codex submission, changelog. The release-watch prompt records on the main checkout and works with old and new versions.
-- **Checked:** every step of `release:check`, git status on new and 3.1 boards, 36 runs from 3 servers at once with none lost (27 kept without the lock). Not checked by hand in VS Code, Cursor or the Claude pane.
+- **Checked:** every step of `release:check`, git status on new and 3.1 boards, 36 runs from 3 servers at once with none lost. Not checked by hand in VS Code, Cursor or the Claude pane.
 
 ---
 ## TASK-085: LinkedIn post with the TaskPlanner-in-Claude animation

@@ -551,8 +551,8 @@ async function checkRecurring(serverPath, installDir, tempRoot) {
     expect(!/Last run|### Runs/.test(read('RECURRING.md')), 'A run was written to RECURRING.md.');
     expect(read('.gitignore') === 'local/\n', `.tasks/.gitignore holds: ${read('.gitignore')}`);
     expect(
-      recorded.structuredContent.isRunLogTrackedByGit === false,
-      'record_run reports an untracked run log as tracked by git.',
+      recorded.structuredContent.isRunLogVisibleToGit === false,
+      'record_run reports the run log as visible to git outside a repository.',
     );
 
     const dueAfter = await c.callTool(tool('list'), { workspace_root, due: true });
@@ -608,7 +608,7 @@ async function checkRecurring(serverPath, installDir, tempRoot) {
 const PARALLEL_SERVERS = 3;
 const RUNS_PER_SERVER = 12;
 
-/** Each agent has its own server process, so nothing but the lock on the run log keeps their runs apart. */
+/** Each agent has its own server process, so nothing but the append-only run log keeps their runs apart. */
 async function checkParallelRuns(serverPath, installDir, workspace_root) {
   const server = { args: [serverPath], cwd: installDir };
   const task_id = await withServer({ ...server, label: 'parallel-setup' }, async (c) => {

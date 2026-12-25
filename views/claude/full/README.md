@@ -150,7 +150,7 @@ The mod submits a prompt (`$.prompt.submit`) only when you press one of these bu
 
 ### What the plugin sends, and where
 
-Nothing leaves your machine, apart from the prompts above, which go to Claude like any prompt you type and which you see in the transcript. The mod makes no network requests; its tool calls go to this plugin's own MCP server on your machine. The MCP server (`dist/mcp-server.js`, bundled from `mcp/src/server.ts` in this repository) runs locally over stdio, reads and writes only `.tasks/`, and sends nothing anywhere. It starts one other program: after `taskplanner_record_run` it asks your local `git` (`git ls-files`) whether the run history is tracked, to warn you if it is.
+Nothing leaves your machine, apart from the prompts above, which go to Claude like any prompt you type and which you see in the transcript. The mod makes no network requests; its tool calls go to this plugin's own MCP server on your machine. The MCP server (`dist/mcp-server.js`, bundled from `mcp/src/server.ts` in this repository) runs locally over stdio, reads and writes only `.tasks/`, and sends nothing anywhere. It starts one other program: after `taskplanner_record_run` it asks your local `git` (`git check-ignore`) whether it ignores the run history, to warn you if it doesn't.
 
 ### Credentials
 

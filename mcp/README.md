@@ -166,9 +166,9 @@ date on the board. The server never runs the schedule: whatever runs the work ca
 `taskplanner_record_run`, and `taskplanner_list` with `due: true` returns the tasks whose
 schedule has fired since their last run.
 
-Runs are stored in `.tasks/local/RUNS.md`, up to 50 per task, and the server keeps that folder out
+Runs are appended to `.tasks/local/RUNS.md`, and the server keeps that folder out
 of git with a `local/` line in `.tasks/.gitignore`. A run therefore changes no tracked file, and a
-fresh clone or another worktree starts without the history. `taskplanner_get` returns all of it; lists
+fresh clone or another worktree starts without the history. `taskplanner_get` returns the last 50 runs of a task; lists
 show the latest 7. Boards from 3.1 that hold `**Last run:**` and `### Runs` in markdown are read as
 before and moved on the first recorded run. For a library consumer, `TaskStore` returns `lastRun` and
 `runs` from both places, while `parseTasks` sees only what the markdown holds.

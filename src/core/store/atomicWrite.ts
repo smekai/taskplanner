@@ -10,7 +10,7 @@ const RENAME_RETRY_DELAYS_MS = [10, 25, 50, 100, 200];
 
 let tempSequence = 0;
 
-export function pause(ms: number): void {
+function pause(ms: number): void {
   Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 }
 

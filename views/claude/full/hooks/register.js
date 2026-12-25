@@ -650,14 +650,15 @@ function markdownRuns(task) {
 function timeOf(entry) {
   return parseTimestamp(entry.at)?.getTime() ?? 0;
 }
-function mergeOldestFirst(moved, logged) {
-  const known = new Set(logged.map(runLineOf));
-  return [...moved.filter((entry) => !known.has(runLineOf(entry))), ...logged].sort((a, b) => timeOf(a) - timeOf(b)).slice(-MAX_RUNS);
+function runsMissingFrom(log, entries) {
+  return entries.filter(
+    (entry) => !log.get(entry.task)?.some((logged) => runLineOf(logged) === runLineOf(entry))
+  );
 }
 function withLoggedRuns(task, log) {
   const logged = log.get(task.id);
   if (!logged) return task;
-  const newestFirst = mergeOldestFirst(markdownRuns(task), logged).reverse();
+  const newestFirst = [...runsMissingFrom(log, markdownRuns(task)), ...logged].sort((a, b) => timeOf(a) - timeOf(b)).slice(-MAX_RUNS).reverse();
   return {
     ...task,
     lastRun: newestFirst.find((entry) => entry.at)?.at,

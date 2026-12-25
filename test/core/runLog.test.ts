@@ -2,7 +2,7 @@ import { execFileSync } from 'child_process';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { isDueWork } from '../../src/core/model/state.js';
 import { RUN_LOG_FILE } from '../../src/core/parser/runLog.js';
 import { openBoard } from '../../src/core/store/openBoard.js';
@@ -56,6 +56,24 @@ Check the stores.
 ---
 `;
 
+const LAST_RUN_LINE = '**Last run:** 2026-12-20 08:00\n';
+
+const NEXT_FROM_3_1 = `# Next
+
+## TASK-010: Old title
+**Priority:** P2
+**Updated:** 2026-12-20 08:00
+${LAST_RUN_LINE}
+---
+`;
+
+const ADDED_TASK = `
+## TASK-011: Added by someone else
+**Priority:** P2
+
+---
+`;
+
 describe('run log', () => {
   let repo: string;
   let tasksDir: string;
@@ -63,9 +81,7 @@ describe('run log', () => {
   beforeEach(() => {
     repo = fs.mkdtempSync(path.join(os.tmpdir(), 'taskplanner-runs-'));
     tasksDir = path.join(repo, '.tasks');
-    const { configManager } = openBoard(tasksDir, { initialize: true });
-    configManager.update({ nextId: 3 });
-    configManager.save();
+    openBoard(tasksDir, { initialize: true });
   });
 
   afterEach(() => {
@@ -128,6 +144,62 @@ describe('run log', () => {
       expect(found('TASK-002').task.lastRun).toBe('2026-12-21 08:00');
     });
 
+    it('keeps what others wrote to the board after this store had read it', () => {
+      // Arrange
+      write('NEXT.md', NEXT_FROM_3_1);
+      const openedEarlier = openStore();
+      write('NEXT.md', NEXT_FROM_3_1.replace('Old title', 'New title') + ADDED_TASK);
+
+      // Act
+      openedEarlier.recordRun('TASK-001', 'ok', NOW);
+
+      // Assert
+      expect(read('NEXT.md')).toBe(
+        NEXT_FROM_3_1.replace('Old title', 'New title').replace(LAST_RUN_LINE, '') + ADDED_TASK,
+      );
+      expect(openedEarlier.findTask('TASK-011')?.stateName).toBe('Next');
+    });
+
+    it('starts over from the new contents when the board changes while its runs are moved', () => {
+      // Arrange
+      const { fileStore, taskStore } = openBoard(tasksDir);
+      const addMissing = fileStore.runLog.addMissing.bind(fileStore.runLog);
+      vi.spyOn(fileStore.runLog, 'addMissing').mockImplementationOnce((entries) => {
+        addMissing(entries);
+        write('RECURRING.md', BOARD_FROM_3_1.replace('Check the stores.', 'Check every store.'));
+      });
+
+      // Act
+      taskStore.recordRun('TASK-001', 'ok', NOW);
+
+      // Assert
+      expect(read('RECURRING.md')).toBe(
+        BOARD_WITHOUT_RUNS.replace('Check the stores.', 'Check every store.'),
+      );
+      expect(found('TASK-001').task.runs).toHaveLength(4);
+    });
+
+    it('leaves the markdown alone when the board never stops changing, and loses no run', () => {
+      // Arrange
+      const { fileStore, taskStore } = openBoard(tasksDir);
+      const addMissing = fileStore.runLog.addMissing.bind(fileStore.runLog);
+      let edits = 0;
+      vi.spyOn(fileStore.runLog, 'addMissing').mockImplementation((entries) => {
+        addMissing(entries);
+        edits += 1;
+        write('RECURRING.md', BOARD_FROM_3_1.replace('Check the stores.', `Edit ${edits}.`));
+      });
+
+      // Act
+      taskStore.recordRun('TASK-001', 'ok', NOW);
+
+      // Assert
+      expect(read('RECURRING.md')).toBe(
+        BOARD_FROM_3_1.replace('Check the stores.', `Edit ${edits}.`),
+      );
+      expect(found('TASK-001').task.runs).toHaveLength(4);
+    });
+
     it('shows each run once when another branch brings the old markdown back', () => {
       // Arrange
       openStore().recordRun('TASK-001', 'ok', NOW);
@@ -170,11 +242,11 @@ describe('run log', () => {
     expect(read(RUN_LOG_FILE)).toBe(
       `# Runs
 
-- TASK-001 — a note someone added by hand
 - TASK-001 — 2026-12-23 07:01
+- TASK-001 — a note someone added by hand
 - TASK-001 — 2026-12-24 07:05 — all current — really
-- TASK-001 — 2026-12-25 09:30 — ok
 - TASK-002 — 2026-12-21 08:00
+- TASK-001 — 2026-12-25 09:30 — ok
 `,
     );
   });
@@ -243,20 +315,22 @@ describe('run log', () => {
       expect(store.getWarnings()).toHaveLength(1);
     });
 
-    // An agent that crashed while recording leaves its lock behind.
-    it('records past a lock nobody has released', () => {
+    // This file is the only copy of the history, so a line the reader rejects is left for the user to repair.
+    it('keeps a line it cannot read when the next run is recorded', () => {
       // Arrange
-      writeLog('');
-      const lockPath = path.join(tasksDir, `${RUN_LOG_FILE}.lock`);
-      fs.writeFileSync(lockPath, '');
-      fs.utimesSync(lockPath, new Date(0), new Date(0));
+      writeLog('- TASK-001 — 2026-12-25 08:00 — ok\n- TASK-001 - 2026-12-25 09:00 - plain hyphens');
 
       // Act
       openStore().recordRun('TASK-001', 'ok', NOW);
 
       // Assert
-      expect(found('TASK-001').task.lastRun).toBe('2026-12-25 09:30');
-      expect(fs.existsSync(lockPath)).toBe(false);
+      expect(read(RUN_LOG_FILE)).toBe(
+        `- TASK-001 — 2026-12-25 08:00 — ok
+- TASK-001 - 2026-12-25 09:00 - plain hyphens
+- TASK-001 — 2026-12-25 09:30 — ok
+`,
+      );
+      expect(found('TASK-001').task.runs).toHaveLength(2);
     });
   });
 
@@ -314,20 +388,41 @@ describe('run log', () => {
       expect(git('status', '--porcelain')).toBe('');
     });
 
-    it('notices a log that git already tracks, which .gitignore cannot hide', () => {
+    it('is not visible to git once a run is recorded', () => {
+      write('RECURRING.md', BOARD_WITHOUT_RUNS);
+
+      openStore().recordRun('TASK-001', 'ok', NOW);
+
+      expect(openBoard(tasksDir).fileStore.runLog.isVisibleToGit()).toBe(false);
+    });
+
+    it('is visible to git when git already tracks it, which .gitignore cannot hide', () => {
       // Arrange
       write('RECURRING.md', BOARD_WITHOUT_RUNS);
       openStore().recordRun('TASK-001', 'ok', NOW);
-      const { runLog } = openBoard(tasksDir).fileStore;
-      const isTrackedAtFirst = runLog.isTrackedByGit();
 
       // Act
       git('add', '--force', `.tasks/${RUN_LOG_FILE}`);
 
       // Assert
-      expect(isTrackedAtFirst).toBe(false);
-      expect(runLog.isTrackedByGit()).toBe(true);
+      expect(openBoard(tasksDir).fileStore.runLog.isVisibleToGit()).toBe(true);
     });
+
+    it('is visible to git when a later rule includes it again', () => {
+      // Arrange
+      write('RECURRING.md', BOARD_WITHOUT_RUNS);
+      write('.gitignore', `local/*\n!${RUN_LOG_FILE}\n`);
+
+      // Act
+      openStore().recordRun('TASK-001', 'ok', NOW);
+
+      // Assert
+      expect(openBoard(tasksDir).fileStore.runLog.isVisibleToGit()).toBe(true);
+    });
+  });
+
+  it('is not reported as visible to git outside a repository', () => {
+    expect(openBoard(tasksDir).fileStore.runLog.isVisibleToGit()).toBe(false);
   });
 
   function openStore() {
