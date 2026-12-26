@@ -1,5 +1,19 @@
 # Backlog
 
+## TASK-108: Codex directory: a plugin with the MCP server, if OpenAI grants access
+**Priority:** P3 | **Tags:** setup, feature
+**Updated:** 2026-12-26 12:23
+
+Part 2 of TASK-081, split off on 2026-12-26 because it waits for OpenAI.
+
+OpenAI takes plugins with a local MCP server only from approved partners: https://developers.openai.com/plugins/deploy/desktop-only. The organization ID goes to an OpenAI representative; the pages name no public request form.
+
+- **First, the user** asks OpenAI for local MCP access. Nothing else can start before the answer.
+- **Then:** a separate package with the server, its MCP configuration, the board UI and the seven skills. The packager, the manifest and the validators change together. It is a new submission, because an MCP server cannot be added to a published skills-only plugin: https://developers.openai.com/plugins/deploy/submission
+
+Until then the directory plugin stays skills-only, and its users add the server with `codex mcp add` or `.codex/config.toml` (TASK-081).
+
+---
 ## TASK-106: 3.2 docs, quality pass and release on every store
 **Priority:** P1 | **Tags:** docs, ci | **Epic:** 3.2
 **Updated:** 2026-12-25 13:05
@@ -20,15 +34,15 @@ Phase G of TASK-103. Last in the epic, after phases A–F.
 ---
 ## TASK-103: TaskPlanner 3.2 release: runs out of git, the right board, MCP in Codex
 **Priority:** P0 | **Tags:** feature, core, setup, docs | **Epic:** 3.2
-**Updated:** 2026-12-26 11:47
+**Updated:** 2026-12-26 12:23
 
 Scope for 3.2, agreed 2026-12-25: fix what 3.1 left broken, and make the MCP tools easy to get in Codex.
 
 ### Phases, in order
 - A. TASK-104: recurring run logs stay out of git. **Done 2026-12-25.**
 - B. TASK-105: an explicit `workspace_root` never opens another board. **Done 2026-12-26.**
-- C. TASK-081: MCP tools in Codex without waiting for OpenAI's approval. **Next.**
-- D. TASK-064, part 2 only: a new section is appended instead of rewriting the state file.
+- C. TASK-081: MCP tools in Codex without waiting for OpenAI's approval. **Done 2026-12-26.**
+- D. TASK-064, part 2 only: a new section is appended instead of rewriting the state file. **Next.**
 - E. TASK-107: architecture review of the whole solution, and code cleanup. Added 2026-12-25.
 - F. TASK-096 and TASK-062: no lint warnings, and the smoke test under Vitest.
 - G. TASK-106: docs, quality pass and release. Last.
@@ -36,6 +50,7 @@ Scope for 3.2, agreed 2026-12-25: fix what 3.1 left broken, and make the MCP too
 ### Not in 3.2
 - TASK-021 with TASK-059 (dates and statistics): the candidate theme for 3.3.
 - TASK-097 (Cursor Agents Window), TASK-023 (publish automation), TASK-019 (IntelliJ).
+- TASK-108 (the MCP server in the Codex directory) waits for OpenAI.
 - TASK-100 waits for the Verified status at Anthropic. TASK-099 follows the store reviews on its own.
 
 ---

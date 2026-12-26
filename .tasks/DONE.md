@@ -1,5 +1,46 @@
 # Done
 
+## TASK-081: Codex: MCP tools without waiting for the directory
+**Priority:** P1 | **Tags:** feature, setup, docs | **Epic:** 3.2
+**Updated:** 2026-12-26 12:23
+
+Phase C of TASK-103. The Codex plugin installed from this repository already has the MCP server and the board. The Codex directory listing has skills only.
+
+### Why the directory has no MCP (checked 2026-12-25)
+- OpenAI takes plugins with a local MCP server only from approved partners. The organization ID goes to an OpenAI representative; the pages name no public request form: https://developers.openai.com/plugins/deploy/desktop-only
+- An MCP server cannot be added to an already published skills-only plugin. It takes a new submission: https://developers.openai.com/plugins/deploy/submission
+- A hosted MCP server does not fit: the board is files on the user's computer.
+
+### Part 1, ours to ship in 3.2
+- The Setup menu in VS Code can write a `taskplanner` server into the project's `.codex/config.toml`, next to the `.mcp.json` it writes today. Codex reads the project file only in trusted projects. Add only our table; keep the rest of the file as it is.
+- `docs/INSTALL.md` and the Codex README give the one-command install: `codex mcp add taskplanner -- npx -y @smekai/taskplanner`.
+- Say who needs which: the repository plugin already carries the server, so its users should not add a second one.
+
+### Part 2, only if OpenAI grants access
+- The user asks OpenAI for local MCP access. Until then the directory package stays skills-only.
+- Then: a separate package with the server, its MCP configuration, the board UI and the seven skills, with the packager, manifest and validators updated together, submitted as a new listing. Move it to its own task if it doesn't arrive before the release.
+
+### To check while working
+- Which folder Codex starts a project-configured server in. The docs don't say, so test it.
+- Whether the directory skills may mention the separate server. The plugin guidelines have no explicit rule, but their rule 6.2a says a tool must not depend on another plugin or connector. Leave the public skills as they are unless that is clear.
+- Two servers named `taskplanner`, one from the plugin and one from the config, in the same project.
+
+### Done when
+A clean Codex install without the repository plugin gets the tools both ways, through `.codex/config.toml` and through `codex mcp add`, and list, get, create, update, move and record_run work on the active project's board, not another one (TASK-105). Checked on Windows; say plainly what was not tested on macOS and Linux.
+
+### Plan
+
+- **Setup menu:** **Write .codex/config.toml** appends `[mcp_servers.taskplanner]` and keeps the rest. A file that already has the server stays as the user set it up. A file with an inline or dotted definition is left alone with a message: a table appended there can be invalid TOML, and then Codex does not start.
+- **Text:** the install guide and the Codex README say which install gives what, with `codex mcp add taskplanner -- npx -y @smekai/taskplanner` for all projects. The agent instructions name Codex's file. The public skills are unchanged: rule 6.2a leaves unclear whether they may mention a separate server.
+- **Checked on Codex 0.163, Windows, through its app server with a throwaway `CODEX_HOME`:**
+  - With the file from the Setup action and with `codex mcp add`, the published server listed, read, created, updated, moved and recorded a run on the board of the task's project, also from a subfolder.
+  - Codex starts a configured server in the folder of the task, not of its own process. It ignores the file of an untrusted project.
+  - The plugin and the config may both name `taskplanner`: Codex uses the one from the config, and the tools are not doubled.
+  - Every config the code writes in the tests loads in Codex.
+- **Not checked:** macOS and Linux, a conversation with the model, and the menu item by hand in VS Code.
+- **Part 2** (the server in the Codex directory) is TASK-108.
+
+---
 ## TASK-105: An explicit workspace_root never opens another board
 **Priority:** P1 | **Tags:** core, testing | **Epic:** 3.2
 **Updated:** 2026-12-26 11:47

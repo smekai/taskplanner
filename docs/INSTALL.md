@@ -81,6 +81,16 @@ Then restart Cursor (or run **Developer: Reload Window**), open **Customize**, a
 
 ## Codex
 
+Pick one. They all work on the same `.tasks/` files.
+
+| Install | What you get |
+| --- | --- |
+| **This repository's marketplace** (recommended) | Skills, MCP tools and the inline board |
+| **[Codex plugin directory](https://chatgpt.com/plugins/plugins_6a61139e52e88191907919d50300a246)** | Skills only: OpenAI takes plugins with a local MCP server only from approved partners. Add the MCP server below to get the tools too |
+| **MCP server only** | The MCP tools and the inline board, without the skills |
+
+### Plugin from this repository
+
 Add this repository as a plugin marketplace, then install the plugin:
 
 ```bash
@@ -90,7 +100,27 @@ codex plugin add taskplanner@refined-taskplanner
 
 Start a new Codex task afterwards. Open **Plugins → TaskPlanner** to check that the skills and MCP tools are enabled. Node.js must be installed, because the MCP server runs locally.
 
-The [Codex plugin directory](https://chatgpt.com/plugins/plugins_6a61139e52e88191907919d50300a246) also lists TaskPlanner, as skills only, without the MCP tools. See [`views/codex/README.md`](../views/codex/README.md).
+Details: [`views/codex/README.md`](../views/codex/README.md).
+
+### MCP server, for the directory plugin or no plugin
+
+The plugin from this repository already carries the server, so skip this if you have it. If both are set up, Codex uses the one from its config, and the tools don't appear twice.
+
+**For all your projects**, in one command:
+
+```bash
+codex mcp add taskplanner -- npx -y @smekai/taskplanner
+```
+
+**For one project, shared with your team:** in VS Code or Cursor run **TaskPlanner: Setup → Write .codex/config.toml**, or add this to `.codex/config.toml` in the project yourself:
+
+```toml
+[mcp_servers.taskplanner]
+command = "npx"
+args = ["-y", "@smekai/taskplanner"]
+```
+
+Codex reads a project's `.codex/config.toml` only when you have marked the project as trusted. Both ways need Node.js, and the first start downloads the package from npm. Start a new Codex task afterwards. Codex starts the server in the folder of the task, so it finds that project's board.
 
 ## VS Code
 

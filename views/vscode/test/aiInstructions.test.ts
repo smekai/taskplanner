@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
+  addCodexMcpServer,
   MARKER_START,
   ATTRIBUTION_MARKER_START,
   contentHasTaskPlannerMarkers,
@@ -179,5 +180,48 @@ describe('upsertMcpServerConfig', () => {
   it('refuses to touch a file it cannot parse', () => {
     expect(upsertMcpServerConfig('{ not json')).toBeNull();
     expect(upsertMcpServerConfig('[1,2,3]')).toBeNull();
+  });
+});
+
+describe('addCodexMcpServer', () => {
+  const TABLE = `[mcp_servers.taskplanner]
+command = "npx"
+args = ["-y", "@smekai/taskplanner"]
+`;
+
+  it('creates a config when there is no file yet', () => {
+    expect(addCodexMcpServer('')).toBe(TABLE);
+  });
+
+  it.each([
+    ['settings and other servers', 'model = "x"\n\n[mcp_servers.docs]\ncommand = "docs"\n'],
+    ['a server whose name only starts the same', '[mcp_servers.taskplanner-dev]\ncommand = "x"\n'],
+    ['the server in a comment', '# [mcp_servers.taskplanner]\nmodel = "x"\n'],
+    ['an empty parent table', '[mcp_servers]\n'],
+  ])('adds the server after %s and keeps them as they are', (_case, existing) => {
+    expect(addCodexMcpServer(existing)).toBe(`${existing}\n${TABLE}`);
+  });
+
+  it('starts on a new line after a file without a final one, in its own line endings', () => {
+    expect(addCodexMcpServer('model = "x"\r\nsandbox = "y"')).toBe(
+      `model = "x"\r\nsandbox = "y"\r\n\r\n${TABLE.replace(/\n/g, '\r\n')}`,
+    );
+  });
+
+  it.each([
+    ['plain', '[mcp_servers.taskplanner]\ncommand = "node"\nargs = ["mine.js"]\n'],
+    ['quoted and spaced', '[ mcp_servers . "taskplanner" ]\nurl = "http://localhost"\n'],
+    ['named only by a subtable', '[mcp_servers.taskplanner.env]\nA = "b"\n'],
+  ])('leaves a taskplanner server that is %s as the user set it up', (_case, existing) => {
+    expect(addCodexMcpServer(existing)).toBe(existing);
+  });
+
+  // A table appended to such a file can make it invalid TOML, and Codex then refuses to start.
+  it.each([
+    ['an inline table', 'mcp_servers = { docs = { command = "docs" } }\n'],
+    ['dotted keys', 'mcp_servers.docs.command = "docs"\n'],
+    ['taskplanner inside the parent table', '[mcp_servers]\ntaskplanner = { command = "x" }\n'],
+  ])('refuses to extend servers written as %s', (_case, existing) => {
+    expect(addCodexMcpServer(existing)).toBeNull();
   });
 });

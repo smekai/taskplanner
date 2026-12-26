@@ -6,6 +6,8 @@ import {
   upsertReadmeAttribution,
   upsertMcpServerConfig,
   MCP_CONFIG_FILE,
+  CODEX_CONFIG_FILE,
+  addCodexMcpServer,
 } from '../ai/aiInstructions.js';
 import { ConfigManager } from '../../../../src/core/config/configManager.js';
 
@@ -123,14 +125,25 @@ export function synchronizeTaskPlannerProject(
   return { ...comparison, synchronized: true, updatedFiles };
 }
 
-export type McpConfigWriteResult = 'written' | 'unchanged' | 'unparseable';
+export type McpConfigWriteResult = 'written' | 'unchanged' | 'refused';
 
 export function writeMcpServerConfig(workspaceRoot: string): McpConfigWriteResult {
-  const filePath = path.join(workspaceRoot, MCP_CONFIG_FILE);
+  return writeConfig(path.join(workspaceRoot, MCP_CONFIG_FILE), upsertMcpServerConfig);
+}
+
+export function writeCodexMcpConfig(workspaceRoot: string): McpConfigWriteResult {
+  return writeConfig(path.join(workspaceRoot, CODEX_CONFIG_FILE), addCodexMcpServer);
+}
+
+function writeConfig(
+  filePath: string,
+  addServer: (existingContent: string) => string | null,
+): McpConfigWriteResult {
   const existing = fs.existsSync(filePath) ? fs.readFileSync(filePath, 'utf-8') : '';
-  const updated = upsertMcpServerConfig(existing);
-  if (updated === null) return 'unparseable';
+  const updated = addServer(existing);
+  if (updated === null) return 'refused';
   if (updated === existing) return 'unchanged';
+  fs.mkdirSync(path.dirname(filePath), { recursive: true });
   fs.writeFileSync(filePath, updated, 'utf-8');
   return 'written';
 }
