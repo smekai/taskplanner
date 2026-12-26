@@ -159,20 +159,3 @@ Phase C of TASK-103. The Codex plugin installed from this repository already has
 A clean Codex install without the repository plugin gets the tools both ways, through `.codex/config.toml` and through `codex mcp add`, and list, get, create, update, move and record_run work on the active project's board, not another one (TASK-105). Checked on Windows; say plainly what was not tested on macOS and Linux.
 
 ---
-## TASK-105: An explicit workspace_root never opens another board
-**Priority:** P1 | **Tags:** core, testing | **Epic:** 3.2
-**Updated:** 2026-12-25 08:56
-
-Phase B of TASK-103. Listed as a 3.1 follow-up in TASK-093, never filed.
-
-When a tool gets a `workspace_root` with no `.tasks/` in it or above it, the MCP server goes on to its other candidates (environment variables, client roots, the working directory, its own folder) and opens the first board it finds. An agent can then create or move tasks in the wrong project without any warning.
-
-**Reproduced 2026-12-25** on 3.1.18: `taskplanner_board` with `workspace_root` set to an empty temp folder, server started in this repository, returned this repository's board.
-
-**Cause:** `candidateRoots` and `findTasksDir` in `mcp/src/server.ts` treat the explicit root as the first candidate, not as the only one.
-
-**Fix:** with `workspace_root`, look only in that folder and its parents. If there is no board, return an error that names the folder and says how to set one up. Without `workspace_root`, nothing changes.
-
-**Done when** every tool, reads and writes, refuses an explicit root without a board; a subfolder of a project still finds its board; tests cover both, and the smoke test covers the refusal on the packed server.
-
----

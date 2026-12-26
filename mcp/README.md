@@ -86,7 +86,7 @@ exists for `npx` and interactive shell use only.
 The server needs a workspace root. In order of precedence:
 
 1. The `workspace_root` argument on any tool call — per call, so one client can drive several
-   repositories.
+   repositories. When it is given, nothing else is tried.
 2. The `TASKPLANNER_WORKSPACE_ROOT` environment variable — process-wide, for a host that spawns one
    server per repository.
 3. MCP `roots/list`, if the client advertises the `roots` capability.
@@ -98,7 +98,10 @@ and hosts driving several projects from one process tend to use the environment 
 Whichever root is supplied, the server walks **up** from it looking for a `.tasks/config.json`, so
 pointing it at a subdirectory of the repository works.
 
-If no `.tasks/` is found, tool calls fail with an error listing every directory that was checked.
+A `workspace_root` that doesn't exist, or has no board in it or above it, makes the call fail with an
+error that names the folder: the server never opens another board instead. Without `workspace_root`,
+the server goes through the rest of the list, and if no `.tasks/` is found, tool calls fail with an
+error listing every directory that was checked.
 
 ## MCP client configuration
 

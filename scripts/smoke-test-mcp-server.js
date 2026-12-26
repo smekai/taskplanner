@@ -358,6 +358,33 @@ function checkToolInputRootAndAssignee(serverPath, installDir, scratch) {
   });
 }
 
+/** The environment variable names a real board, so a tool that looks further than its argument finds one. */
+function checkRefusedRoot(serverPath, installDir, tempRoot, scratch) {
+  const workspace_root = path.join(tempRoot, 'no-board');
+  fs.mkdirSync(workspace_root);
+  const env = { TASKPLANNER_WORKSPACE_ROOT: scratch.root };
+  const boardFiles = () =>
+    fs
+      .readdirSync(scratch.tasksDir)
+      .filter((name) => fs.statSync(path.join(scratch.tasksDir, name)).isFile())
+      .map((name) => [name, fs.readFileSync(path.join(scratch.tasksDir, name), 'utf8')]);
+  const before = JSON.stringify(boardFiles());
+
+  return withServer({ args: [serverPath], cwd: installDir, env, label: 'no-board' }, async (c) => {
+    const { tools } = await c.request('tools/list');
+    const args = { workspace_root, task_id: SCRATCH_TASK_ID, title: 'Lost', target_state: 'Done' };
+    for (const { name } of tools) {
+      const result = await c.request('tools/call', { name, arguments: args });
+      expect(
+        result.isError && result.content?.[0]?.text.includes(workspace_root),
+        `${name} did not refuse a workspace_root without a board: ${JSON.stringify(result)}`,
+      );
+    }
+    expect(JSON.stringify(boardFiles()) === before, 'A refused call changed another board.');
+    log(`refused workspace_root OK (${tools.length} tools, the other board untouched).`);
+  });
+}
+
 /** Reads the bin mapping the manifest declares; hardcoding it would pass with `bin` deleted. */
 function checkBinLauncher(installDir, scratch) {
   const manifestPath = require.resolve(`${packageName}/package.json`, { paths: [installDir] });
@@ -687,6 +714,7 @@ async function main() {
     const scratch = createScratchWorkspace(tempRoot);
     await checkEnvVarRoot(serverPath, installDir);
     await checkToolInputRootAndAssignee(serverPath, installDir, scratch);
+    await checkRefusedRoot(serverPath, installDir, tempRoot, scratch);
     await checkCounterAllocation(serverPath, installDir, tempRoot);
     await checkDiagnostics(serverPath, installDir, tempRoot);
     await checkRecurring(serverPath, installDir, tempRoot);
