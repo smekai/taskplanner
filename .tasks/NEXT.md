@@ -2,7 +2,7 @@
 
 ## TASK-107: Architecture review of the whole solution, and code cleanup
 **Priority:** P1 | **Tags:** core, refactor | **Epic:** 3.2
-**Updated:** 2026-12-25 13:05
+**Updated:** 2026-12-26 14:38
 
 Phase E of TASK-103, before TASK-096 and TASK-062. Asked for by the user on 2026-12-25: check the architecture of the whole solution again, and bring the code in order.
 
@@ -19,7 +19,7 @@ The whole repository, not only what 3.2 changed: `src/core/`, `mcp/`, `views/vsc
 3. **Fix** what was picked, one finding per commit, behaviour unchanged unless the finding is a bug. The rest becomes its own tasks.
 
 ### Already found
-- **A write from an open store loses other people's edits.** Reproduced on 2026-12-25: a store reads `NEXT.md`, someone else renames one task there and adds another, then the store updates a third task. The rename and the new task disappear. `TaskStore.commit` serializes the tasks it holds in memory over the file it has just read. The MCP server opens the board anew on every call and VS Code reloads on file changes, so the window is short, but nothing closes it. TASK-104 fixed this for moving run history only (`FileStore.replaceIfUnchanged`). TASK-064, which changes how a state file is written, comes first and touches the same code.
+- **A write from an open store loses other people's edits.** Reproduced on 2026-12-25: a store reads `NEXT.md`, someone else renames one task there and adds another, then the store updates a third task. The rename and the new task disappear. `TaskStore.commit` serializes the tasks it holds in memory over the file it has just read. The MCP server opens the board anew on every call and VS Code reloads on file changes, so the window is short, but nothing closes it. TASK-104 fixed this for moving run history only (`FileStore.replaceIfUnchanged`). TASK-064 (append instead of rewrite) was rejected after measuring, so the write path stays atomic and whole-file; the numbers are in that task.
 
 ### Done when
 - The user has seen the findings and chosen what to fix.
@@ -67,66 +67,5 @@ The package is ESM-only (`"type": "module"`), which is exactly why today's CJS s
 - **The `bin` check** (lines 343–348): `npm publish` silently drops a `bin` path starting with `./` while `npm pack` keeps it, so the tarball under test passes while the published package ships with no `bin`. This was a real incident; it is the reason the check exists.
 - **`childEnv()`** (lines 112–118): strips `TASKPLANNER_WORKSPACE_ROOT`, `CURSOR_WORKSPACE_ROOT`, `VSCODE_WORKSPACE_ROOT`, `PWD` and `INIT_CWD` so that a passing run proves the variable under test is what located `.tasks/`. Without it a green run proves nothing.
 - Running against the **packed and installed tarball**, not the working tree.
-
----
-## TASK-064: Write only the part of a state file that changed
-**Priority:** P2 | **Tags:** core | **Epic:** 3.2
-**Updated:** 2026-12-25 08:57
-
-**3.2 scope (TASK-103, phase D): part 2 only**, appending a new section. Part 3 stays out: it changes the order of tasks on every edit and needs its own decision. When part 2 ships, move part 3 to its own task or drop it.
-
-Every board write rewrites the whole state file. `serializeBoard` copies the bytes of unchanged tasks verbatim, but it still copies them, and `writeFileAtomic` then writes the file from scratch.
-
-Real sizes, which is what settles this:
-
-    this repository   .tasks/DONE.md      84 KB
-    isotopy           .tasks/DONE.md     336 KB, growing per completed task
-    isotopy           .tasks/NEXT.md      33 KB
-
-I underestimated this earlier by reasoning about a 40 KB file. Moving one task to Done in Isotopy rewrites 336 KB to add about 2 KB, and the file only grows.
-
-## Three parts, increasing in cost and risk
-
-### 1. Do not write when nothing changed
-
-**Done in 3.0 by TASK-077** (commit ef92791): `prepareState` marks a byte-identical result `isUnchanged` and `commitWrites` skips it, covered in `test/core/fileStore.test.ts`. TASK-092 confirmed it. This task keeps parts 2 and 3.
-
-### 2. Append a section instead of rewriting the file
-
-Adding a task to a state file needs no cut: the section is not in the file yet. `createTask`, and a `moveTask` into its destination, are pure appends. Open the file, seek to the end, write the section.
-
-This is where the 336 KB lives: **an append that writes 2 KB instead of 336 KB**, with no change to the order of anything and nothing to decide. It is the largest win in the task and the cheapest to reason about.
-
-### 3. Cut and append for an edited section
-
-Proposed: to change a task, remove its section and write the new version at the end of the file.
-
-This removes the problem that blocks a naive in-place patch — a new section is almost never the same length as the old one, so patching in place would mean shifting the whole tail. Appending sidesteps the length entirely.
-
-A regular file still cannot have bytes removed from the middle, so the cut costs a write of everything after the section plus a truncate. Average saving is about half the file; a task at the end saves nearly all of it, a task at the top saves nothing.
-
-**The good part, which is the point of the design:** after one edit the task sits at the end, so every further edit to it is cheap. That matches how the board is actually used — an agent touches one task repeatedly (move to In Progress, add a plan, update, move to Done) while everything else stays still.
-
-## What this costs, and the decision it needs
-
-**The order of tasks in the file changes on every edit.** That is invisible under the default `priority` sort, but two things do depend on file order:
-
-- `sortBy: 'file'` is a real option in `taskFilter.ts` and means "show them in the order the file has them"
-- drag-and-drop in the task list calls `reorderTaskToIndex`, which exists only to let someone choose that order
-
-So a person could drag a task into place, edit it, and watch it jump to the bottom. `CLAUDE.md` already says order within a file carries no meaning beyond the insertion point, which argues the other way. Deciding this is the first step of part 3, not an implementation detail of it.
-
-**Atomicity.** `writeFileAtomic` writes a temporary file and renames it, so a crash leaves either the old file or the new one. Appending and truncating in place give that up: an interruption can leave a half-written section, and a board is edited by a person and an agent at the same time. Mitigations to weigh: append the new section before cutting the old one, so an interruption leaves a duplicate id — which the duplicate detector already handles — rather than a lost task.
-
-## Groundwork already in place
-
-- `splitSections` computes each section's byte offsets and currently throws them away. Carrying `[start, end)` on `RawSection` is a small change.
-- `sameTask` already answers which tasks did not change.
-- `FileStore.prepareState` / `commitWrites` already separate deciding what to write from writing it, which is where an append or a partial write would slot in.
-
-## Verification
-
-- The byte-identity invariant in `roundTrip.test.ts` must keep passing: whatever the write path does, reading a board and writing it back unchanged returns the same bytes.
-- For part 3, if it is taken: a test that an interruption between the append and the cut leaves the task findable rather than lost.
 
 ---
