@@ -1,5 +1,29 @@
 # Done
 
+## TASK-105: An explicit workspace_root never opens another board
+**Priority:** P1 | **Tags:** core, testing | **Epic:** 3.2
+**Updated:** 2026-12-26 11:47
+
+Phase B of TASK-103. Listed as a 3.1 follow-up in TASK-093, never filed.
+
+When a tool gets a `workspace_root` with no `.tasks/` in it or above it, the MCP server goes on to its other candidates (environment variables, client roots, the working directory, its own folder) and opens the first board it finds. An agent can then create or move tasks in the wrong project without any warning.
+
+**Reproduced 2026-12-25** on 3.1.18: `taskplanner_board` with `workspace_root` set to an empty temp folder, server started in this repository, returned this repository's board.
+
+**Cause:** `candidateRoots` and `findTasksDir` in `mcp/src/server.ts` treat the explicit root as the first candidate, not as the only one.
+
+**Fix:** with `workspace_root`, look only in that folder and its parents. If there is no board, return an error that names the folder and says how to set one up. Without `workspace_root`, nothing changes.
+
+**Done when** every tool, reads and writes, refuses an explicit root without a board; a subfolder of a project still finds its board; tests cover both, and the smoke test covers the refusal on the packed server.
+
+### Plan
+
+- **Lookup** moved from `mcp/src/server.ts` to `mcp/src/boardLocation.ts`. With `workspace_root` only that folder and its parents are searched; without it the candidates and their order are the same as before.
+- **Refusals:** a folder without a board gets an error that names it and says how to set one up. A folder that doesn't exist is refused too, because the walk up from a removed worktree would reach the board of the repository around it.
+- **Tests:** `mcp/test/boardLocation.test.ts` (new folder, in lint and Vitest), and the smoke test calls every listed tool with a folder that has no board while the environment variable names a real one, then checks that board is unchanged. Bringing the old fallback back fails both.
+- **Behaviour change:** a client that passed a wrong `workspace_root` and relied on the fallback now gets an error.
+
+---
 ## TASK-104: Keep recurring run logs out of git
 **Priority:** P0 | **Tags:** core, feature | **Epic:** 3.2
 **Updated:** 2026-12-25 13:05
@@ -79,19 +103,5 @@ Done when Claude users can get the current version in a documented way, and the 
 - The install guide explains how to turn on updates for the repository marketplace.
 - **Confirmed:** the daily watch shows 3.1.18 in the directory, dated 2026-12-13.
 - **Follow-ups:** the full plugin in the directory after Verified (TASK-100); README and install guide still say "not listed yet" (TASK-106).
-
----
-## TASK-102: Claude directory manifest holds no link or path
-**Priority:** P1 | **Tags:** setup, ci
-**Updated:** 2026-12-11 18:22
-
-The portal's text check still refuses the skills-only package, naming only `.claude-plugin/plugin.json` (download, web address, or link). The manifest's only link is `homepage`, and `description` names `.tasks/`. Remove both from the directory manifest and make the static check scan the whole manifest. Part of TASK-098.
-
-### Plan
-
-- Directory `plugin.json`: `homepage`, `commands` and the `.tasks/` path in `description` removed.
-- `scripts/validate-claude-plugin.js` scans the whole manifest and refuses dot-folder paths in it; pre-review and `views/claude/CLAUDE.md` say so.
-- `npm run release:check` passes; a manifest with a link makes the static check fail.
-- Next: Check for new commits in the portal; appeal if `plugin.json` is refused again.
 
 ---

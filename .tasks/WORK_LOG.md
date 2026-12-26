@@ -15,6 +15,12 @@ Top-level trace of completed work and key decisions. One entry per task moved to
 
 ---
 
+## TASK-105 — 2026-12-26
+**What:** An MCP call with a `workspace_root` searches only that folder and its parents, and fails with a clear error when there is no board.
+**Decisions:** A folder that doesn't exist is refused as well, so a removed worktree doesn't lead to the board of the repository around it.
+
+---
+
 ## TASK-104 — 2026-12-25
 **What:** Recording a run of a recurring task changes no tracked file: runs live in `.tasks/local/RUNS.md`, ignored through `.tasks/.gitignore`.
 **Decisions:** a local markdown file with one line per run (the user preferred it to JSON lines), so it reads like the rest of the board and an agent without tools can add a line; `RECURRING.md` stays in git because the tasks are shared and only their runs are local; runs are only appended, so several agents need no lock and an unreadable line survives; the last 50 runs are shown. The release watch no longer commits its runs.

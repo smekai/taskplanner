@@ -16,46 +16,7 @@ import { renderBoardDigest } from '../../src/core/ai/boardDigest.js';
 import { openBoard } from '../../src/core/store/openBoard.js';
 import { isWaiting } from '../../src/core/util/time.js';
 import { isValidCron } from '../../src/core/util/cron.js';
-
-function findExistingTasksDir(rootDir: string): string | null {
-  let current = path.resolve(rootDir);
-  let previous = '';
-  while (current !== previous) {
-    const tasksDir = path.join(current, '.tasks');
-    if (fs.existsSync(path.join(tasksDir, 'config.json'))) return tasksDir;
-    previous = current;
-    current = path.dirname(current);
-  }
-  return null;
-}
-
-function candidateRoots(clientRoots: string[], explicitRoot?: string): string[] {
-  const candidates = new Set<string>();
-  const push = (value: string | undefined) => {
-    if (!value || !value.trim()) return;
-    candidates.add(path.resolve(value));
-  };
-
-  push(explicitRoot);
-  push(process.env.TASKPLANNER_WORKSPACE_ROOT);
-  push(process.env.CLAUDE_PROJECT_DIR);
-  for (const root of clientRoots) push(root);
-  push(process.cwd());
-  push(process.env.CURSOR_WORKSPACE_ROOT);
-  push(process.env.VSCODE_WORKSPACE_ROOT);
-  push(process.env.PWD);
-  push(process.env.INIT_CWD);
-  push(path.resolve(__dirname, '..', '..'));
-
-  try {
-    const realDistDir = fs.realpathSync(__dirname);
-    push(path.resolve(realDistDir, '..', '..'));
-  } catch {
-    // best-effort only
-  }
-
-  return Array.from(candidates);
-}
+import { fallbackRoots, findTasksDirFor, findTasksDirInAnyOf } from './boardLocation.js';
 
 async function readClientRoots(): Promise<string[]> {
   if (!server.server.getClientCapabilities()?.roots) return [];
@@ -75,16 +36,9 @@ async function readClientRoots(): Promise<string[]> {
 }
 
 async function findTasksDir(explicitRoot?: string): Promise<string> {
-  const checked: string[] = [];
-  for (const root of candidateRoots(await readClientRoots(), explicitRoot)) {
-    checked.push(root);
-    const resolved = findExistingTasksDir(root);
-    if (resolved) return resolved;
-  }
-  throw new Error(
-    `No .tasks/ directory found. Checked: ${checked.join(', ')}. ` +
-      'Open a workspace with .tasks/ (or run "TaskPlanner: Initialize Project" first).',
-  );
+  return explicitRoot === undefined
+    ? findTasksDirInAnyOf(fallbackRoots(await readClientRoots()))
+    : findTasksDirFor(explicitRoot);
 }
 
 async function freshStore(
@@ -227,15 +181,16 @@ const APPEND_ANNOTATIONS = {
 
 const WORKSPACE_ROOT_INPUT = z
   .string()
+  .trim()
   .min(1)
   .optional()
   .describe(
-    'Absolute path to the active repository workspace. Always pass the current workspace root when known; Codex launches plugin MCP servers from the plugin cache.',
+    'Absolute path to the active repository workspace. Only this folder and its parents are searched for .tasks/; without a board there the call fails. Always pass the current workspace root when known; Codex launches plugin MCP servers from the plugin cache.',
   );
 
 const server = new McpServer({
   name: 'taskplanner',
-  version: '3.1.20',
+  version: '3.1.21',
 });
 
 server.registerTool(

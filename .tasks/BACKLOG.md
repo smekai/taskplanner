@@ -20,14 +20,14 @@ Phase G of TASK-103. Last in the epic, after phases A–F.
 ---
 ## TASK-103: TaskPlanner 3.2 release: runs out of git, the right board, MCP in Codex
 **Priority:** P0 | **Tags:** feature, core, setup, docs | **Epic:** 3.2
-**Updated:** 2026-12-25 13:05
+**Updated:** 2026-12-26 11:47
 
 Scope for 3.2, agreed 2026-12-25: fix what 3.1 left broken, and make the MCP tools easy to get in Codex.
 
 ### Phases, in order
 - A. TASK-104: recurring run logs stay out of git. **Done 2026-12-25.**
-- B. TASK-105: an explicit `workspace_root` never opens another board. **Next.**
-- C. TASK-081: MCP tools in Codex without waiting for OpenAI's approval.
+- B. TASK-105: an explicit `workspace_root` never opens another board. **Done 2026-12-26.**
+- C. TASK-081: MCP tools in Codex without waiting for OpenAI's approval. **Next.**
 - D. TASK-064, part 2 only: a new section is appended instead of rewriting the state file.
 - E. TASK-107: architecture review of the whole solution, and code cleanup. Added 2026-12-25.
 - F. TASK-096 and TASK-062: no lint warnings, and the smoke test under Vitest.

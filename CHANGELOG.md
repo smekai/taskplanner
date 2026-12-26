@@ -6,6 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+- When a TaskPlanner tool gets a `workspace_root` without a board, it now fails and says how to set one up. Before, it opened the first board it found elsewhere, so an agent could read or change tasks of the wrong project (TASK-105).
 - Recording a run of a recurring task no longer changes a file in git. The last run and the history live in `.tasks/local/RUNS.md`, which TaskPlanner keeps out of git through `.tasks/.gitignore`, and each task shows its last 50 runs instead of 7. Existing boards move their history there with the first run recorded after the update, the only run that changes `RECURRING.md`. The history belongs to one working copy: a fresh clone or another worktree starts without it and shows recurring tasks as due. Update TaskPlanner in every tool you use on the board, because an older version doesn't see the new history (TASK-104).
 - The Claude directory package's manifest holds no link and no folder path, which is what the portal's text check refused after the last fix; the static check now scans the whole manifest (TASK-102).
 - In the Claude directory package, setting up or updating a board now writes only inside `.tasks/`: no agent instructions or README attribution. It records its own `boardSkillsVersion`, so the full setup elsewhere still refreshes those files. The package carries no links or install wording. Agent instructions, the board pane and the band still come with the full plugin from this repository's marketplace (TASK-101).
