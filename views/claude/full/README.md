@@ -32,7 +32,7 @@ All TaskPlanner tools accept `workspace_root`. Agent workflows pass the absolute
 
 ## Installation
 
-The plugin is not in Anthropic's plugin directory yet, so install it from this repository's marketplace (`.claude-plugin/marketplace.json`). In a Claude Code terminal session:
+Install this full plugin from this repository's marketplace (`.claude-plugin/marketplace.json`). Anthropic's plugin directory lists only the skills-only package, without the board pane, the band and the MCP server. In a Claude Code terminal session:
 
 ```
 /plugin marketplace add smekai/taskplanner

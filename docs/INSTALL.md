@@ -16,8 +16,8 @@ Two installs; pick one so skills are not duplicated:
 
 | Install | What you get |
 | --- | --- |
-| **Anthropic's plugin directory** (when listed) | Skills only — read, create, move and plan tasks in `.tasks/` |
-| **This repository's marketplace** | Full plugin — MCP tools, `/taskplanner:board` pane, and a band above the prompt |
+| **[Anthropic's plugin directory](https://claude.ai/customize/plugins/id/54eb9a53-82a1-4439-9a96-4142430ee62c%40anthropic-plugin-directory?via=directory)** | Skills only — read, create, move and plan tasks in `.tasks/` |
+| **This repository's marketplace** (recommended) | Full plugin — MCP tools, `/taskplanner:board` pane, and a band above the prompt |
 
 ### Full plugin (recommended)
 
@@ -48,7 +48,7 @@ The pane and the band are a Claude Code *mod*, an API Anthropic marks as early a
 
 ### Directory package (skills only)
 
-When Anthropic's plugin directory lists TaskPlanner, install from there for skills without the pane or MCP server. The skills operate on `.tasks/` files directly. Package README: [`views/claude/plugin/README.md`](../views/claude/plugin/README.md).
+[Anthropic's plugin directory](https://claude.ai/customize/plugins/id/54eb9a53-82a1-4439-9a96-4142430ee62c%40anthropic-plugin-directory?via=directory) lists TaskPlanner as skills only, without the board pane, the band and the MCP server. For those, install the full plugin above instead. The skills operate on `.tasks/` files directly. Package README: [`views/claude/plugin/README.md`](../views/claude/plugin/README.md).
 
 ## Cursor
 

@@ -16,14 +16,12 @@ Until then the directory plugin stays skills-only, and its users add the server 
 ---
 ## TASK-106: 3.2 docs, quality pass and release on every store
 **Priority:** P1 | **Tags:** docs, ci | **Epic:** 3.2
-**Updated:** 2026-12-25 13:05
+**Updated:** 2026-12-26 21:12
 
 Phase G of TASK-103. Last in the epic, after phases A–F.
 
 - **Quality:** a short `/code-quality` pass over what changed after TASK-107, which reviews the whole solution.
-- **Docs already out of date:**
-  - The README says TaskPlanner is not in Anthropic's plugin directory, and `docs/INSTALL.md` says "when listed". The directory has served the skills-only package 3.1.18 since 2026-12-13.
-  - `docs/CODEX_PLUGIN_SUBMISSION.md` links to `learn.chatgpt.com/docs/submit-plugins`, which returns 404. The current pages are under `developers.openai.com/plugins/`.
+- **Docs already out of date:** `docs/CODEX_PLUGIN_SUBMISSION.md` links to `learn.chatgpt.com/docs/submit-plugins`, which returns 404. The current pages are under `developers.openai.com/plugins/`. (The wording about Anthropic's plugin directory was fixed with TASK-081.)
 - **Changelog:** a `[3.2.0]` section with the date, written for users.
 - **Gate:** `npm run release:check` and the `pre-review` skill.
 - **Hand checks before publishing:** Claude, VS Code, Cursor and Codex, as for 3.1.
