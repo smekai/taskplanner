@@ -18,7 +18,7 @@ TaskPlanner has two Codex packages:
 
 `npm run package:codex-skills` creates the public skills-only ZIP. It intentionally removes the MCP declaration and excludes the server and board UI. Those skills prefer compatible TaskPlanner MCP tools when already available; otherwise they work directly with the repository's `.tasks/` files.
 
-Bundled MCP support in the public package is tracked in TASK-081. OpenAI currently requires approval and organization allowlisting for public local-MCP submissions; see [Submit desktop-only plugins](https://developers.openai.com/plugins/deploy/desktop-only).
+The public package has no MCP server because OpenAI requires approval and organization allowlisting for public local-MCP submissions; see [Submit desktop-only plugins](https://developers.openai.com/plugins/deploy/desktop-only). To get the tools with it, add the server yourself; see [MCP server without the repository plugin](#mcp-server-without-the-repository-plugin).
 
 ## Usage
 
@@ -71,6 +71,24 @@ codex plugin add taskplanner@refined-taskplanner
 ### Public directory (skills only)
 
 The upload artifact is `dist/codex/taskplanner-codex-skills-<version>.zip`, produced by `npm run package:codex-skills`. Once approved and published, the directory listing distributes the skills-only package described above. Installing it does not install or connect the bundled MCP server from the repository package.
+
+### MCP server without the repository plugin
+
+The server is also on npm. Add it for all your projects:
+
+```bash
+codex mcp add taskplanner -- npx -y @smekai/taskplanner
+```
+
+Or for one project, in its `.codex/config.toml` (read only in projects you trust). **TaskPlanner: Setup → Write .codex/config.toml** in VS Code or Cursor writes the same lines:
+
+```toml
+[mcp_servers.taskplanner]
+command = "npx"
+args = ["-y", "@smekai/taskplanner"]
+```
+
+Don't add it next to the repository plugin, which carries the server already. If both are there, Codex uses the one from its config, which can be another version.
 
 ## Task format
 
