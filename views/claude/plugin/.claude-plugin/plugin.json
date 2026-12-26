@@ -1,7 +1,7 @@
 {
   "name": "taskplanner",
   "displayName": "TaskPlanner",
-  "version": "3.1.23",
+  "version": "3.1.24",
   "description": "Task-first AI workflows over markdown tasks in your repository. Skills that read, plan and move the tasks on your board.",
   "author": { "name": "smekai" },
   "license": "MIT",
