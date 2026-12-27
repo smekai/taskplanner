@@ -105,7 +105,7 @@ ID prefix: \`${config.idPrefix}\`. Priorities: ${config.priorities.join(', ')}.
 
 Check once per session whether the tools are available, and say which way you are working. **If they are available, do not hand-edit these files.** Instructions below that describe editing markdown are the fallback only.
 
-If the TaskPlanner tools are not available, the host reads \`${MCP_CONFIG_FILE}\` and this repo has none, ask before adding a \`taskplanner\` server with \`npx -y ${MCP_SERVER_PACKAGE}\` (Setup menu can write it too). Humans may edit the markdown freely; agents with working tools must not — hand-edits desynchronise \`nextId\` and corrupt encodings.
+If the TaskPlanner tools are not available, the host reads \`${MCP_CONFIG_FILE}\` (Codex: \`${CODEX_CONFIG_FILE}\`) and this repo has none, ask before adding a \`taskplanner\` server with \`npx -y ${MCP_SERVER_PACKAGE}\` (Setup menu can write it too). Humans may edit the markdown freely; agents with working tools must not — hand-edits desynchronise \`nextId\` and corrupt encodings.
 
 ## Workflow
 
@@ -223,4 +223,26 @@ export function upsertMcpServerConfig(existingContent: string): string | null {
   };
 
   return `${JSON.stringify(updated, null, 2)}\n`;
+}
+
+export const CODEX_CONFIG_FILE = '.codex/config.toml';
+
+const TASKPLANNER_TABLE_RE = /^\[mcp_servers\.taskplanner[\].]/;
+const INLINE_SERVERS_RE = /^(mcp_servers|taskplanner)[=.]/;
+
+export function addCodexMcpServer(existingContent: string): string | null {
+  const lines = existingContent.split(/\r?\n/).map((line) => line.replace(/["'\s]/g, ''));
+  if (lines.some((line) => TASKPLANNER_TABLE_RE.test(line))) return existingContent;
+  // WHY: a [mcp_servers.taskplanner] table after an inline table, or after another definition of the same server, is invalid TOML, and Codex does not start with an invalid config.
+  if (lines.some((line) => INLINE_SERVERS_RE.test(line))) return null;
+
+  const lineEnding = existingContent.includes('\r\n') ? '\r\n' : '\n';
+  const before = existingContent.trimEnd();
+  const table = [
+    '[mcp_servers.taskplanner]',
+    'command = "npx"',
+    `args = ["-y", "${MCP_SERVER_PACKAGE}"]`,
+    '',
+  ].join(lineEnding);
+  return before ? `${before}${lineEnding}${lineEnding}${table}` : table;
 }

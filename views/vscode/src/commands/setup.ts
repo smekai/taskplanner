@@ -4,8 +4,8 @@ import { ConfigManager } from '../../../../src/core/config/configManager.js';
 import { TaskListSortBy } from '../../../../src/core/filter/taskFilter.js';
 import { getSortBy, setSortBy } from '../config/extensionConfig.js';
 import { synchronizeTaskPlannerProject } from '../project/projectSync.js';
-import { MCP_CONFIG_FILE } from '../ai/aiInstructions.js';
-import { writeMcpConfigNow } from './mcpConfigPrompt.js';
+import { CODEX_CONFIG_FILE, MCP_CONFIG_FILE } from '../ai/aiInstructions.js';
+import { writeCodexConfigNow, writeMcpConfigNow } from './mcpConfigPrompt.js';
 import { TaskStore } from '../../../../src/core/store/taskStore.js';
 
 export interface SetupContext {
@@ -21,6 +21,7 @@ type SetupAction =
   | 'initAi'
   | 'archiveDone'
   | 'writeMcpConfig'
+  | 'writeCodexConfig'
   | 'togglePlan'
   | 'toggleAttribution'
   | 'configureAi'
@@ -101,6 +102,12 @@ function setupItems({ tasksDir, configManager }: SetupContext): SetupItem[] {
         description: 'Let hosts that read this file reach the TaskPlanner MCP tools',
         action: 'writeMcpConfig',
       },
+      {
+        label: `$(plug) Write ${CODEX_CONFIG_FILE}`,
+        description:
+          'Let Codex reach the TaskPlanner MCP tools; not needed with the plugin from the TaskPlanner repository',
+        action: 'writeCodexConfig',
+      },
     );
   }
 
@@ -162,6 +169,9 @@ async function runSetupAction(action: SetupAction, setup: SetupContext): Promise
       return;
     case 'writeMcpConfig':
       writeMcpConfigNow(setup.workspaceRoot, setup.configManager);
+      return;
+    case 'writeCodexConfig':
+      writeCodexConfigNow(setup.workspaceRoot);
       return;
     case 'configureAi':
       await vscode.commands.executeCommand('taskplanner.configureAiProvider');

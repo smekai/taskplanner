@@ -35,11 +35,12 @@ ID prefix: `TASK`. Priorities: P1, P2, P3, P4.
 | `taskplanner_get` | Full task |
 | `taskplanner_create` | Create (allocates ID) |
 | `taskplanner_move` | Change state |
-| `taskplanner_update` | Title, description, priority, tags, epic, assignee, waiting-until, plan |
+| `taskplanner_update` | Title, description, priority, tags, epic, assignee, waiting-until, schedule (`repeats`), plan |
+| `taskplanner_record_run` | Record one run of a recurring task |
 
 Check once per session whether the tools are available, and say which way you are working. **If they are available, do not hand-edit these files.** Instructions below that describe editing markdown are the fallback only.
 
-If the TaskPlanner tools are not available, the host reads `.mcp.json` and this repo has none, ask before adding a `taskplanner` server with `npx -y @smekai/taskplanner` (Setup menu can write it too). Humans may edit the markdown freely; agents with working tools must not — hand-edits desynchronise `nextId` and corrupt encodings.
+If the TaskPlanner tools are not available, the host reads `.mcp.json` (Codex: `.codex/config.toml`) and this repo has none, ask before adding a `taskplanner` server with `npx -y @smekai/taskplanner` (Setup menu can write it too). Humans may edit the markdown freely; agents with working tools must not — hand-edits desynchronise `nextId` and corrupt encodings.
 
 ## Workflow
 
@@ -67,6 +68,12 @@ If `.tasks/WORK_LOG.md` exists, append one short entry at the top when moving to
 ```
 
 3–5 lines; skip empty fields. Detail belongs in the task's `### Plan`.
+
+### Recurring tasks
+
+A task with `**Repeats:**` (a cron schedule in UTC, e.g. `0 7 * * *`) is work that never finishes; it lives in the Recurring state. It is due when its schedule has fired since its last run; `taskplanner_list` with `due: true` lists those. To run one, do the work and record it with `taskplanner_record_run` and a one-line result. Never move it to In Progress or Done, and do not add a plan. TaskPlanner does not start runs itself; a scheduler does.
+
+Runs are kept in `.tasks/local/RUNS.md`, which `.tasks/.gitignore` keeps out of git, so a run never changes a tracked file. A fresh clone or another worktree has no history, and its recurring tasks show as due. Without tools, the last run is the task's latest time in that file. Record a run by adding one line at the end, `- TASK-001 — YYYY-MM-DD HH:mm — one line` (UTC), and make sure `.tasks/.gitignore` has the line `local/`. A task that still has `**Last run:**` or `### Runs` comes from an older version: add those runs to the file the same way and delete them from the task.
 
 ## Mandatory checklist
 

@@ -25,13 +25,14 @@ function statsRows(stats) {
     rows.push(['[npm `@smekai/taskplanner`](https://www.npmjs.com/package/@smekai/taskplanner)', npm.latest, `${formatCount(npm.month)} downloads last month`]);
   }
   if (claude && typeof claude === 'object' && isVersion(claude.version)) {
-    rows.push(['Claude plugin directory', claude.version, 'listed']);
+    const label = claude.url ? `[Claude plugin directory](${claude.url})` : 'Claude plugin directory';
+    rows.push([label, claude.version, 'listed, skills only']);
   } else if (isVersion(stats.expected)) {
     rows.push(['Claude Code plugin ([repository marketplace](docs/INSTALL.md#claude-code-and-claude-desktop))', stats.expected, 'installs from `main`']);
   }
   if (codex && typeof codex === 'object' && isVersion(codex.version)) {
     const label = codex.url ? `[Codex plugin directory](${codex.url})` : 'Codex plugin directory';
-    rows.push([label, codex.version, 'listed']);
+    rows.push([label, codex.version, 'listed, skills only']);
   }
   if (github && isCount(github.stars)) {
     const forks = isCount(github.forks) ? ` · ${formatCount(github.forks)} forks` : '';

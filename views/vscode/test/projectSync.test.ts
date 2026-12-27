@@ -7,6 +7,7 @@ import {
   compareTaskPlannerVersions,
   normalizeTaskPlannerVersion,
   synchronizeTaskPlannerProject,
+  writeCodexMcpConfig,
 } from '../src/project/projectSync.js';
 
 describe('TaskPlanner project version comparison', () => {
@@ -150,5 +151,37 @@ describe('synchronizeTaskPlannerProject', () => {
 
     expect(result.synchronized).toBe(true);
     expect(configManager.get().version).toBe(4);
+  });
+});
+
+describe('writeCodexMcpConfig', () => {
+  let workspaceRoot: string;
+  let configPath: string;
+
+  beforeEach(() => {
+    workspaceRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'taskplanner-codex-'));
+    configPath = path.join(workspaceRoot, '.codex', 'config.toml');
+  });
+
+  afterEach(() => {
+    fs.rmSync(workspaceRoot, { recursive: true, force: true, maxRetries: 5 });
+  });
+
+  it('creates .codex/config.toml in a project that has none', () => {
+    const result = writeCodexMcpConfig(workspaceRoot);
+
+    expect(result).toBe('written');
+    expect(fs.readFileSync(configPath, 'utf-8')).toContain('[mcp_servers.taskplanner]');
+  });
+
+  it('leaves a config it cannot extend safely as it was, and says so', () => {
+    const existing = 'mcp_servers = { docs = { command = "docs" } }\n';
+    fs.mkdirSync(path.dirname(configPath));
+    fs.writeFileSync(configPath, existing);
+
+    const result = writeCodexMcpConfig(workspaceRoot);
+
+    expect(result).toBe('refused');
+    expect(fs.readFileSync(configPath, 'utf-8')).toBe(existing);
   });
 });

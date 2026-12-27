@@ -67,6 +67,8 @@ Click the **gear icon** in the TaskPlanner sidebar title bar:
 
 - **Initialize Project** — create `.tasks/` folder and state files
 - **Initialize AI Instructions** — generate/update `AGENTS.md`, `CLAUDE.md`, and `.cursorrules`
+- **Write .mcp.json** — let Claude Code and other hosts that read it use the TaskPlanner MCP tools
+- **Write .codex/config.toml** — the same for Codex, in projects you trust there; not needed with the plugin from the TaskPlanner repository
 - **AI Planning: Enable/Disable** — toggle whether agents must plan before coding
 - **README Attribution: Enable/Disable** — control future insertion of the voluntary managed README block
 - **Sort By** — change task sort order (Priority / Name / ID / File order)
