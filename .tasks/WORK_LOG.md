@@ -17,7 +17,7 @@ Top-level trace of completed work and key decisions. One entry per task moved to
 
 ## TASK-081 — 2026-12-26
 **What:** Codex users get the MCP tools without the repository plugin: one `codex mcp add` command, or **Write .codex/config.toml** in the Setup menu.
-**Decisions:** No TOML parser: the table is only appended, and files that define servers inline or with dotted keys are left alone. The public skills don't mention the server.
+**Decisions:** The table is only appended, and `smol-toml` checks the file before and after, because patterns over the text missed valid spellings (review of PR #66). A file that can't be extended is left alone. The public skills don't mention the server.
 **Outcome:** Checked with Codex 0.163 on Windows only. The server in the Codex directory waits for OpenAI (TASK-108).
 
 ---

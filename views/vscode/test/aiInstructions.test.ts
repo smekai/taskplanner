@@ -198,6 +198,12 @@ args = ["-y", "@smekai/taskplanner"]
     ['a server whose name only starts the same', '[mcp_servers.taskplanner-dev]\ncommand = "x"\n'],
     ['the server in a comment', '# [mcp_servers.taskplanner]\nmodel = "x"\n'],
     ['an empty parent table', '[mcp_servers]\n'],
+    ['servers in dotted keys', 'mcp_servers.docs.command = "docs"\n'],
+    [
+      'the server in a multiline text',
+      'developer_instructions = """\n[mcp_servers.taskplanner]\ncommand = "sample"\n"""\n',
+    ],
+    ['a number too big for JavaScript', 'limit = 9223372036854775807\n'],
   ])('adds the server after %s and keeps them as they are', (_case, existing) => {
     expect(addCodexMcpServer(existing)).toBe(`${existing}\n${TABLE}`);
   });
@@ -211,17 +217,19 @@ args = ["-y", "@smekai/taskplanner"]
   it.each([
     ['plain', '[mcp_servers.taskplanner]\ncommand = "node"\nargs = ["mine.js"]\n'],
     ['quoted and spaced', '[ mcp_servers . "taskplanner" ]\nurl = "http://localhost"\n'],
+    ['named with an escape', '[mcp_servers."task\\u0070lanner"]\ncommand = "my-wrapper"\n'],
     ['named only by a subtable', '[mcp_servers.taskplanner.env]\nA = "b"\n'],
+    ['inline in the parent table', '[mcp_servers]\ntaskplanner = { command = "x" }\n'],
   ])('leaves a taskplanner server that is %s as the user set it up', (_case, existing) => {
     expect(addCodexMcpServer(existing)).toBe(existing);
   });
 
-  // A table appended to such a file can make it invalid TOML, and Codex then refuses to start.
+  // Codex does not start with an invalid config.
   it.each([
-    ['an inline table', 'mcp_servers = { docs = { command = "docs" } }\n'],
-    ['dotted keys', 'mcp_servers.docs.command = "docs"\n'],
-    ['taskplanner inside the parent table', '[mcp_servers]\ntaskplanner = { command = "x" }\n'],
-  ])('refuses to extend servers written as %s', (_case, existing) => {
+    ['servers in an inline table', 'mcp_servers = { docs = { command = "docs" } }\n'],
+    ['servers in an array of tables', '[[mcp_servers]]\ncommand = "docs"\n'],
+    ['a file that is already invalid', 'model = \n'],
+  ])('refuses to extend %s', (_case, existing) => {
     expect(addCodexMcpServer(existing)).toBeNull();
   });
 });

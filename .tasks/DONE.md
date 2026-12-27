@@ -2,7 +2,7 @@
 
 ## TASK-081: Codex: MCP tools without waiting for the directory
 **Priority:** P1 | **Tags:** feature, setup, docs | **Epic:** 3.2
-**Updated:** 2026-12-26 12:23
+**Updated:** 2026-12-27 20:33
 
 Phase C of TASK-103. The Codex plugin installed from this repository already has the MCP server and the board. The Codex directory listing has skills only.
 
@@ -30,13 +30,14 @@ A clean Codex install without the repository plugin gets the tools both ways, th
 
 ### Plan
 
-- **Setup menu:** **Write .codex/config.toml** appends `[mcp_servers.taskplanner]` and keeps the rest. A file that already has the server stays as the user set it up. A file with an inline or dotted definition is left alone with a message: a table appended there can be invalid TOML, and then Codex does not start.
+- **Setup menu:** **Write .codex/config.toml** appends `[mcp_servers.taskplanner]` and keeps the rest. A file that already has the server stays as the user set it up. A file that is not valid TOML, or would not be with the table added, is left alone with a message: Codex does not start with an invalid config.
+- **Decided from the parsed config (review of PR #66):** the first version looked for the table with patterns over the text. It missed a server name written with an escape and wrote a duplicate table, and it took a sample inside a multiline string for the server. `smol-toml` now parses the file before and after, bundled into the extension only.
 - **Text:** the install guide and the Codex README say which install gives what, with `codex mcp add taskplanner -- npx -y @smekai/taskplanner` for all projects. The agent instructions name Codex's file. The public skills are unchanged: rule 6.2a leaves unclear whether they may mention a separate server.
 - **Checked on Codex 0.163, Windows, through its app server with a throwaway `CODEX_HOME`:**
   - With the file from the Setup action and with `codex mcp add`, the published server listed, read, created, updated, moved and recorded a run on the board of the task's project, also from a subfolder.
   - Codex starts a configured server in the folder of the task, not of its own process. It ignores the file of an untrusted project.
   - The plugin and the config may both name `taskplanner`: Codex uses the one from the config, and the tools are not doubled.
-  - Every config the code writes in the tests loads in Codex.
+  - Every kind of config the code writes in the tests loads in Codex.
 - **Not checked:** macOS and Linux, a conversation with the model, and the menu item by hand in VS Code.
 - **Part 2** (the server in the Codex directory) is TASK-108.
 
