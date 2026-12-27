@@ -1,11 +1,8 @@
 import * as vscode from 'vscode';
-import { ConfigManager } from '../../../../src/core/config/configManager.js';
 import { TaskStore } from '../../../../src/core/store/taskStore.js';
 import {
   detectDuplicates,
   DuplicateConflict,
-  DuplicateResolution,
-  resolveConflict,
 } from '../../../../src/core/validation/duplicateDetector.js';
 
 let lastConflictSignature = '';
@@ -30,21 +27,19 @@ function summarizeConflict(conflict: DuplicateConflict): string {
   return `${conflict.taskId}: ${title} (in ${states})`;
 }
 
-function resolveAll(
-  conflicts: DuplicateConflict[],
-  configManager: ConfigManager,
-): DuplicateResolution[] {
-  const states = configManager.get().states;
-  return conflicts.map((conflict) => resolveConflict(conflict, states));
-}
-
-function applyResolutions(taskStore: TaskStore, resolutions: DuplicateResolution[]): number {
-  return taskStore.fixDuplicates(resolutions);
+function autoFix(taskStore: TaskStore, conflicts: DuplicateConflict[]): void {
+  try {
+    const removed = taskStore.fixDuplicates(conflicts.map(({ taskId }) => taskId));
+    vscode.window.showInformationMessage(
+      `Resolved duplicate conflicts. Removed ${removed} duplicates.`,
+    );
+  } catch (error) {
+    vscode.window.showErrorMessage(`Duplicates were not removed: ${(error as Error).message}`);
+  }
 }
 
 async function reviewConflicts(
   taskStore: TaskStore,
-  configManager: ConfigManager,
   conflicts: DuplicateConflict[],
 ): Promise<void> {
   const autoFixAllItem: vscode.QuickPickItem = {
@@ -67,10 +62,7 @@ async function reviewConflicts(
   }
 
   if (picked.label === autoFixAllItem.label) {
-    const removed = applyResolutions(taskStore, resolveAll(conflicts, configManager));
-    vscode.window.showInformationMessage(
-      `Resolved duplicate conflicts. Removed ${removed} duplicates.`,
-    );
+    autoFix(taskStore, conflicts);
     return;
   }
 
@@ -87,20 +79,10 @@ async function reviewConflicts(
     return;
   }
 
-  const resolutions =
-    action.label === 'Auto-fix all conflicts'
-      ? resolveAll(conflicts, configManager)
-      : [resolveConflict(conflict, configManager.get().states)];
-  const removed = applyResolutions(taskStore, resolutions);
-  vscode.window.showInformationMessage(
-    `Resolved duplicate conflicts. Removed ${removed} duplicates.`,
-  );
+  autoFix(taskStore, action.label === 'Auto-fix all conflicts' ? conflicts : [conflict]);
 }
 
-export async function checkAndPromptDuplicateConflicts(
-  taskStore: TaskStore,
-  configManager: ConfigManager,
-): Promise<void> {
+export async function checkAndPromptDuplicateConflicts(taskStore: TaskStore): Promise<void> {
   taskStore.ensureAllDeferredStatesLoaded();
   const conflicts = detectDuplicates(taskStore.getAllTasks());
   if (conflicts.length === 0) {
@@ -124,14 +106,11 @@ export async function checkAndPromptDuplicateConflicts(
     );
 
     if (action === 'Auto-fix All') {
-      const removed = applyResolutions(taskStore, resolveAll(conflicts, configManager));
-      vscode.window.showInformationMessage(
-        `Resolved duplicate conflicts. Removed ${removed} duplicates.`,
-      );
+      autoFix(taskStore, conflicts);
       return;
     }
     if (action === 'Review') {
-      await reviewConflicts(taskStore, configManager, conflicts);
+      await reviewConflicts(taskStore, conflicts);
     }
   } finally {
     promptInProgress = false;
@@ -141,7 +120,6 @@ export async function checkAndPromptDuplicateConflicts(
 export function registerResolveConflictsCommand(
   context: vscode.ExtensionContext,
   taskStore: TaskStore,
-  configManager: ConfigManager,
 ): void {
   context.subscriptions.push(
     vscode.commands.registerCommand('taskplanner.resolveConflicts', async () => {
@@ -151,7 +129,7 @@ export function registerResolveConflictsCommand(
         vscode.window.showInformationMessage('No duplicate task IDs detected.');
         return;
       }
-      await reviewConflicts(taskStore, configManager, conflicts);
+      await reviewConflicts(taskStore, conflicts);
     }),
   );
 }

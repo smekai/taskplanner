@@ -6,8 +6,9 @@ import { ConfigManager } from '../config/configManager.js';
 import { withBoardLock } from './boardLock.js';
 import { BoardChangedError, FileStore } from './fileStore.js';
 import { IdGenerator } from '../id/idGenerator.js';
-import { DuplicateResolution } from '../validation/duplicateDetector.js';
-import { countTaskHeadings, maxTaskIdNumber, taskIdsIn } from '../parser/taskParser.js';
+import { detectDuplicates, resolveConflict } from '../validation/duplicateDetector.js';
+import { countTaskHeadings, maxTaskIdNumber, parseTasks, taskIdsIn } from '../parser/taskParser.js';
+import { serializeTask } from '../parser/taskSerializer.js';
 import {
   RUN_LOG_FILE,
   RunEntry,
@@ -245,26 +246,23 @@ export class TaskStore {
   }
 
   getMaxTaskIdNumber(): number {
-    const numbers = this.readableTaskFiles().map((text) =>
-      maxTaskIdNumber(text, this.config.idPrefix),
-    );
+    const numbers = this.taskFileReaders().map((read) => {
+      try {
+        return maxTaskIdNumber(read(), this.config.idPrefix);
+      } catch {
+        return 0;
+      }
+    });
     return Math.max(0, ...numbers);
   }
 
-  private readableTaskFiles(): string[] {
-    const reads = [
+  private taskFileReaders(): (() => string)[] {
+    return [
       ...this.config.states.map((state) => () => this.fileStore.readRawContent(state)),
       ...this.fileStore
         .listArchiveFiles()
         .map((fileName) => () => this.fileStore.readArchiveRaw(fileName)),
     ];
-    return reads.flatMap((read) => {
-      try {
-        return [read()];
-      } catch {
-        return [];
-      }
-    });
   }
 
   archiveCompleted(now = new Date()): ArchiveResult {
@@ -280,8 +278,9 @@ export class TaskStore {
 
     let archived = 0;
     for (const [fileName, moving] of byFile) {
-      const alreadyArchived = taskIdsIn(this.fileStore.readArchiveRaw(fileName));
-      const fresh = moving.filter((task) => !alreadyArchived.has(task.id));
+      const archivedTasks = parseTasks(this.fileStore.readArchiveRaw(fileName)).tasks;
+      const alreadyArchived = new Set(archivedTasks.map(serializeTask));
+      const fresh = moving.filter((task) => !alreadyArchived.has(serializeTask(task)));
       if (fresh.length > 0) {
         this.fileStore.appendArchive(fileName, archiveHeading(fileName), fresh);
       }
@@ -318,8 +317,8 @@ export class TaskStore {
     for (const [fileName, moving] of byFile) {
       const existing = this.fileStore.readArchiveRaw(fileName);
       const prior = existing ? splitWorkLog(existing) : { header: '', entries: [] };
-      const archivedIds = new Set(prior.entries.map((entry) => entry.id));
-      const fresh = moving.filter((entry) => !archivedIds.has(entry.id));
+      const alreadyArchived = new Set(prior.entries.map((entry) => entry.text));
+      const fresh = moving.filter((entry) => !alreadyArchived.has(entry.text));
       if (fresh.length === 0) continue;
 
       const heading = `# ${archiveHeading(fileName)}`;
@@ -355,7 +354,7 @@ export class TaskStore {
   }
 
   knownTaskIds(): Set<string> {
-    return new Set(this.readableTaskFiles().flatMap((text) => [...taskIdsIn(text)]));
+    return new Set(this.taskFileReaders().flatMap((read) => [...taskIdsIn(read())]));
   }
 
   findTask(taskId: string): { task: Task; stateName: string } | null {
@@ -626,59 +625,21 @@ export class TaskStore {
     };
   }
 
-  fixDuplicates(resolutions: DuplicateResolution[]): number {
-    const neededStates = new Set<string>();
-    for (const resolution of resolutions) {
-      neededStates.add(resolution.keep.stateName);
-      for (const dup of resolution.remove) {
-        neededStates.add(dup.stateName);
-      }
-    }
-    let loadedDeferred = false;
-    for (const name of neededStates) {
-      if (this.deferredUnloadedStates.has(name)) {
-        this.parseStateIntoStore(name);
-        loadedDeferred = true;
-      }
-    }
-
-    let removedCount = 0;
-    const pruned: { state: TaskState; tasks: Task[] }[] = [];
-    const removalsByState = new Map<string, Set<number>>();
-
-    for (const resolution of resolutions) {
-      for (const duplicate of resolution.remove) {
-        const indexes = removalsByState.get(duplicate.stateName) ?? new Set<number>();
-        indexes.add(duplicate.index);
-        removalsByState.set(duplicate.stateName, indexes);
-      }
-    }
-
-    for (const [stateName, indexes] of removalsByState) {
-      const state = this.findState(stateName);
-      if (!state) {
-        continue;
-      }
-
-      const tasks = [...this.markdownTasks(stateName)];
-      const sortedIndexes = [...indexes].sort((a, b) => b - a);
-      for (const index of sortedIndexes) {
-        if (index >= 0 && index < tasks.length) {
-          tasks.splice(index, 1);
-          removedCount++;
-        }
-      }
-
-      pruned.push({ state, tasks });
-    }
-
-    if (pruned.length > 0) {
-      this.commit(...pruned);
-    } else if (loadedDeferred) {
-      this.notifyListeners();
-    }
-
-    return removedCount;
+  fixDuplicates(taskIds: readonly string[]): number {
+    return this.change(() => {
+      for (const { name } of this.config.states) this.loadForChange(name);
+      const extraCopies = detectDuplicates(this.tasksByState)
+        .filter(({ taskId }) => taskIds.includes(taskId))
+        .flatMap((conflict) => resolveConflict(conflict, this.config.states).remove);
+      const pruned = this.config.states.flatMap((state) => {
+        const extra = extraCopies.filter(({ stateName }) => stateName === state.name);
+        if (extra.length === 0) return [];
+        const removed = new Set(extra.map(({ task }) => task));
+        return [{ state, tasks: this.markdownTasks(state.name).filter((t) => !removed.has(t)) }];
+      });
+      if (pruned.length > 0) this.commit(...pruned);
+      return extraCopies.length;
+    });
   }
 
   private findState(stateName: string): TaskState | undefined {

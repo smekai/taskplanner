@@ -439,6 +439,46 @@ describe('TaskStore', () => {
     });
   });
 
+  describe('fixDuplicates', () => {
+    beforeEach(() => {
+      taskStore.createTask(plainTask('Copied'), 'Backlog');
+      taskStore.createTask(plainTask('Unrelated'), 'Next');
+      saveInEditor('NEXT.md', '# Next', '# Next\n\n## TASK-001: Old copy\n**Priority:** P2\n\n---');
+      taskStore.reload();
+    });
+
+    it('removes the older copy and keeps the newer one', () => {
+      const removed = taskStore.fixDuplicates(['TASK-001']);
+
+      expect(removed).toBe(1);
+      expect(allTitles()).toEqual(['Copied', 'Unrelated']);
+    });
+
+    // The question stays on screen while agents work, so positions seen when it was asked are out of date.
+    it('removes only copies when tasks were added after the duplicates were found', () => {
+      // Arrange
+      openBoard(tmpDir).taskStore.createTask(plainTask('Added meanwhile'), 'Next');
+
+      // Act
+      taskStore.fixDuplicates(['TASK-001']);
+
+      // Assert
+      expect(allTitles()).toEqual(['Copied', 'Added meanwhile', 'Unrelated']);
+    });
+
+    it('removes nothing when the conflict was solved in the meantime', () => {
+      // Arrange
+      saveInEditor('NEXT.md', '## TASK-001: Old copy', '## TASK-009: Old copy');
+
+      // Act
+      const removed = taskStore.fixDuplicates(['TASK-001']);
+
+      // Assert
+      expect(removed).toBe(0);
+      expect(allTitles()).toEqual(['Copied', 'Old copy', 'Unrelated']);
+    });
+  });
+
   it('adds to a state it has not read yet without losing the tasks in it', () => {
     // Arrange
     taskStore.createTask(plainTask('Already there'), 'Backlog');

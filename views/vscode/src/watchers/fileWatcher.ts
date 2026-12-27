@@ -27,7 +27,7 @@ export function createFileWatcher(
       try {
         configManager.load({ persistMigration: false });
         await taskStore.reloadAsync();
-        await checkAndPromptDuplicateConflicts(taskStore, configManager);
+        await checkAndPromptDuplicateConflicts(taskStore);
       } catch (err) {
         const message = err instanceof Error ? err.message : String(err);
         logChannel?.appendLine(`[TaskPlanner] Reload failed after .tasks change: ${message}`);

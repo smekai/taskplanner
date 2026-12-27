@@ -68,7 +68,7 @@ export async function activate(context: vscode.ExtensionContext) {
       vscode.window.showWarningMessage(message);
     }
     await taskStore.reloadAsync();
-    void checkAndPromptDuplicateConflicts(taskStore, configManager);
+    void checkAndPromptDuplicateConflicts(taskStore);
     scheduleAiInstructionSyncPrompt(context, workspaceFolder.uri.fsPath, tasksDir);
   }
 
@@ -104,7 +104,7 @@ export async function activate(context: vscode.ExtensionContext) {
   registerCreateTaskCommand(context, taskStore, configManager);
   registerMoveTaskCommand(context, taskStore, configManager);
   registerOpenTaskCommand(context, taskStore, fileStore, configManager);
-  registerResolveConflictsCommand(context, taskStore, configManager);
+  registerResolveConflictsCommand(context, taskStore);
   registerImplementWithAiCommand(context, taskStore, configManager);
   registerAiProviderOnboarding(context, isInitialized);
 
