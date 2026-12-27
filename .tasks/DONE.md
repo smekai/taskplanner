@@ -1,5 +1,63 @@
 # Done
 
+## TASK-107: Architecture review of the whole solution, and code cleanup
+**Priority:** P1 | **Tags:** core, refactor | **Epic:** 3.2
+**Updated:** 2026-12-27 21:43
+
+Phase E of TASK-103, before TASK-096 and TASK-062. Asked for by the user on 2026-12-25: check the architecture of the whole solution again, and bring the code in order.
+
+### Scope
+The whole repository, not only what 3.2 changed: `src/core/`, `mcp/`, `views/vscode/`, `views/mcp-app/`, `views/claude/mod/`, the scripts and the tests. Built files are out.
+
+### How
+1. **Review, read-only.** Follow `/code-quality` (Part 3) with the scope widened to the whole repository. Questions for the architecture itself:
+   - Does each module have one reason to change, and is every rule about tasks in core rather than in a harness?
+   - Is there one clear way to read, change and write a board, and is it safe when several agents and editors work on it at once?
+   - Which large files (webviews, `server.ts`, `taskStore.ts`) should be split, and along which line?
+   - What can be deleted?
+2. **Report** the ranked findings in `### Plan`, then stop: the user picks what to fix.
+3. **Fix** what was picked, one finding per commit, behaviour unchanged unless the finding is a bug. The rest becomes its own tasks.
+
+### Already found
+- **A write from an open store loses other people's edits.** Reproduced on 2026-12-25: a store reads `NEXT.md`, someone else renames one task there and adds another, then the store updates a third task. The rename and the new task disappear. `TaskStore.commit` serializes the tasks it holds in memory over the file it has just read. The MCP server opens the board anew on every call and VS Code reloads on file changes, so the window is short, but nothing closes it. TASK-104 fixed this for moving run history only (`FileStore.replaceIfUnchanged`). TASK-064 (append instead of rewrite) was rejected after measuring, so the write path stays atomic and whole-file; the numbers are in that task.
+
+### Done when
+- The user has seen the findings and chosen what to fix.
+- The chosen findings are fixed, and `npm run release:check` passes.
+- The rest has tasks.
+
+### Plan
+
+The review (2026-12-27) found that the layering holds, but changing a board was not safe with several writers. The user picked groups 1 and 2 for 3.2.
+
+**Wrong or lost data, fixed**
+- **Parallel writes.** Every change goes through `TaskStore.change`: take `.tasks/.write-lock`, read the files again, apply, write only if they are still what was read. The lock is for TaskPlanner processes, the check for editors.
+- **`config.json`** is written atomically. An empty or broken file stops a change instead of being replaced by defaults, and a byte order mark is accepted. Settings go through `ConfigManager.change`, which changes the current file, not an old copy.
+- **IDs** come from every state and the archive, not only from the counter.
+- **Auto-fix duplicates** finds the copies again when it runs. **Archiving** compares content, not IDs.
+- **VS Code** reports a change that could not be saved and keeps the form open; the form sends only the fields the user changed.
+- **Recurring tasks** follow one rule in core (`placementRefusal`) for create and move, and no view offers what it refuses. A recurring task goes neither to Done nor to In Progress, as the instructions already said.
+- **Build with AI** names the tools instead of cutting and pasting files, and asks for one recorded run of a recurring task.
+
+**Also fixed:** VS Code views keep the scroll position and don't take the focus; the copied webview parts live in `sharedUi.ts`; the MCP board shows why a move was refused; the small findings.
+
+**Choosing the lock, measured on temporary boards** (tasks reported as created, then lost):
+
+| Writers | Before | Check only | Lock and check |
+| --- | --- | --- | --- |
+| 3, every ~0.05 s | 215 of 935 | 119 of 810 | 0 of 764 |
+| 3, every ~0.5 s | 5 of 114 | 4 of 121 | 0 of 135 |
+| 2, every ~1 s | 0 of 46 | 1 of 45 | 0 of 43 |
+
+- A version or checksum in `config.json` has the same gap between checking and writing, and would conflict on every git merge.
+- A waiting process removes a lock only when its owner is dead on the same machine, never by age. With 187 writers killed at random, those that kept running lost none of their 920 tasks.
+- An older TaskPlanner does not know the lock, so the protection is complete once every process is updated.
+
+**Later:** TASK-109 (webview scripts in real files), TASK-110 (lazy loading of Done and Rejected), TASK-111 (split `taskStore.ts` and `server.ts`), TASK-112 (Claude pane state).
+
+**Checked** in a browser with stand-ins for VS Code and an MCP host. **Not checked:** the real VS Code, Cursor and Claude pane by hand, macOS and Linux.
+
+---
 ## TASK-081: Codex: MCP tools without waiting for the directory
 **Priority:** P1 | **Tags:** feature, setup, docs | **Epic:** 3.2
 **Updated:** 2026-12-27 20:33
