@@ -190,7 +190,7 @@ const WORKSPACE_ROOT_INPUT = z
 
 const server = new McpServer({
   name: 'taskplanner',
-  version: '3.1.27',
+  version: '3.1.28',
 });
 
 server.registerTool(
@@ -414,7 +414,6 @@ server.registerTool(
       return { content: [{ type: 'text', text: placement.error }], isError: true };
     }
     const validState = placement.state;
-    taskStore.reloadState(validState.name);
 
     const p = priority && isPriority(priority) ? (priority as Priority) : Priority.P2;
     const task = taskStore.createTask(

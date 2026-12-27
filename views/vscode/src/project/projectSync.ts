@@ -113,14 +113,7 @@ export function synchronizeTaskPlannerProject(
     updatedFiles.push('README.md');
   }
 
-  const previousVersion = config.taskplannerVersion;
-  configManager.update({ taskplannerVersion: comparison.installedVersion });
-  try {
-    configManager.save();
-  } catch (error) {
-    configManager.update({ taskplannerVersion: previousVersion });
-    throw error;
-  }
+  configManager.change({ taskplannerVersion: comparison.installedVersion });
 
   return { ...comparison, synchronized: true, updatedFiles };
 }

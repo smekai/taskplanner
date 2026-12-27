@@ -4,7 +4,7 @@ import * as path from 'path';
 import { Task } from '../model/task.js';
 import { TaskState } from '../model/state.js';
 import { TaskPlannerConfig } from '../model/config.js';
-import { ParseResult } from '../model/parseResult.js';
+import { BoardSegment, ParseResult } from '../model/parseResult.js';
 import { parseTasks } from '../parser/taskParser.js';
 import { serializeBoard, serializeStateFile, serializeTask } from '../parser/taskSerializer.js';
 import {
@@ -15,12 +15,26 @@ import {
   type WorkLogEntryDraft,
 } from './archive.js';
 import { writeFileAtomic } from './atomicWrite.js';
+import { withBoardLock } from './boardLock.js';
 import { RunLogFile } from './runLogFile.js';
 
 export interface PreparedWrite {
   filePath: string;
+  original: string;
   content: string;
   isUnchanged: boolean;
+}
+
+export class BoardChangedError extends Error {
+  constructor(fileName: string) {
+    super(`${fileName} was changed by someone else at the same moment; try again.`);
+  }
+}
+
+const WORK_LOG_FILE = 'WORK_LOG.md';
+
+function readTextOrEmpty(filePath: string): string {
+  return fs.existsSync(filePath) ? fs.readFileSync(filePath, 'utf-8') : '';
 }
 
 export class FileStore {
@@ -31,33 +45,30 @@ export class FileStore {
   }
 
   readState(state: TaskState): ParseResult {
-    const filePath = path.join(this.tasksDir, state.fileName);
-    if (!fs.existsSync(filePath)) {
-      return { tasks: [], errors: [], warnings: [], segments: [] };
-    }
-    const content = fs.readFileSync(filePath, 'utf-8');
-    return parseTasks(content);
+    return parseTasks(this.readRawContent(state));
   }
 
-  prepareState(state: TaskState, tasks: Task[]): PreparedWrite {
+  prepareState(
+    state: TaskState,
+    tasks: Task[],
+    segments: BoardSegment[] = this.readState(state).segments,
+  ): PreparedWrite {
     const filePath = path.join(this.tasksDir, state.fileName);
-    const exists = fs.existsSync(filePath);
-    const original = exists ? fs.readFileSync(filePath, 'utf-8') : '';
+    const original = segments.map((segment) => segment.raw).join('');
     const content =
       original.trim().length > 0
-        ? serializeBoard(parseTasks(original).segments, tasks)
+        ? serializeBoard(segments, tasks)
         : serializeStateFile(state.name, tasks);
-    return { filePath, content, isUnchanged: exists && content === original };
-  }
-
-  replaceIfUnchanged(state: TaskState, original: string, tasks: Task[]): boolean {
-    const content = serializeBoard(parseTasks(original).segments, tasks);
-    if (this.readRawContent(state) !== original) return false;
-    writeFileAtomic(this.getStateFilePath(state), content);
-    return true;
+    const isUnchanged = content === original && fs.existsSync(filePath);
+    return { filePath, original, content, isUnchanged };
   }
 
   commitWrites(writes: PreparedWrite[]): void {
+    for (const { filePath, original } of writes) {
+      if (readTextOrEmpty(filePath) !== original) {
+        throw new BoardChangedError(path.basename(filePath));
+      }
+    }
     for (const write of writes) {
       if (!write.isUnchanged) writeFileAtomic(write.filePath, write.content);
     }
@@ -76,17 +87,7 @@ export class FileStore {
   }
 
   async readStateAsync(state: TaskState): Promise<ParseResult> {
-    const filePath = path.join(this.tasksDir, state.fileName);
-    try {
-      const content = await fsPromises.readFile(filePath, 'utf-8');
-      return parseTasks(content);
-    } catch (e) {
-      const code = (e as NodeJS.ErrnoException).code;
-      if (code === 'ENOENT') {
-        return { tasks: [], errors: [], warnings: [], segments: [] };
-      }
-      throw e;
-    }
+    return parseTasks(await this.readRawContentAsync(state));
   }
 
   async readRawContentAsync(state: TaskState): Promise<string> {
@@ -125,7 +126,7 @@ export class FileStore {
         fs.writeFileSync(filePath, content, 'utf-8');
       }
     }
-    const workLogPath = path.join(this.tasksDir, 'WORK_LOG.md');
+    const workLogPath = path.join(this.tasksDir, WORK_LOG_FILE);
     if (!fs.existsSync(workLogPath)) {
       fs.writeFileSync(workLogPath, DEFAULT_WORK_LOG_CONTENT, 'utf-8');
     }
@@ -137,12 +138,9 @@ export class FileStore {
   }
 
   readRawContent(state: TaskState): string {
-    const filePath = path.join(this.tasksDir, state.fileName);
-    if (!fs.existsSync(filePath)) {
-      return '';
-    }
-    return fs.readFileSync(filePath, 'utf-8');
+    return readTextOrEmpty(this.getStateFilePath(state));
   }
+
   archiveDir(): string {
     return path.join(this.tasksDir, 'archive');
   }
@@ -157,27 +155,32 @@ export class FileStore {
   }
 
   readArchiveRaw(fileName: string): string {
-    const filePath = path.join(this.archiveDir(), fileName);
-    return fs.existsSync(filePath) ? fs.readFileSync(filePath, 'utf-8') : '';
+    return readTextOrEmpty(path.join(this.archiveDir(), fileName));
   }
 
   readWorkLog(): string {
-    const filePath = path.join(this.tasksDir, 'WORK_LOG.md');
-    return fs.existsSync(filePath) ? fs.readFileSync(filePath, 'utf-8') : '';
+    return readTextOrEmpty(path.join(this.tasksDir, WORK_LOG_FILE));
   }
 
   prependWorkLogEntry(draft: WorkLogEntryDraft): boolean {
-    const current = this.readWorkLog();
-    if (!current) return false;
+    return withBoardLock(this.tasksDir, () => {
+      const current = this.readWorkLog();
+      if (!current) return false;
 
-    const { header, entries } = splitWorkLog(current);
-    const entry = { id: draft.id, date: draft.date, text: renderWorkLogEntry(draft) };
-    this.writeWorkLog(joinWorkLog(header, [entry, ...entries]));
-    return true;
+      const { header, entries } = splitWorkLog(current);
+      const entry = { id: draft.id, date: draft.date, text: renderWorkLogEntry(draft) };
+      this.writeWorkLog(joinWorkLog(header, [entry, ...entries]));
+      return true;
+    });
+  }
+
+  replaceWorkLog(original: string, content: string): void {
+    if (this.readWorkLog() !== original) throw new BoardChangedError(WORK_LOG_FILE);
+    this.writeWorkLog(content);
   }
 
   writeWorkLog(content: string): void {
-    writeFileAtomic(path.join(this.tasksDir, 'WORK_LOG.md'), content);
+    writeFileAtomic(path.join(this.tasksDir, WORK_LOG_FILE), content);
   }
 
   writeArchiveRaw(fileName: string, content: string): void {

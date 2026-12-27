@@ -671,6 +671,33 @@ async function checkParallelRuns(serverPath, installDir, workspace_root) {
   log(`parallel runs OK (${expected} runs from ${PARALLEL_SERVERS} servers, none lost).`);
 }
 
+const CREATES_PER_SERVER = 15;
+
+/** Every server rewrites BACKLOG.md and the counter in config.json; the lock keeps one from undoing another. */
+async function checkParallelCreates(serverPath, installDir, tempRoot) {
+  const workspace_root = path.join(tempRoot, 'parallel-board');
+  const tasksDir = path.join(workspace_root, '.tasks');
+  fs.mkdirSync(tasksDir, { recursive: true });
+  fs.writeFileSync(path.join(tasksDir, 'config.json'), JSON.stringify({ version: 4, idPrefix: 'ISO' }));
+
+  const createAll = (agent) =>
+    withServer({ args: [serverPath], cwd: installDir, label: `create-${agent}` }, async (c) => {
+      for (let task = 0; task < CREATES_PER_SERVER; task++) {
+        await c.callTool(tool('create'), { workspace_root, title: `${agent}/${task}` });
+      }
+    });
+  await Promise.all(Array.from({ length: PARALLEL_SERVERS }, (_, agent) => createAll(agent)));
+
+  const expected = PARALLEL_SERVERS * CREATES_PER_SERVER;
+  const headings = fs.readFileSync(path.join(tasksDir, 'BACKLOG.md'), 'utf8').match(/^## ISO-\d+/gm);
+  expect(
+    new Set(headings).size === expected,
+    `Parallel creates kept ${new Set(headings).size} of ${expected} tasks.`,
+  );
+  expect(!fs.existsSync(path.join(tasksDir, '.write-lock')), 'A write lock was left behind.');
+  log(`parallel creates OK (${expected} tasks from ${PARALLEL_SERVERS} servers, none lost).`);
+}
+
 const LIBRARY_EXPORTS = ['parseTasks', 'serializeTask', 'TaskStore', 'FileStore', 'ConfigManager'];
 
 function checkLibraryEntry(installDir, scratch) {
@@ -718,6 +745,7 @@ async function main() {
     await checkCounterAllocation(serverPath, installDir, tempRoot);
     await checkDiagnostics(serverPath, installDir, tempRoot);
     await checkRecurring(serverPath, installDir, tempRoot);
+    await checkParallelCreates(serverPath, installDir, tempRoot);
     if (!inPlace) {
       await checkBinLauncher(installDir, scratch);
       checkLibraryEntry(installDir, scratch);

@@ -597,6 +597,12 @@ var COLLAPSED_STATES = /* @__PURE__ */ new Set([
   STATE_NAMES.rejected
 ]);
 
+// src/core/util/text.ts
+var BOM = "\uFEFF";
+function withoutBom(text) {
+  return text.startsWith(BOM) ? text.slice(1) : text;
+}
+
 // src/core/parser/runLog.ts
 var RUN_LOG_FILE = "local/RUNS.md";
 var MAX_RUNS = 50;
@@ -618,7 +624,7 @@ function runEntryOrNull(line) {
 function parseRunLog(text) {
   const entries = [];
   const brokenLines = [];
-  for (const [index, line] of text.replace(/^\uFEFF/, "").split(/\r?\n/).entries()) {
+  for (const [index, line] of withoutBom(text).split(/\r?\n/).entries()) {
     if (!line.trim() || line.startsWith("#")) continue;
     const entry = runEntryOrNull(line);
     if (entry) entries.push(entry);
@@ -913,10 +919,6 @@ function parseTaskSection(raw, startLine) {
 }
 
 // src/core/parser/taskParser.ts
-var BOM = "\uFEFF";
-function stripBom(content) {
-  return content.startsWith(BOM) ? content.slice(1) : content;
-}
 function brokenHeadings(section) {
   const lines = section.raw.split(LINE_BREAK);
   const starts = lines.map((line, index) => looksLikeTaskHeading(line) ? index : -1).filter((index) => index !== -1);
@@ -927,7 +929,7 @@ function brokenHeadings(section) {
   }));
 }
 function parseTasks(rawContent) {
-  const content = stripBom(rawContent);
+  const content = withoutBom(rawContent);
   const tasks = [];
   const errors = [];
   const warnings = [];
@@ -955,7 +957,7 @@ function parseTasks(rawContent) {
   return { tasks, errors, warnings, segments };
 }
 function headingIds(rawContent) {
-  return stripBom(rawContent).split(LINE_BREAK).map(taskHeadingIdOf).filter((id) => id !== void 0);
+  return withoutBom(rawContent).split(LINE_BREAK).map(taskHeadingIdOf).filter((id) => id !== void 0);
 }
 function countTaskHeadings(rawContent) {
   return headingIds(rawContent).length;
@@ -964,13 +966,13 @@ function countTaskHeadings(rawContent) {
 // views/claude/mod/src/boardReader.ts
 var BOARD_TASK_LIMIT = 50;
 var FOCUS_ORDER = [IN_PROGRESS_STATE, NEXT_STATE, BACKLOG_STATE];
-function withoutBom(text) {
+function withoutBom2(text) {
   return text.charCodeAt(0) === 65279 ? text.slice(1) : text;
 }
 function readConfigStates(configText) {
   let parsed;
   try {
-    parsed = JSON.parse(withoutBom(configText));
+    parsed = JSON.parse(withoutBom2(configText));
   } catch {
     throw new Error(".tasks/config.json is not valid JSON.");
   }

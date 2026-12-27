@@ -191,8 +191,7 @@ async function runSetupAction(action: SetupAction, setup: SetupContext): Promise
 
 function togglePlanning(configManager: ConfigManager): void {
   const enabled = !configManager.get().aiPlanRequired;
-  configManager.update({ aiPlanRequired: enabled });
-  configManager.save();
+  configManager.change({ aiPlanRequired: enabled });
   vscode.window.showInformationMessage(
     `AI Planning ${enabled ? 'enabled' : 'disabled'}. Run "Initialize AI Instructions" to update AI files.`,
   );
@@ -200,8 +199,7 @@ function togglePlanning(configManager: ConfigManager): void {
 
 function toggleAttribution({ configManager, workspaceRoot, installedVersion }: SetupContext): void {
   const enabled = !configManager.get().readmeAttribution;
-  configManager.update({ readmeAttribution: enabled });
-  configManager.save();
+  configManager.change({ readmeAttribution: enabled });
   if (enabled) {
     try {
       synchronizeTaskPlannerProject(workspaceRoot, configManager, installedVersion, {

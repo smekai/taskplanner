@@ -5,6 +5,7 @@ import * as os from 'os';
 import { ConfigManager } from '../../src/core/config/configManager.js';
 import { FileStore } from '../../src/core/store/fileStore.js';
 import { MAX_RUNS } from '../../src/core/parser/runLog.js';
+import { openBoard } from '../../src/core/store/openBoard.js';
 import { TaskStore } from '../../src/core/store/taskStore.js';
 import { Priority } from '../../src/core/model/task.js';
 
@@ -260,26 +261,25 @@ describe('TaskStore', () => {
     expect(task.id).toBe('TASK-200');
   });
 
-  it('creates from the saved counter without reading unrelated states or archives', () => {
-    configManager.update({ nextId: 200 });
-    configManager.save();
-    const targeted = new TaskStore(configManager, fileStore);
-    targeted.reloadState('Backlog');
-    const stateRead = vi.spyOn(fileStore, 'readState');
-    const rawRead = vi.spyOn(fileStore, 'readRawContent');
-    const archiveList = vi.spyOn(fileStore, 'listArchiveFiles');
-    const archiveRead = vi.spyOn(fileStore, 'readArchiveRaw');
-
-    const task = targeted.createTask(
-      { title: 'New', priority: Priority.P1, tags: [], description: '' },
-      'Backlog',
+  // A git merge can bring back a lower nextId than the board already uses.
+  it.each([
+    ['another state', 'NEXT.md'],
+    ['a state loaded only on demand', 'DONE.md'],
+    ['the archive', 'archive/DONE-2026.md'],
+  ])('never gives out an ID that is used in %s, even with a counter that went back', (_c, file) => {
+    // Arrange
+    fs.mkdirSync(path.join(tmpDir, 'archive'));
+    fs.writeFileSync(
+      path.join(tmpDir, file),
+      '# X\n\n## TASK-050: Used\n**Priority:** P2\n\n---\n',
     );
+    const { taskStore: opened } = openBoard(tmpDir, { loadAllStates: false });
 
-    expect(task.id).toBe('TASK-200');
-    expect(stateRead).not.toHaveBeenCalled();
-    expect(rawRead).not.toHaveBeenCalled();
-    expect(archiveList).not.toHaveBeenCalled();
-    expect(archiveRead).not.toHaveBeenCalled();
+    // Act
+    const created = opened.createTask(plainTask('New'), 'Backlog');
+
+    // Assert
+    expect(created.id).toBe('TASK-051');
   });
 
   it('preserves a task moved into the migrated Rejected state when allocating the next ID', () => {
@@ -361,6 +361,126 @@ describe('TaskStore', () => {
     expect(task.id).toBe('NEW-001');
   });
 
+  describe('a board that others write to', () => {
+    let openedEarlier: TaskStore;
+
+    beforeEach(() => {
+      taskStore.createTask(plainTask('Mine'), 'Backlog');
+      taskStore.createTask(plainTask('Theirs'), 'Backlog');
+      openedEarlier = openBoard(tmpDir).taskStore;
+      taskStore.updateTask('TASK-002', { title: 'Renamed by them' });
+      taskStore.createTask(plainTask('Added by them'), 'Next');
+      taskStore.createTask(plainTask('Also added'), 'Backlog');
+    });
+
+    it.each<[string, (store: TaskStore) => unknown]>([
+      ['updating', (store) => store.updateTask('TASK-001', { title: 'Mine, edited' })],
+      ['moving', (store) => store.moveTask('TASK-001', 'Next')],
+      ['reordering', (store) => store.reorderTaskToIndex('TASK-001', 0)],
+      ['deleting', (store) => store.deleteTask('TASK-001')],
+      ['creating', (store) => store.createTask(plainTask('Another'), 'Backlog')],
+    ])('keeps their edits when %s from a store that was opened before them', (_case, change) => {
+      // Act
+      change(openedEarlier);
+
+      // Assert
+      const titles = allTitles();
+      expect(titles).toContain('Renamed by them');
+      expect(titles).toContain('Added by them');
+      expect(titles).toContain('Also added');
+    });
+
+    it('moves a task from where they put it, not from where it was', () => {
+      // Arrange
+      taskStore.moveTask('TASK-001', 'In Progress');
+
+      // Act
+      openedEarlier.moveTask('TASK-001', 'Next');
+
+      // Assert
+      expect(allTitles().filter((title) => title === 'Mine')).toHaveLength(1);
+      expect(openBoard(tmpDir).taskStore.findTask('TASK-001')?.stateName).toBe('Next');
+    });
+
+    // An editor takes no lock, so its save can land while a change is being prepared.
+    it('starts over when an editor saves the file in the middle of a change', () => {
+      // Arrange
+      const opened = openBoard(tmpDir);
+      const prepare = opened.fileStore.prepareState.bind(opened.fileStore);
+      vi.spyOn(opened.fileStore, 'prepareState').mockImplementationOnce((...args) => {
+        const prepared = prepare(...args);
+        saveInEditor('BACKLOG.md', 'Renamed by them', 'Typed in an editor');
+        return prepared;
+      });
+
+      // Act
+      opened.taskStore.updateTask('TASK-001', { title: 'Mine, edited' });
+
+      // Assert
+      expect(allTitles()).toEqual(expect.arrayContaining(['Typed in an editor', 'Mine, edited']));
+    });
+
+    it('changes nothing and says so when the file never stops changing', () => {
+      // Arrange
+      const opened = openBoard(tmpDir);
+      const prepare = opened.fileStore.prepareState.bind(opened.fileStore);
+      vi.spyOn(opened.fileStore, 'prepareState').mockImplementation((...args) => {
+        const prepared = prepare(...args);
+        saveInEditor('BACKLOG.md', '# Backlog', '# Backlog\n');
+        return prepared;
+      });
+
+      // Act
+      const update = () => opened.taskStore.updateTask('TASK-001', { title: 'Mine, edited' });
+
+      // Assert
+      expect(update).toThrow(/BACKLOG\.md was changed/);
+      expect(allTitles()).toContain('Mine');
+    });
+  });
+
+  it('adds to a state it has not read yet without losing the tasks in it', () => {
+    // Arrange
+    taskStore.createTask(plainTask('Already there'), 'Backlog');
+    const { taskStore: opened } = openBoard(tmpDir, { loadAllStates: false });
+
+    // Act
+    opened.createTask(plainTask('New'), 'Backlog');
+
+    // Assert
+    expect(allTitles()).toEqual(['New', 'Already there']);
+  });
+
+  it('forgets a task that could not be written, so the next change is not refused too', () => {
+    // Arrange
+    const refused = () =>
+      taskStore.createTask({ ...plainTask('Bad'), description: 'a\n---\nb' }, 'Backlog');
+    expect(refused).toThrow(/end the task section/);
+
+    // Act
+    taskStore.createTask(plainTask('Good'), 'Backlog');
+
+    // Assert
+    expect(allTitles()).toEqual(['Good']);
+  });
+
+  // The defaults have another prefix and other states, so writing with them would damage the board.
+  it.each([
+    ['is empty', ''],
+    ['holds a merge conflict', '<<<<<<< HEAD\n{"nextId": 5}\n'],
+  ])('refuses to change the board while config.json %s', (_case, content) => {
+    // Arrange
+    fs.writeFileSync(path.join(tmpDir, 'config.json'), content);
+
+    // Act
+    const create = () => openBoard(tmpDir).taskStore.createTask(plainTask('New'), 'Backlog');
+
+    // Assert
+    expect(create).toThrow(/config\.json/);
+    expect(fs.readFileSync(path.join(tmpDir, 'config.json'), 'utf8')).toBe(content);
+    expect(allTitles()).toEqual([]);
+  });
+
   describe('recordRun', () => {
     it('stamps the last run and puts the result first in the history', () => {
       // Arrange
@@ -434,6 +554,20 @@ describe('TaskStore', () => {
       expect(taskStore.recordRun('TASK-999', 'ok')).toBeNull();
     });
   });
+
+  function plainTask(title: string) {
+    return { title, priority: Priority.P2, tags: [], description: '' };
+  }
+
+  function allTitles() {
+    const states = [...openBoard(tmpDir).taskStore.getAllTasks().values()];
+    return states.flat().map((task) => task.title);
+  }
+
+  function saveInEditor(fileName: string, from: string, to: string) {
+    const filePath = path.join(tmpDir, fileName);
+    fs.writeFileSync(filePath, fs.readFileSync(filePath, 'utf8').replace(from, to));
+  }
 
   function recurring() {
     return taskStore.createTask(
