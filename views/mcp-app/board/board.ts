@@ -281,14 +281,23 @@ function wireCardClicks(): void {
 }
 
 async function moveTask(taskId: string, targetState: string): Promise<void> {
+  const refusal = await requestMove(taskId, targetState);
+  await refreshBoard();
+  if (refusal) {
+    const banner = `<div class="error-banner" role="alert">${escapeHtml(refusal)}</div>`;
+    root.insertAdjacentHTML('afterbegin', banner);
+  }
+}
+
+async function requestMove(taskId: string, targetState: string): Promise<string | null> {
   try {
-    await app.callServerTool({
+    const result = await app.callServerTool({
       name: 'taskplanner_move',
       arguments: withWorkspaceRoot({ task_id: taskId, target_state: targetState }),
     });
-    await refreshBoard();
+    return result.isError ? extractText(result) || `${taskId} was not moved.` : null;
   } catch (err) {
-    renderError(`Move failed: ${(err as Error).message ?? String(err)}`);
+    return `${taskId} was not moved: ${(err as Error).message ?? String(err)}`;
   }
 }
 

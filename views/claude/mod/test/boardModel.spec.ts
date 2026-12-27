@@ -353,6 +353,7 @@ describe('shouldRefreshAfterTool', () => {
       shouldRefreshAfterTool('mcp__plugin_taskplanner_taskplanner__taskplanner_create', {}),
     ).toBe(true);
     expect(shouldRefreshAfterTool('mcp__taskplanner__taskplanner_update', {})).toBe(true);
+    expect(shouldRefreshAfterTool('mcp__taskplanner__taskplanner_record_run', {})).toBe(true);
   });
 
   it('ignores TaskPlanner reads', () => {

@@ -28,6 +28,22 @@ describe('withBoardLock', () => {
     expect(fs.readdirSync(tasksDir)).toEqual([]);
   });
 
+  // exFAT and some network drives.
+  it('works on a file system without hard links', () => {
+    // Arrange
+    const link = () => {
+      throw Object.assign(new Error('EPERM'), { code: 'EPERM' });
+    };
+    const readOwner = () => JSON.parse(fs.readFileSync(lockPath, 'utf8'));
+
+    // Act
+    const owner = withBoardLock(tasksDir, readOwner, { link });
+
+    // Assert
+    expect(owner.pid).toBe(process.pid);
+    expect(fs.readdirSync(tasksDir)).toEqual([]);
+  });
+
   it('gives the lock back when the change fails', () => {
     const failing = () =>
       withBoardLock(tasksDir, () => {
@@ -58,7 +74,7 @@ describe('withBoardLock', () => {
     fs.utimesSync(lockPath, new Date(0), new Date(0));
 
     // Act
-    const change = () => withBoardLock(tasksDir, () => 'written', SHORT_WAIT_MS);
+    const change = () => withBoardLock(tasksDir, () => 'written', { timeoutMs: SHORT_WAIT_MS });
 
     // Assert
     expect(change).toThrow(LOCK_FILE);
@@ -68,7 +84,9 @@ describe('withBoardLock', () => {
   it('refuses to write when the lock does not say whose it is', () => {
     fs.writeFileSync(lockPath, '');
 
-    expect(() => withBoardLock(tasksDir, () => 'written', SHORT_WAIT_MS)).toThrow(LOCK_FILE);
+    expect(() => withBoardLock(tasksDir, () => 'written', { timeoutMs: SHORT_WAIT_MS })).toThrow(
+      LOCK_FILE,
+    );
     expect(fs.existsSync(lockPath)).toBe(true);
   });
 
@@ -78,7 +96,7 @@ describe('withBoardLock', () => {
     fs.writeFileSync(lockPath, JSON.stringify({ pid, host: THIS_HOST, token: 'dead' }));
 
     // Act
-    const result = withBoardLock(tasksDir, () => 'written', SHORT_WAIT_MS);
+    const result = withBoardLock(tasksDir, () => 'written', { timeoutMs: SHORT_WAIT_MS });
 
     // Assert
     expect(result).toBe('written');

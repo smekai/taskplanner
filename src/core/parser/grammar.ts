@@ -64,6 +64,10 @@ export function containsRunsHeading(text: string): boolean {
   return text.split(LINE_BREAK).some(isRunsHeadingLine);
 }
 
+export function containsPlanHeading(text: string): boolean {
+  return text.split(LINE_BREAK).some(isPlanHeadingLine);
+}
+
 export function endsTaskSection(text: string): boolean {
   return text
     .trim()

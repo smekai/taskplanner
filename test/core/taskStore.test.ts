@@ -439,6 +439,32 @@ describe('TaskStore', () => {
     });
   });
 
+  // Read back, the description would end at the heading and the two plans would become one.
+  it('refuses a description with a plan of its own for a task that has a plan', () => {
+    // Arrange
+    taskStore.createTask({ ...plainTask('Task'), plan: 'The plan.' }, 'Backlog');
+
+    // Act
+    const update = () =>
+      taskStore.updateTask('TASK-001', { description: 'Text.\n### Plan\nOther.' });
+
+    // Assert
+    expect(update).toThrow(/### Plan/);
+    expect(openBoard(tmpDir).taskStore.findTask('TASK-001')?.task.plan).toBe('The plan.');
+  });
+
+  it('takes the plan from the description of a task that has none', () => {
+    taskStore.createTask(
+      { ...plainTask('Task'), description: 'Text.\n\n### Plan\n\nSteps.' },
+      'Backlog',
+    );
+
+    expect(openBoard(tmpDir).taskStore.findTask('TASK-001')?.task).toMatchObject({
+      description: 'Text.',
+      plan: 'Steps.',
+    });
+  });
+
   describe('recurring tasks and states', () => {
     it.each([
       ['a task without a schedule into Recurring', undefined, 'Backlog', 'Recurring'],

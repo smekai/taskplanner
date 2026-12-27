@@ -14,7 +14,7 @@ export const COMPLETED_STATES = COMPLETED_STATE_NAMES;
 export const BOARD_FILE_PATTERN = /^(.+\.md|config\.json)$/;
 
 const DEFAULT_TAB_ORDER = [IN_PROGRESS_STATE, NEXT_STATE, BACKLOG_STATE];
-const TASKPLANNER_WRITE_TOOL = /__taskplanner_(create|move|update)$/;
+const TASKPLANNER_WRITE_TOOL = /__taskplanner_(create|move|update|record_run)$/;
 const TASK_ID_IN_TEXT = /\b([A-Z][A-Z0-9]*-\d+)\b/;
 export const PRIORITIES: readonly string[] = ['P0', 'P1', 'P2', 'P3', 'P4'];
 export const DEFAULT_NEW_PRIORITY = 'P2';

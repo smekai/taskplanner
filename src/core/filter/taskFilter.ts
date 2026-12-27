@@ -39,7 +39,7 @@ function taskToViewItem(task: Task, stateName: string, now: Date): TaskViewItem 
   };
 }
 
-function matchesQuery(task: Task, query: string): boolean {
+export function matchesQuery(task: Task, query: string): boolean {
   const q = query.toLowerCase();
   return (
     task.id.toLowerCase().includes(q) ||

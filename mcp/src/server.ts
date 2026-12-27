@@ -14,7 +14,8 @@ import { ParseIssue } from '../../src/core/model/parseResult.js';
 import { buildBoardViewModel } from '../../src/core/view/boardViewModel.js';
 import { renderBoardDigest } from '../../src/core/ai/boardDigest.js';
 import { openBoard } from '../../src/core/store/openBoard.js';
-import { isWaiting } from '../../src/core/util/time.js';
+import { matchesQuery } from '../../src/core/filter/taskFilter.js';
+import { isWaiting, parseTimestamp } from '../../src/core/util/time.js';
 import { isValidCron } from '../../src/core/util/cron.js';
 import { fallbackRoots, findTasksDirFor, findTasksDirInAnyOf } from './boardLocation.js';
 
@@ -142,11 +143,18 @@ function withRecentRuns(task: Task): Task {
 const REPEATS_FORMAT =
   'a 5-field cron expression in UTC (minute hour day-of-month month day-of-week), such as "0 7 * * *", or one of @hourly, @daily, @weekly, @monthly, @yearly';
 
-function invalidRepeats(repeats: string) {
-  return {
-    content: [{ type: 'text' as const, text: `Repeats "${repeats}" is not ${REPEATS_FORMAT}.` }],
-    isError: true,
-  };
+function refusal(text: string) {
+  return { content: [{ type: 'text' as const, text }], isError: true };
+}
+
+function invalidField(repeats: string | undefined, waitingUntil: string | undefined) {
+  if (repeats && !isValidCron(repeats)) {
+    return refusal(`Repeats "${repeats}" is not ${REPEATS_FORMAT}.`);
+  }
+  if (waitingUntil && !parseTimestamp(waitingUntil)) {
+    return refusal(`Waiting until "${waitingUntil}" is not a date such as 2026-12-31.`);
+  }
+  return undefined;
 }
 
 const REPEATS_INPUT_DESCRIPTION = `Schedule that makes this a recurring task: ${REPEATS_FORMAT}. A recurring task never moves to Done; record each run with taskplanner_record_run.`;
@@ -190,7 +198,7 @@ const WORKSPACE_ROOT_INPUT = z
 
 const server = new McpServer({
   name: 'taskplanner',
-  version: '3.1.31',
+  version: '3.1.32',
 });
 
 server.registerTool(
@@ -239,7 +247,7 @@ server.registerTool(
         .describe(
           'State name to filter by (e.g. "Backlog", "Next", "In Progress", "Done", "Rejected"). Omit for all states.',
         ),
-      query: z.string().optional().describe('Text query to filter tasks by ID, title, or assignee'),
+      query: z.string().optional().describe('Text to look for in the ID, title, assignee, tags or updated date'),
       due: z
         .boolean()
         .optional()
@@ -258,15 +266,7 @@ server.registerTool(
 
     if (state && statesToList.length === 0) {
       const validNames = config.states.map((s) => s.name).join(', ');
-      return {
-        content: [
-          {
-            type: 'text',
-            text: `Unknown state "${state}". Valid states: ${validNames}`,
-          },
-        ],
-        isError: true,
-      };
+      return refusal(`Unknown state "${state}". Valid states: ${validNames}`);
     }
 
     const lines: string[] = [];
@@ -277,13 +277,7 @@ server.registerTool(
       taskStore.ensureStateLoaded(s.name);
       let tasks = taskStore.getTasksByState(s.name);
       if (query) {
-        const q = query.toLowerCase();
-        tasks = tasks.filter(
-          (t) =>
-            t.id.toLowerCase().includes(q) ||
-            t.title.toLowerCase().includes(q) ||
-            (t.assignee && t.assignee.toLowerCase().includes(q)),
-        );
+        tasks = tasks.filter((t) => matchesQuery(t, query));
       }
       if (due) {
         tasks = tasks.filter((t) => isDueWork(t, s.name));
@@ -348,10 +342,7 @@ server.registerTool(
     const { taskStore } = await freshStore(workspace_root);
     const found = taskStore.findTask(task_id);
     if (!found) {
-      return {
-        content: [{ type: 'text', text: `Task "${task_id}" not found.` }],
-        isError: true,
-      };
+      return refusal(`Task "${task_id}" not found.`);
     }
     const issues = boardIssues(taskStore);
     return {
@@ -406,12 +397,14 @@ server.registerTool(
     state: targetState,
   }) => {
     const schedule = repeats?.trim() || undefined;
-    if (schedule && !isValidCron(schedule)) return invalidRepeats(repeats ?? '');
+    const waitingUntil = waiting_until?.trim() || undefined;
+    const invalid = invalidField(schedule, waitingUntil);
+    if (invalid) return invalid;
 
     const { taskStore, configManager } = await freshStore(workspace_root, false);
     const placement = stateForNewTask(configManager.get().states, targetState, schedule);
     if ('error' in placement) {
-      return { content: [{ type: 'text', text: placement.error }], isError: true };
+      return refusal(placement.error);
     }
     const validState = placement.state;
 
@@ -424,7 +417,7 @@ server.registerTool(
         tags: tags || [],
         assignee,
         epic,
-        waitingUntil: waiting_until,
+        waitingUntil,
         ...(schedule ? { repeats: schedule } : {}),
       },
       validState.name,
@@ -461,18 +454,12 @@ server.registerTool(
       .get()
       .states.find((s) => s.name.toLowerCase() === target_state.toLowerCase());
     if (!validState) {
-      return {
-        content: [{ type: 'text', text: `Unknown state "${target_state}".` }],
-        isError: true,
-      };
+      return refusal(`Unknown state "${target_state}".`);
     }
 
     const result = taskStore.moveTask(task_id, validState.name);
     if (!result) {
-      return {
-        content: [{ type: 'text', text: `Task "${task_id}" not found.` }],
-        isError: true,
-      };
+      return refusal(`Task "${task_id}" not found.`);
     }
 
     return {
@@ -503,7 +490,7 @@ server.registerTool(
       waiting_until: z
         .string()
         .optional()
-        .describe('New ISO date (YYYY-MM-DD) before which this task cannot be started'),
+        .describe('New ISO date (YYYY-MM-DD) before which this task cannot be started; an empty string removes it'),
       repeats: z
         .string()
         .optional()
@@ -528,7 +515,9 @@ server.registerTool(
     plan,
   }) => {
     const schedule = repeats?.trim();
-    if (schedule && !isValidCron(schedule)) return invalidRepeats(repeats ?? '');
+    const waitingUntil = waiting_until?.trim();
+    const invalid = invalidField(schedule, waitingUntil);
+    if (invalid) return invalid;
 
     const { taskStore } = await freshStore(workspace_root);
     const existing = taskStore.findTask(task_id);
@@ -539,16 +528,13 @@ server.registerTool(
     if (tags !== undefined) updates.tags = tags;
     if (assignee !== undefined) updates.assignee = assignee;
     if (epic !== undefined) updates.epic = epic;
-    if (waiting_until !== undefined) updates.waitingUntil = waiting_until;
+    if (waitingUntil !== undefined) updates.waitingUntil = waitingUntil || undefined;
     if (schedule !== undefined) updates.repeats = schedule || undefined;
     if (plan !== undefined) updates.plan = plan;
 
     const result = taskStore.updateTask(task_id, updates);
     if (!result) {
-      return {
-        content: [{ type: 'text', text: `Task "${task_id}" not found.` }],
-        isError: true,
-      };
+      return refusal(`Task "${task_id}" not found.`);
     }
 
     return {
@@ -589,21 +575,12 @@ server.registerTool(
     const { taskStore, fileStore } = await freshStore(workspace_root);
     const found = taskStore.findTask(task_id);
     if (!found) {
-      return {
-        content: [{ type: 'text', text: `Task "${task_id}" not found.` }],
-        isError: true,
-      };
+      return refusal(`Task "${task_id}" not found.`);
     }
     if (!found.task.repeats) {
-      return {
-        content: [
-          {
-            type: 'text',
-            text: `${found.task.id} has no schedule, so it has no runs to record. Give it one with taskplanner_update (repeats), or finish it with taskplanner_move.`,
-          },
-        ],
-        isError: true,
-      };
+      return refusal(
+        `${found.task.id} has no schedule, so it has no runs to record. Give it one with taskplanner_update (repeats), or finish it with taskplanner_move.`,
+      );
     }
 
     const recorded = taskStore.recordRun(found.task.id, result ?? '') ?? found.task;

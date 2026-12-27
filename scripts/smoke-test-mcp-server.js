@@ -551,6 +551,8 @@ async function checkRecurring(serverPath, installDir, tempRoot) {
   await withServer({ args: [serverPath], cwd: installDir, label: 'recurring' }, async (c) => {
     const refused = await raw(c, 'create', { title: 'Bad', repeats: 'every morning' });
     expect(refused.isError, 'create accepted "every morning" as a schedule.');
+    const undated = await raw(c, 'create', { title: 'Bad', waiting_until: 'next week' });
+    expect(undated.isError, 'create accepted "next week" as a date.');
     const unscheduled = await raw(c, 'create', { title: 'No schedule', state: 'Recurring' });
     expect(unscheduled.isError, 'create put a task without a schedule into Recurring.');
 
@@ -612,7 +614,13 @@ async function checkRecurring(serverPath, installDir, tempRoot) {
       'list due:true lists a task whose waiting date has not arrived.',
     );
 
-    const plain = await c.callTool(tool('create'), { workspace_root, title: 'One-off' });
+    const plain = await c.callTool(tool('create'), {
+      workspace_root,
+      title: 'One-off',
+      tags: ['searchable'],
+    });
+    const byTag = await c.callTool(tool('list'), { workspace_root, query: 'searchable' });
+    expect(byTag.structuredContent.totalCount === 1, 'list does not search tags.');
     const notRecurring = await raw(c, 'record_run', { task_id: plain.structuredContent.task.id });
     expect(notRecurring.isError, 'record_run accepted a task without a schedule.');
 
