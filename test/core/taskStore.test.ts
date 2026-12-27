@@ -439,6 +439,53 @@ describe('TaskStore', () => {
     });
   });
 
+  describe('recurring tasks and states', () => {
+    it.each([
+      ['a task without a schedule into Recurring', undefined, 'Backlog', 'Recurring'],
+      ['a recurring task into Done', '@daily', 'Recurring', 'Done'],
+      ['a recurring task into In Progress', '@daily', 'Recurring', 'In Progress'],
+    ])('refuses to move %s', (_case, repeats, from, to) => {
+      // Arrange
+      const { id } = taskStore.createTask({ ...plainTask('Task'), repeats }, from);
+
+      // Act
+      const move = () => taskStore.moveTask(id, to);
+
+      // Assert
+      expect(move).toThrow(/schedule/);
+      expect(openBoard(tmpDir).taskStore.findTask(id)?.stateName).toBe(from);
+    });
+
+    it.each([
+      ['Rejected', 'to retire it'],
+      ['Next', 'on a board that kept its recurring tasks there before Recurring existed'],
+    ])('moves a recurring task to %s, %s', (to) => {
+      const { id } = recurring();
+
+      expect(taskStore.moveTask(id, to)?.id).toBe(id);
+    });
+
+    it('refuses to create a task without a schedule in Recurring', () => {
+      expect(() => taskStore.createTask(plainTask('Task'), 'Recurring')).toThrow(/schedule/);
+    });
+
+    // Boards written before the rule may already hold such a task.
+    it('still reorders a task that is already where it should not be', () => {
+      // Arrange
+      fs.writeFileSync(
+        path.join(tmpDir, 'RECURRING.md'),
+        '# Recurring\n\n## TASK-001: A\n**Priority:** P2\n\n---\n\n## TASK-002: B\n**Priority:** P2\n\n---\n',
+      );
+      taskStore.reload();
+
+      // Act
+      taskStore.moveTask('TASK-002', 'Recurring', 0);
+
+      // Assert
+      expect(allTitles()).toEqual(['B', 'A']);
+    });
+  });
+
   describe('fixDuplicates', () => {
     beforeEach(() => {
       taskStore.createTask(plainTask('Copied'), 'Backlog');

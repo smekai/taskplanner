@@ -1,6 +1,6 @@
 import * as vscode from 'vscode';
 import { Task, Priority } from '../../../../../src/core/model/task.js';
-import { TaskState } from '../../../../../src/core/model/state.js';
+import { TaskState, placementRefusal } from '../../../../../src/core/model/state.js';
 import { getWebviewHtml } from './webviewHelper.js';
 import { scriptJson } from './scriptJson.js';
 import { escapeAttr, escapeHtml } from './htmlEscape.js';
@@ -21,6 +21,7 @@ export function taskDetailHtml({
   parseWarningBanner,
 }: TaskDetailPage): string {
   const stateItems = states
+    .filter((s) => s.name === stateName || !placementRefusal(task, s.name))
     .map(
       (s) =>
         `<div class="popup-item${s.name === stateName ? ' active' : ''}" data-value="${escapeAttr(s.name)}">${escapeHtml(s.name)}</div>`,

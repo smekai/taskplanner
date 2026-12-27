@@ -649,7 +649,7 @@ async function onPress(
   next: Next<UiPressEvent, UiPressResult>,
 ): Promise<UiPressResult> {
   if (!isOwnPlugin(e.plugin)) return next(e);
-  const action = pressAction(e.element, board, detail?.state ?? null);
+  const action = pressAction(e.element, board, detail);
   if (!action) return next(e);
   await runPress($, action);
   return { element: e.element };

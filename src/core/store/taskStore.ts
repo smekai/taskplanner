@@ -1,5 +1,5 @@
 import { Task } from '../model/task.js';
-import { COMPLETED_STATE_NAMES, STATE_NAMES, TaskState } from '../model/state.js';
+import { COMPLETED_STATE_NAMES, STATE_NAMES, TaskState, placementRefusal } from '../model/state.js';
 import { TaskPlannerConfig } from '../model/config.js';
 import { BoardSegment, ParseIssue, ParseResult } from '../model/parseResult.js';
 import { ConfigManager } from '../config/configManager.js';
@@ -38,6 +38,11 @@ const CHANGE_ATTEMPTS = 3;
 interface StateTasks {
   state: TaskState;
   tasks: Task[];
+}
+
+function assertCanBeIn(stateName: string, task: { repeats?: string }): void {
+  const refusal = placementRefusal(task, stateName);
+  if (refusal) throw new Error(refusal);
 }
 
 export function isDeferredStateName(stateName: string): boolean {
@@ -443,6 +448,7 @@ export class TaskStore {
     if (!state) {
       throw new Error(`Unknown state: ${stateName}`);
     }
+    assertCanBeIn(stateName, task);
     return this.change(() => {
       this.loadForChange(stateName);
       this.syncCounter();
@@ -472,6 +478,7 @@ export class TaskStore {
 
     const targetState = this.findState(targetStateName);
     if (!targetState) return null;
+    if (found.stateName !== targetStateName) assertCanBeIn(targetStateName, found.task);
     this.loadForChange(targetStateName);
 
     if (targetIndex !== undefined && found.stateName === targetStateName) {

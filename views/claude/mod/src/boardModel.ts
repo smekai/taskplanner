@@ -1,6 +1,11 @@
 import type { StateViewData } from '../../../../src/core/model/messages.js';
 import type { McpToolResult } from './modApi.js';
-import { COMPLETED_STATE_NAMES, STATE_NAMES } from '../../../../src/core/model/state.js';
+import {
+  COMPLETED_STATE_NAMES,
+  STATE_NAMES,
+  placementRefusal,
+  takesNewTasks,
+} from '../../../../src/core/model/state.js';
 
 export const IN_PROGRESS_STATE = STATE_NAMES.inProgress;
 export const NEXT_STATE = STATE_NAMES.next;
@@ -152,8 +157,12 @@ export function isCompletedState(name: string | null): boolean {
   return name !== null && COMPLETED_STATES.includes(name);
 }
 
-export function moveTargets(board: BoardSnapshot, currentState: string): string[] {
-  return board.states.map((state) => state.name).filter((name) => name !== currentState);
+export type OpenTask = Pick<TaskDetail, 'state' | 'repeats'>;
+
+export function moveTargets(board: BoardSnapshot, task: OpenTask): string[] {
+  return board.states
+    .map((state) => state.name)
+    .filter((name) => name !== task.state && !placementRefusal(task, name));
 }
 
 function stateKeyPart(board: BoardSnapshot, name: string): string {
@@ -220,7 +229,7 @@ const FIXED_PRESSES: ReadonlyMap<string, PressAction> = new Map<string, PressAct
 export function pressAction(
   key: string,
   board: BoardSnapshot | null,
-  openState: string | null,
+  openTask: OpenTask | null,
 ): PressAction | null {
   const fixed = FIXED_PRESSES.get(key);
   if (fixed) return fixed;
@@ -229,16 +238,12 @@ export function pressAction(
   if (tab) return { kind: 'tab', state: tab.name };
   const holder = board.states.find((state) => state.tasks.some((task) => taskKey(task.id) === key));
   if (holder) return { kind: 'open', id: key.slice(taskKey('').length), state: holder.name };
-  const target = openState ? moveTargetForKey(board, openState, key) : null;
+  const target = openTask ? moveTargetForKey(board, openTask, key) : null;
   return target ? { kind: 'move', target } : null;
 }
 
-export function moveTargetForKey(
-  board: BoardSnapshot,
-  currentState: string,
-  key: string,
-): string | null {
-  return moveTargets(board, currentState).find((target) => moveKey(board, target) === key) ?? null;
+export function moveTargetForKey(board: BoardSnapshot, task: OpenTask, key: string): string | null {
+  return moveTargets(board, task).find((target) => moveKey(board, target) === key) ?? null;
 }
 
 export function shouldRefreshAfterTool(tool: string, input: Record<string, unknown>): boolean {
@@ -290,8 +295,7 @@ export function describeError(message: string): ErrorSummary {
 }
 
 export function newTaskStates(board: BoardSnapshot | null): string[] {
-  const names = board?.states.map((state) => state.name) ?? [];
-  return names.filter((name) => !isCompletedState(name) && name !== STATE_NAMES.recurring);
+  return (board?.states.map((state) => state.name) ?? []).filter(takesNewTasks);
 }
 
 export function startDraft(board: BoardSnapshot | null): TaskDraft {

@@ -190,7 +190,7 @@ const WORKSPACE_ROOT_INPUT = z
 
 const server = new McpServer({
   name: 'taskplanner',
-  version: '3.1.29',
+  version: '3.1.30',
 });
 
 server.registerTool(

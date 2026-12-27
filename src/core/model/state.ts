@@ -45,6 +45,25 @@ export function isDueWork(
   );
 }
 
+const STATES_CLOSED_TO_RECURRING: readonly string[] = [STATE_NAMES.inProgress, STATE_NAMES.done];
+
+export function placementRefusal(
+  task: { repeats?: string },
+  stateName: string,
+): string | undefined {
+  if (stateName === RECURRING_STATE_NAME && !task.repeats) {
+    return `A task in ${RECURRING_STATE_NAME} needs a schedule: set repeats, a cron expression in UTC such as "0 7 * * *".`;
+  }
+  if (task.repeats && STATES_CLOSED_TO_RECURRING.includes(stateName)) {
+    return `A recurring task never goes to ${stateName}: record each run instead. To end it, remove its schedule first, or move it to ${STATE_NAMES.rejected}.`;
+  }
+  return undefined;
+}
+
+export function takesNewTasks(stateName: string): boolean {
+  return !isCompletedStateName(stateName) && placementRefusal({}, stateName) === undefined;
+}
+
 export const NEW_TASK_STATE_NAME = STATE_NAMES.backlog;
 
 export type NewTaskState = { state: TaskState } | { error: string };
@@ -61,10 +80,6 @@ export function stateForNewTask(
     : byName(NEW_TASK_STATE_NAME);
   const state = requested ? byName(requested) : fallback;
   if (!state) return { error: `Unknown state "${requested ?? NEW_TASK_STATE_NAME}".` };
-  if (state.name === RECURRING_STATE_NAME && !repeats) {
-    return {
-      error: `A task in ${RECURRING_STATE_NAME} needs a schedule: pass repeats, a cron expression in UTC such as "0 7 * * *".`,
-    };
-  }
-  return { state };
+  const refusal = placementRefusal({ repeats }, state.name);
+  return refusal ? { error: refusal } : { state };
 }

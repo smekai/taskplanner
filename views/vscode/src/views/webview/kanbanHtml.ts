@@ -5,7 +5,11 @@ import {
   StateViewData,
   TaskViewItem,
 } from '../../../../../src/core/model/messages.js';
-import { COMPLETED_STATE_NAMES, STATE_NAMES } from '../../../../../src/core/model/state.js';
+import {
+  COMPLETED_STATE_NAMES,
+  STATE_NAMES,
+  takesNewTasks,
+} from '../../../../../src/core/model/state.js';
 import { getWebviewHtml } from './webviewHelper.js';
 import { escapeAttr, escapeHtml } from './htmlEscape.js';
 
@@ -665,6 +669,9 @@ function standardColumn(state: StateViewData, columnKey: string, title = state.n
     ? `<div class="show-more" data-action="showAll" data-state-name="${state.name}">Showing ${state.tasks.length} of ${state.totalCount} — Show all</div>`
     : '';
   const empty = state.tasks.length === 0 ? '<div class="empty-state">No tasks</div>' : '';
+  const addButton = takesNewTasks(state.name)
+    ? `<button class="add-btn" data-action="addTask" data-state-name="${escapeAttr(state.name)}" title="Add task to ${escapeAttr(state.name)}">+</button>`
+    : '';
 
   return `
       <div class="kanban-column" data-state-name="${state.name}" data-column-key="${columnKey}">
@@ -672,7 +679,7 @@ function standardColumn(state: StateViewData, columnKey: string, title = state.n
           <span class="column-title">${title}</span>
           <div class="column-header-right">
             <span class="count-badge">${state.totalCount}</span>
-            <button class="add-btn" data-action="addTask" data-state-name="${state.name}" title="Add task to ${state.name}">+</button>
+            ${addButton}
             <span class="column-collapse-indicator" data-column-title="${escapeAttr(title)}" data-column-count="${state.totalCount}" aria-expanded="true"><span class="column-collapse-chevron">▾</span><span class="column-collapse-label">${escapeHtml(title)} <span class="column-collapse-count">(${state.totalCount})</span></span></span>
           </div>
         </div>

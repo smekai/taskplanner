@@ -201,6 +201,19 @@ function isCompletedStateName(name) {
 function isDueWork(task, stateName, now = /* @__PURE__ */ new Date()) {
   return !isCompletedStateName(stateName) && !isWaiting(task.waitingUntil, now) && isDue(task.repeats, task.lastRun, now);
 }
+var STATES_CLOSED_TO_RECURRING = [STATE_NAMES.inProgress, STATE_NAMES.done];
+function placementRefusal(task, stateName) {
+  if (stateName === RECURRING_STATE_NAME && !task.repeats) {
+    return `A task in ${RECURRING_STATE_NAME} needs a schedule: set repeats, a cron expression in UTC such as "0 7 * * *".`;
+  }
+  if (task.repeats && STATES_CLOSED_TO_RECURRING.includes(stateName)) {
+    return `A recurring task never goes to ${stateName}: record each run instead. To end it, remove its schedule first, or move it to ${STATE_NAMES.rejected}.`;
+  }
+  return void 0;
+}
+function takesNewTasks(stateName) {
+  return !isCompletedStateName(stateName) && placementRefusal({}, stateName) === void 0;
+}
 var NEW_TASK_STATE_NAME = STATE_NAMES.backlog;
 
 // views/claude/mod/src/boardModel.ts
@@ -299,8 +312,8 @@ function pickTab(board2, current) {
 function isCompletedState(name) {
   return name !== null && COMPLETED_STATES.includes(name);
 }
-function moveTargets(board2, currentState) {
-  return board2.states.map((state) => state.name).filter((name) => name !== currentState);
+function moveTargets(board2, task) {
+  return board2.states.map((state) => state.name).filter((name) => name !== task.state && !placementRefusal(task, name));
 }
 function stateKeyPart(board2, name) {
   const part = slug(name);
@@ -338,7 +351,7 @@ var FIXED_PRESSES = /* @__PURE__ */ new Map([
   ["taskplanner-set-up-hide", { kind: "confirmDismiss" }],
   ["taskplanner-set-up-keep", { kind: "cancelDismiss" }]
 ]);
-function pressAction(key, board2, openState) {
+function pressAction(key, board2, openTask2) {
   const fixed = FIXED_PRESSES.get(key);
   if (fixed) return fixed;
   if (!board2) return null;
@@ -346,11 +359,11 @@ function pressAction(key, board2, openState) {
   if (tab) return { kind: "tab", state: tab.name };
   const holder = board2.states.find((state) => state.tasks.some((task) => taskKey(task.id) === key));
   if (holder) return { kind: "open", id: key.slice(taskKey("").length), state: holder.name };
-  const target = openState ? moveTargetForKey(board2, openState, key) : null;
+  const target = openTask2 ? moveTargetForKey(board2, openTask2, key) : null;
   return target ? { kind: "move", target } : null;
 }
-function moveTargetForKey(board2, currentState, key) {
-  return moveTargets(board2, currentState).find((target) => moveKey(board2, target) === key) ?? null;
+function moveTargetForKey(board2, task, key) {
+  return moveTargets(board2, task).find((target) => moveKey(board2, target) === key) ?? null;
 }
 function shouldRefreshAfterTool(tool, input) {
   if (TASKPLANNER_WRITE_TOOL.test(tool)) return true;
@@ -395,8 +408,7 @@ function describeError(message) {
   return { title: "Something went wrong with the board.", detail: message };
 }
 function newTaskStates(board2) {
-  const names = board2?.states.map((state) => state.name) ?? [];
-  return names.filter((name) => !isCompletedState(name) && name !== STATE_NAMES.recurring);
+  return (board2?.states.map((state) => state.name) ?? []).filter(takesNewTasks);
 }
 function startDraft(board2) {
   const states = newTaskStates(board2);
@@ -1287,8 +1299,8 @@ function detailHeading(style, detail2) {
     style.el.Box({ flexDirection: "row", columnGap: 1, children: chips })
   ];
 }
-function moveButtons(style, board2, state) {
-  return moveTargets(board2, state).map(
+function moveButtons(style, board2, detail2) {
+  return moveTargets(board2, detail2).map(
     (target, index) => style.el.Button({
       key: moveKey(board2, target),
       label: target,
@@ -1331,7 +1343,7 @@ function detailView(style, board2, detail2, canAct) {
       })
     );
   }
-  const moves = board2 && canAct ? moveButtons(style, board2, detail2.state) : [];
+  const moves = board2 && canAct ? moveButtons(style, board2, detail2) : [];
   const moveSection = moves.length === 0 ? [] : [
     style.el.Box({
       flexDirection: "column",
@@ -2056,7 +2068,7 @@ function assertNever(value) {
 }
 async function onPress($, e, next) {
   if (!isOwnPlugin(e.plugin)) return next(e);
-  const action = pressAction(e.element, board, detail?.state ?? null);
+  const action = pressAction(e.element, board, detail);
   if (!action) return next(e);
   await runPress($, action);
   return { element: e.element };

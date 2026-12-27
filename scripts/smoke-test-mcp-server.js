@@ -590,13 +590,15 @@ async function checkRecurring(serverPath, installDir, tempRoot) {
       title: 'Stopped watch',
       repeats: '@daily',
     });
-    await c.callTool(tool('move'), {
-      workspace_root,
-      task_id: stopped.structuredContent.task.id,
-      target_state: 'Done',
-    });
-    const dueWithDone = await c.callTool(tool('list'), { workspace_root, due: true });
-    expect(dueWithDone.structuredContent.totalCount === 0, 'list due:true counts a task in Done.');
+    const task_id = stopped.structuredContent.task.id;
+    const finished = await raw(c, 'move', { task_id, target_state: 'Done' });
+    expect(finished.isError, 'move put a recurring task into Done.');
+    await c.callTool(tool('move'), { workspace_root, task_id, target_state: 'Rejected' });
+    const dueWithRejected = await c.callTool(tool('list'), { workspace_root, due: true });
+    expect(
+      dueWithRejected.structuredContent.totalCount === 0,
+      'list due:true counts a task in Rejected.',
+    );
 
     await c.callTool(tool('create'), {
       workspace_root,
