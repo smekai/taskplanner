@@ -13,10 +13,11 @@ const PROMPT =
   'editing the task markdown by hand.';
 
 const REFUSED_REASONS = {
-  [MCP_CONFIG_FILE]: 'could not be parsed, so it was left untouched. Fix or remove it and try again.',
+  [MCP_CONFIG_FILE]:
+    'could not be parsed, so it was left untouched. Fix or remove it and try again.',
   [CODEX_CONFIG_FILE]:
-    'defines MCP servers in a form that cannot be extended safely, so it was left untouched. ' +
-    'If it has no taskplanner server yet, add one there by hand.',
+    'is not valid TOML, or defines MCP servers in a form that cannot be extended, so it was left ' +
+    'untouched. Fix it, or add the taskplanner server there by hand.',
 };
 
 function report(fileName: keyof typeof REFUSED_REASONS, result: McpConfigWriteResult): boolean {

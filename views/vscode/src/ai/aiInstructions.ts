@@ -1,3 +1,4 @@
+import { parse, TomlError } from 'smol-toml';
 import { TaskPlannerConfig } from '../../../../src/core/model/config.js';
 
 const MARKER_START = '<!-- TASKPLANNER:START -->';
@@ -227,15 +228,23 @@ export function upsertMcpServerConfig(existingContent: string): string | null {
 
 export const CODEX_CONFIG_FILE = '.codex/config.toml';
 
-const TASKPLANNER_TABLE_RE = /^\[mcp_servers\.taskplanner[\].]/;
-const INLINE_SERVERS_RE = /^(mcp_servers|taskplanner)[=.]/;
+function definesTaskPlannerServer(codexConfig: string): boolean {
+  const servers = parse(codexConfig, { integersAsBigInt: 'asNeeded' }).mcp_servers;
+  return typeof servers === 'object' && Object.hasOwn(servers, 'taskplanner');
+}
 
 export function addCodexMcpServer(existingContent: string): string | null {
-  const lines = existingContent.split(/\r?\n/).map((line) => line.replace(/["'\s]/g, ''));
-  if (lines.some((line) => TASKPLANNER_TABLE_RE.test(line))) return existingContent;
-  // WHY: a [mcp_servers.taskplanner] table after an inline table, or after another definition of the same server, is invalid TOML, and Codex does not start with an invalid config.
-  if (lines.some((line) => INLINE_SERVERS_RE.test(line))) return null;
+  try {
+    if (definesTaskPlannerServer(existingContent)) return existingContent;
+    const extended = appendTaskPlannerTable(existingContent);
+    return definesTaskPlannerServer(extended) ? extended : null;
+  } catch (error) {
+    if (error instanceof TomlError) return null;
+    throw error;
+  }
+}
 
+function appendTaskPlannerTable(existingContent: string): string {
   const lineEnding = existingContent.includes('\r\n') ? '\r\n' : '\n';
   const before = existingContent.trimEnd();
   const table = [
