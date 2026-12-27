@@ -159,10 +159,15 @@ export class TaskListViewProvider implements vscode.WebviewViewProvider {
         if (!saved) throw new Error('the task is no longer on the board.');
       }
       if (goBack) this.leaveTask();
+      else this.settleSave(true);
     } catch (error) {
-      void this.view?.webview.postMessage({ type: 'saveFailed', fields: Object.keys(changes) });
+      this.settleSave(false);
       void this.offerToDiscard(taskId, (error as Error).message);
     }
+  }
+
+  private settleSave(isSaved: boolean): void {
+    void this.view?.webview.postMessage({ type: 'saveSettled', isSaved });
   }
 
   private async offerToDiscard(taskId: string, reason: string): Promise<void> {

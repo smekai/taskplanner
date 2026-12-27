@@ -2,7 +2,7 @@
 
 ## TASK-107: Architecture review of the whole solution, and code cleanup
 **Priority:** P1 | **Tags:** core, refactor | **Epic:** 3.2
-**Updated:** 2026-12-27 21:43
+**Updated:** 2026-12-27 22:07
 
 Phase E of TASK-103, before TASK-096 and TASK-062. Asked for by the user on 2026-12-25: check the architecture of the whole solution again, and bring the code in order.
 
@@ -37,6 +37,7 @@ The review (2026-12-27) found that the layering holds, but changing a board was 
 - **Auto-fix duplicates** finds the copies again when it runs. **Archiving** compares content, not IDs.
 - **VS Code** reports a change that could not be saved and keeps the form open; the form sends only the fields the user changed.
 - **Recurring tasks** follow one rule in core (`placementRefusal`) for create and move, and no view offers what it refuses. A recurring task goes neither to Done nor to In Progress, as the instructions already said.
+- **After the review of PR #68:** each file is checked again right before it is replaced, and a move interrupted by an editor is finished without losing the edit. States are read from `config.json` inside the lock. No ID is given out while a file that may use it cannot be read. A lock whose remover died is taken over too. In the VS Code form, Back waits for the pending save.
 - **Build with AI** names the tools instead of cutting and pasting files, and asks for one recorded run of a recurring task.
 
 **Also fixed:** VS Code views keep the scroll position and don't take the focus; the copied webview parts live in `sharedUi.ts`; the MCP board shows why a move was refused; the small findings.

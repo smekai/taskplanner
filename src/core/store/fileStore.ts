@@ -14,7 +14,7 @@ import {
   splitWorkLog,
   type WorkLogEntryDraft,
 } from './archive.js';
-import { writeFileAtomic } from './atomicWrite.js';
+import { retryWhileBusy, writeFileAtomic } from './atomicWrite.js';
 import { withBoardLock } from './boardLock.js';
 import { RunLogFile } from './runLogFile.js';
 
@@ -31,10 +31,16 @@ export class BoardChangedError extends Error {
   }
 }
 
+export class PartlyWrittenError extends BoardChangedError {}
+
 const WORK_LOG_FILE = 'WORK_LOG.md';
 
 function readTextOrEmpty(filePath: string): string {
-  return fs.existsSync(filePath) ? fs.readFileSync(filePath, 'utf-8') : '';
+  return retryWhileBusy(() => (fs.existsSync(filePath) ? fs.readFileSync(filePath, 'utf-8') : ''));
+}
+
+function assertStillHolds(filePath: string, original: string): void {
+  if (readTextOrEmpty(filePath) !== original) throw new BoardChangedError(path.basename(filePath));
 }
 
 export class FileStore {
@@ -64,14 +70,24 @@ export class FileStore {
   }
 
   commitWrites(writes: PreparedWrite[]): void {
-    for (const { filePath, original } of writes) {
-      if (readTextOrEmpty(filePath) !== original) {
-        throw new BoardChangedError(path.basename(filePath));
+    for (const { filePath, original } of writes) assertStillHolds(filePath, original);
+    let hasLandedWrite = false;
+    for (const write of writes.filter(({ isUnchanged }) => !isUnchanged)) {
+      try {
+        this.replaceFile(write);
+      } catch (error) {
+        if (!hasLandedWrite || !(error instanceof BoardChangedError)) throw error;
+        throw new PartlyWrittenError(path.basename(write.filePath));
       }
+      hasLandedWrite = true;
     }
-    for (const write of writes) {
-      if (!write.isUnchanged) writeFileAtomic(write.filePath, write.content);
-    }
+  }
+
+  replaceFile({ filePath, original, content }: Omit<PreparedWrite, 'isUnchanged'>): void {
+    writeFileAtomic(filePath, content, (from, to) => {
+      assertStillHolds(to, original);
+      fs.renameSync(from, to);
+    });
   }
 
   writeState(state: TaskState, tasks: Task[]): void {
@@ -175,8 +191,7 @@ export class FileStore {
   }
 
   replaceWorkLog(original: string, content: string): void {
-    if (this.readWorkLog() !== original) throw new BoardChangedError(WORK_LOG_FILE);
-    this.writeWorkLog(content);
+    this.replaceFile({ filePath: path.join(this.tasksDir, WORK_LOG_FILE), original, content });
   }
 
   writeWorkLog(content: string): void {

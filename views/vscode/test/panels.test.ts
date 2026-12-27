@@ -6,7 +6,7 @@ import { openBoard, OpenedBoard } from '../../../src/core/store/openBoard.js';
 import { Priority } from '../../../src/core/model/task.js';
 import { KanbanPanel } from '../src/views/webview/kanbanPanel.js';
 import { TaskListViewProvider } from '../src/views/webview/taskListPanel.js';
-import { changedFields } from '../src/views/webview/taskForm.js';
+import { FormValues, createTaskForm } from '../src/views/webview/taskForm.js';
 
 type Handler = (message: object) => void;
 
@@ -76,7 +76,7 @@ describe('VS Code panels', () => {
 
       // Assert
       expect(host.showErrorMessage).toHaveBeenCalledOnce();
-      expect(page.posted).toEqual([{ type: 'saveFailed', fields: Object.keys(changes) }]);
+      expect(page.posted).toEqual([{ type: 'saveSettled', isSaved: false }]);
       expect(page.view.webview.html).toContain('id="fieldTitle"');
     });
 
@@ -152,8 +152,78 @@ describe('VS Code panels', () => {
     });
   });
 
-  it('counts a field whose save failed as changed until it is saved', () => {
-    expect(changedFields({ title: 'A' }, { title: 'A', epic: 'B' })).toEqual({ epic: 'B' });
+  // The page runs this code; here it talks to the real panel, whose answers arrive later, as in VS Code.
+  describe('the form and the panel together', () => {
+    let page: FakeWebview;
+    let fields: FormValues;
+    let form: ReturnType<typeof createTaskForm>;
+
+    beforeEach(() => {
+      page = fakeWebview();
+      const provider = new TaskListViewProvider(board.taskStore, board.configManager, () => true);
+      provider.resolveWebviewView(page.view as never, {} as never, {} as never);
+      provider.showTask('TASK-001');
+      fields = { title: 'Task', repeats: '', description: 'Text.' };
+      form = createTaskForm(
+        { ...fields },
+        () => ({ ...fields }),
+        (changes, goBack) => page.send({ type: 'saveTask', taskId: 'TASK-001', changes, goBack }),
+      );
+    });
+
+    it('stays open when Back is pressed before a failing save is answered', () => {
+      // Arrange
+      fields = { ...fields, title: 'New title', repeats: 'every day' };
+      form.save();
+
+      // Act
+      form.save(true);
+      deliverAnswers();
+
+      // Assert
+      expect(page.view.webview.html).toContain('id="fieldTitle"');
+      expect(host.showErrorMessage).toHaveBeenCalledOnce();
+    });
+
+    it('sends the whole draft again after a failure, once the bad field is corrected', () => {
+      // Arrange
+      fields = { ...fields, title: 'New title', repeats: 'every day' };
+      form.save();
+      deliverAnswers();
+
+      // Act
+      fields = { ...fields, repeats: '@daily' };
+      form.save();
+
+      // Assert
+      expect(onDisk()).toMatchObject({ title: 'New title', repeats: '@daily' });
+    });
+
+    it('goes back after the save it was waiting for, with what was typed meanwhile', () => {
+      // Arrange
+      fields = { ...fields, title: 'New title' };
+      form.save();
+      fields = { ...fields, description: 'Typed while saving.' };
+
+      // Act
+      form.save(true);
+      deliverAnswers();
+
+      // Assert
+      expect(page.view.webview.html).not.toContain('id="fieldTitle"');
+      expect(onDisk()).toMatchObject({ title: 'New title', description: 'Typed while saving.' });
+    });
+
+    it('sends nothing when nothing changed', () => {
+      form.save();
+
+      expect(page.posted).toEqual([]);
+    });
+
+    function deliverAnswers() {
+      const answers = page.posted.splice(0) as { isSaved: boolean }[];
+      answers.forEach(({ isSaved }) => form.settle(isSaved));
+    }
   });
 
   function onDisk() {

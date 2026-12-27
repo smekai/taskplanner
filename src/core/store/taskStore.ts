@@ -4,11 +4,11 @@ import { TaskPlannerConfig } from '../model/config.js';
 import { BoardSegment, ParseIssue, ParseResult } from '../model/parseResult.js';
 import { ConfigManager } from '../config/configManager.js';
 import { withBoardLock } from './boardLock.js';
-import { BoardChangedError, FileStore } from './fileStore.js';
+import { BoardChangedError, FileStore, PartlyWrittenError } from './fileStore.js';
 import { IdGenerator } from '../id/idGenerator.js';
 import { detectDuplicates, resolveConflict } from '../validation/duplicateDetector.js';
 import { countTaskHeadings, maxTaskIdNumber, parseTasks, taskIdsIn } from '../parser/taskParser.js';
-import { serializeTask } from '../parser/taskSerializer.js';
+import { sameTask, serializeTask } from '../parser/taskSerializer.js';
 import {
   RUN_LOG_FILE,
   RunEntry,
@@ -38,6 +38,23 @@ const CHANGE_ATTEMPTS = 3;
 interface StateTasks {
   state: TaskState;
   tasks: Task[];
+}
+
+interface TaskFile {
+  fileName: string;
+  read: () => string;
+}
+
+function textForIds({ fileName, read }: TaskFile): string {
+  try {
+    return read();
+  } catch (error) {
+    const { code, message } = error as NodeJS.ErrnoException;
+    if (code === 'EISDIR') return '';
+    throw new Error(
+      `${fileName} could not be read (${message}), and an ID it uses must not be given out again. Nothing was changed; try again.`,
+    );
+  }
 }
 
 function assertCanBeIn(stateName: string, task: { repeats?: string }): void {
@@ -165,7 +182,7 @@ export class TaskStore {
     return withBoardLock(this.configManager.getTasksDir(), () => {
       let attemptsLeft = CHANGE_ATTEMPTS;
       for (;;) {
-        for (const { name } of this.loadedStates()) this.parseStateIntoStore(name);
+        this.refresh();
         attemptsLeft -= 1;
         try {
           return apply();
@@ -174,6 +191,30 @@ export class TaskStore {
         }
       }
     });
+  }
+
+  private refresh(): void {
+    this.refreshConfig();
+    const known = new Set(this.config.states.map(({ name }) => name));
+    for (const stateName of [...this.tasksByState.keys()]) {
+      if (known.has(stateName)) continue;
+      this.tasksByState.delete(stateName);
+      this.deferredUnloadedStates.delete(stateName);
+    }
+    for (const { name } of this.loadedStates()) this.parseStateIntoStore(name);
+  }
+
+  // WHY: a file mtime cannot tell a same-tick write apart, so the config is re-read rather than guarded by one.
+  private refreshConfig(): void {
+    const { idPrefix, nextId } = this.config;
+    this.configManager.load({ persistMigration: false });
+    if (this.configManager.isConfigUnreadable()) {
+      const reasons = this.configManager.getDiagnostics().map(({ message }) => message);
+      throw new Error(`Nothing was changed: ${reasons.join(' ')} Fix config.json and try again.`);
+    }
+    if (idPrefix === this.config.idPrefix && nextId > this.config.nextId) {
+      this.configManager.update({ nextId });
+    }
   }
 
   reloadState(stateName: string): void {
@@ -251,30 +292,33 @@ export class TaskStore {
   }
 
   getMaxTaskIdNumber(): number {
-    const numbers = this.taskFileReaders().map((read) => {
-      try {
-        return maxTaskIdNumber(read(), this.config.idPrefix);
-      } catch {
-        return 0;
-      }
-    });
+    const numbers = this.taskFiles().map((file) =>
+      maxTaskIdNumber(textForIds(file), this.config.idPrefix),
+    );
     return Math.max(0, ...numbers);
   }
 
-  private taskFileReaders(): (() => string)[] {
+  private taskFiles(): TaskFile[] {
     return [
-      ...this.config.states.map((state) => () => this.fileStore.readRawContent(state)),
-      ...this.fileStore
-        .listArchiveFiles()
-        .map((fileName) => () => this.fileStore.readArchiveRaw(fileName)),
+      ...this.config.states.map((state) => ({
+        fileName: state.fileName,
+        read: () => this.fileStore.readRawContent(state),
+      })),
+      ...this.fileStore.listArchiveFiles().map((fileName) => ({
+        fileName,
+        read: () => this.fileStore.readArchiveRaw(fileName),
+      })),
     ];
   }
 
   archiveCompleted(now = new Date()): ArchiveResult {
-    const afterDays = this.config.archiveDoneAfterDays ?? 0;
-    const doneState = this.config.states.find((state) => state.name === STATE_NAMES.done);
-    if (afterDays <= 0 || !doneState) return { archived: 0, files: [] };
-    return this.change(() => this.applyArchive(doneState, afterDays, now));
+    const nothing: ArchiveResult = { archived: 0, files: [] };
+    if (!this.config.archiveDoneAfterDays) return nothing;
+    return this.change(() => {
+      const doneState = this.findState(STATE_NAMES.done);
+      const afterDays = this.config.archiveDoneAfterDays ?? 0;
+      return doneState && afterDays > 0 ? this.applyArchive(doneState, afterDays, now) : nothing;
+    });
   }
 
   private applyArchive(doneState: TaskState, afterDays: number, now: Date): ArchiveResult {
@@ -359,7 +403,7 @@ export class TaskStore {
   }
 
   knownTaskIds(): Set<string> {
-    return new Set(this.taskFileReaders().flatMap((read) => [...taskIdsIn(read())]));
+    return new Set(this.taskFiles().flatMap(({ read }) => [...taskIdsIn(read())]));
   }
 
   findTask(taskId: string): { task: Task; stateName: string } | null {
@@ -372,11 +416,11 @@ export class TaskStore {
     if (hit) {
       return hit;
     }
-    const pending = [...this.deferredUnloadedStates];
+    const pending = this.config.states.filter(({ name }) => !this.isLoaded(name));
     if (pending.length === 0) {
       return null;
     }
-    for (const stateName of pending) {
+    for (const { name: stateName } of pending) {
       this.parseStateIntoStore(stateName);
       hit = this.findInMemory(taskId);
       if (hit) {
@@ -388,24 +432,17 @@ export class TaskStore {
     return null;
   }
 
-  // WHY: a file mtime cannot tell a same-tick write apart, so the counter is re-read rather than guarded by one.
-  private syncCounter(): void {
-    const previous = this.config;
-    this.configManager.load({ persistMigration: false });
-    if (this.configManager.isConfigUnreadable()) {
-      const reasons = this.configManager.getDiagnostics().map(({ message }) => message);
-      throw new Error(`Nothing was changed: ${reasons.join(' ')} Fix config.json and try again.`);
-    }
-    const floor = Math.max(
-      previous.idPrefix === this.config.idPrefix ? previous.nextId : 1,
-      this.getMaxTaskIdNumber() + 1,
-    );
-    this.configManager.reconcileNextId(floor);
+  private commit(...writes: StateTasks[]): void {
+    this.configManager.reconcileNextId(this.highestLoadedId() + 1);
+    this.write(writes);
   }
 
-  private commit(...writes: StateTasks[]): void {
-    this.syncCounter();
-    this.write(writes);
+  private highestLoadedId(): number {
+    const numbers = [...this.tasksByState.values()].flat().map(({ id }) => {
+      const parsed = this.idGenerator.parseId(id);
+      return parsed?.prefix === this.config.idPrefix ? parsed.number : 0;
+    });
+    return Math.max(0, ...numbers);
   }
 
   private write(writes: StateTasks[]): void {
@@ -444,14 +481,14 @@ export class TaskStore {
   }
 
   createTask(task: Omit<Task, 'id'>, stateName: string): Task {
-    const state = this.findState(stateName);
-    if (!state) {
-      throw new Error(`Unknown state: ${stateName}`);
-    }
-    assertCanBeIn(stateName, task);
     return this.change(() => {
+      const state = this.findState(stateName);
+      if (!state) {
+        throw new Error(`Unknown state: ${stateName}`);
+      }
+      assertCanBeIn(stateName, task);
       this.loadForChange(stateName);
-      this.syncCounter();
+      this.configManager.reconcileNextId(this.getMaxTaskIdNumber() + 1);
       const newTask: Task = {
         ...task,
         id: this.idGenerator.next(),
@@ -503,12 +540,35 @@ export class TaskStore {
       this.commit({ state: targetState, tasks: targetTasks });
     } else {
       // WHY: destination first, so a failed second write leaves a duplicate the detector reports rather than no copy at all.
-      this.commit(
-        { state: targetState, tasks: targetTasks },
-        { state: found.state, tasks: sourceTasks },
-      );
+      try {
+        this.commit(
+          { state: targetState, tasks: targetTasks },
+          { state: found.state, tasks: sourceTasks },
+        );
+      } catch (error) {
+        if (!(error instanceof PartlyWrittenError)) throw error;
+        this.removeMovedSource(found.task, found.state, targetState);
+      }
     }
     return withLoggedRuns(moved, this.runLog);
+  }
+
+  private removeMovedSource(moved: Task, source: TaskState, target: TaskState): void {
+    for (let attemptsLeft = CHANGE_ATTEMPTS; attemptsLeft > 0; attemptsLeft--) {
+      for (const { name } of [source, target]) this.parseStateIntoStore(name);
+      const tasks = this.markdownTasks(source.name);
+      const leftCopy = tasks.find(({ id }) => id === moved.id);
+      if (leftCopy && !sameTask(leftCopy, moved)) break;
+      try {
+        this.write([{ state: source, tasks: tasks.filter((task) => task !== leftCopy) }]);
+        return;
+      } catch (error) {
+        if (!(error instanceof BoardChangedError)) throw error;
+      }
+    }
+    throw new Error(
+      `${moved.id} is now in both ${source.fileName} and ${target.fileName}: the first file was edited during the move. Delete the copy you don't need.`,
+    );
   }
 
   deleteTask(taskId: string): boolean {

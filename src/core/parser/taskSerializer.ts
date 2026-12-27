@@ -137,7 +137,7 @@ function sameAttributes(a: Record<string, string> = {}, b: Record<string, string
   return keys.length === Object.keys(b).length && keys.every((key) => a[key] === b[key]);
 }
 
-function sameTask(a: Task, b: Task): boolean {
+export function sameTask(a: Task, b: Task): boolean {
   return (
     a.id === b.id &&
     a.title === b.title &&

@@ -90,13 +90,16 @@ function isTaken(error: unknown): boolean {
   return (error as NodeJS.ErrnoException).code === 'EEXIST';
 }
 
-// WHY: two waiters can both see the dead owner; without the second file the slower one would delete the lock the faster one has just taken.
+// WHY: two waiters can both see the dead owner; without the second file the slower one would delete the lock the faster one has just taken. That file is a lock too, so its owner can die as well and is handled the same way.
 function removeLockOfDeadOwner(lockPath: string, self: LockOwner, link: LinkFile): void {
   const owner = readOwner(lockPath);
   if (!owner || owner.host !== self.host || isAlive(owner.pid)) return;
 
   const breakerPath = `${lockPath}.break`;
-  if (!tryClaim(breakerPath, self, link)) return;
+  if (!tryClaim(breakerPath, self, link)) {
+    removeLockOfDeadOwner(breakerPath, self, link);
+    return;
+  }
   try {
     if (readOwner(lockPath)?.token === owner.token) removeFile(lockPath);
   } finally {

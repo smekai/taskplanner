@@ -552,6 +552,135 @@ describe('TaskStore', () => {
     });
   });
 
+  // An editor takes no lock, so its save can land between the two writes of a move.
+  describe('a move whose source is saved in an editor after the target was written', () => {
+    beforeEach(() => {
+      taskStore.createTask(plainTask('Neighbour'), 'Backlog');
+      taskStore.createTask(plainTask('Moving'), 'Backlog');
+    });
+
+    it('keeps the edit and still leaves one copy of the task', () => {
+      // Arrange
+      afterFirstWriteOf('NEXT.md', () => saveInEditor('BACKLOG.md', 'Neighbour', 'Edited'));
+
+      // Act
+      taskStore.moveTask('TASK-002', 'Next');
+
+      // Assert
+      expect(allTitles()).toEqual(['Edited', 'Moving']);
+      expect(openBoard(tmpDir).taskStore.findTask('TASK-002')?.stateName).toBe('Next');
+    });
+
+    it('keeps both copies and says so when the moving task itself was edited', () => {
+      // Arrange
+      afterFirstWriteOf('NEXT.md', () => saveInEditor('BACKLOG.md', 'Moving', 'Moving, edited'));
+
+      // Act
+      const move = () => taskStore.moveTask('TASK-002', 'Next');
+
+      // Assert
+      expect(move).toThrow(/TASK-002.*BACKLOG\.md.*NEXT\.md/);
+      expect(allTitles()).toEqual(['Moving, edited', 'Neighbour', 'Moving']);
+    });
+  });
+
+  it('gives out no ID while a file that may use it cannot be read', () => {
+    // Arrange
+    const opened = openBoard(tmpDir);
+    vi.spyOn(opened.fileStore, 'listArchiveFiles').mockReturnValue(['DONE-2026.md']);
+    vi.spyOn(opened.fileStore, 'readArchiveRaw').mockImplementation(() => {
+      throw Object.assign(new Error('EBUSY: resource busy'), { code: 'EBUSY' });
+    });
+
+    // Act
+    const create = () => opened.taskStore.createTask(plainTask('New'), 'Backlog');
+
+    // Assert
+    expect(create).toThrow(/DONE-2026\.md/);
+    expect(allTitles()).toEqual([]);
+  });
+
+  it('still updates a task while an archive cannot be read, because no ID is needed', () => {
+    // Arrange
+    taskStore.createTask(plainTask('Task'), 'Backlog');
+    const opened = openBoard(tmpDir);
+    vi.spyOn(opened.fileStore, 'listArchiveFiles').mockReturnValue(['DONE-2026.md']);
+    vi.spyOn(opened.fileStore, 'readArchiveRaw').mockImplementation(() => {
+      throw new Error('EBUSY');
+    });
+
+    // Act
+    opened.taskStore.updateTask('TASK-001', { title: 'Renamed' });
+
+    // Assert
+    expect(allTitles()).toEqual(['Renamed']);
+  });
+
+  describe('a board whose states changed after it was opened', () => {
+    let openedEarlier: TaskStore;
+
+    beforeEach(() => {
+      taskStore.createTask(plainTask('Old'), 'Backlog');
+      openedEarlier = openBoard(tmpDir).taskStore;
+      const states = configManager
+        .get()
+        .states.map((state) =>
+          state.name === 'Backlog' ? { ...state, fileName: 'QUEUE.md' } : state,
+        );
+      new ConfigManager(tmpDir).change({ states });
+      fs.renameSync(path.join(tmpDir, 'BACKLOG.md'), path.join(tmpDir, 'QUEUE.md'));
+    });
+
+    it('writes to the file the state has now', () => {
+      openedEarlier.createTask(plainTask('New'), 'Backlog');
+
+      expect(allTitles()).toEqual(['New', 'Old']);
+      expect(fs.existsSync(path.join(tmpDir, 'BACKLOG.md'))).toBe(false);
+    });
+
+    it('moves a task into and out of a state it did not know', () => {
+      // Arrange
+      const { states } = new ConfigManager(tmpDir).load();
+      const review = { name: 'Review', fileName: 'REVIEW.md', order: 9 };
+      new ConfigManager(tmpDir).change({ states: [...states, review] });
+      openedEarlier.moveTask('TASK-001', 'Review');
+      const reader = openBoard(tmpDir).taskStore;
+      expect(reader.findTask('TASK-001')?.stateName).toBe('Review');
+
+      // Act
+      taskStore.moveTask('TASK-001', 'Next');
+
+      // Assert
+      expect(openBoard(tmpDir).taskStore.findTask('TASK-001')?.stateName).toBe('Next');
+    });
+
+    it('finds a task whose state got another name', () => {
+      // Arrange
+      const states = new ConfigManager(tmpDir)
+        .load()
+        .states.map((state) => (state.name === 'Backlog' ? { ...state, name: 'Todo' } : state));
+      new ConfigManager(tmpDir).change({ states });
+
+      // Act
+      openedEarlier.updateTask('TASK-001', { title: 'Renamed' });
+
+      // Assert
+      expect(allTitles()).toEqual(['Renamed']);
+    });
+
+    it('refuses a state that is gone', () => {
+      // Arrange
+      const states = configManager.get().states.filter(({ name }) => name !== 'Next');
+      new ConfigManager(tmpDir).change({ states });
+
+      // Act
+      const create = () => openedEarlier.createTask(plainTask('New'), 'Next');
+
+      // Assert
+      expect(create).toThrow('Unknown state: Next');
+    });
+  });
+
   it('adds to a state it has not read yet without losing the tasks in it', () => {
     // Arrange
     taskStore.createTask(plainTask('Already there'), 'Backlog');
@@ -675,6 +804,15 @@ describe('TaskStore', () => {
   function allTitles() {
     const states = [...openBoard(tmpDir).taskStore.getAllTasks().values()];
     return states.flat().map((task) => task.title);
+  }
+
+  function afterFirstWriteOf(fileName: string, edit: () => void) {
+    const replaceFile = fileStore.replaceFile.bind(fileStore);
+    vi.spyOn(fileStore, 'replaceFile').mockImplementationOnce((write) => {
+      expect(path.basename(write.filePath)).toBe(fileName);
+      replaceFile(write);
+      edit();
+    });
   }
 
   function saveInEditor(fileName: string, from: string, to: string) {

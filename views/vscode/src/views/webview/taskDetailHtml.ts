@@ -4,7 +4,7 @@ import { TaskState, placementRefusal } from '../../../../../src/core/model/state
 import { getWebviewHtml } from './webviewHelper.js';
 import { scriptJson } from './scriptJson.js';
 import { escapeAttr, escapeHtml } from './htmlEscape.js';
-import { FormValues, changedFields } from './taskForm.js';
+import { FormValues, createTaskForm } from './taskForm.js';
 
 export interface TaskDetailPage {
   webview: vscode.Webview;
@@ -127,33 +127,30 @@ export function taskDetailHtml({
         repeats: 'fieldRepeats',
         description: 'fieldDescription'
       };
-      const changedFields = ${changedFields.toString()};
-      const saved = ${scriptJson(formValues(task))};
+      const createTaskForm = ${createTaskForm.toString()};
+      const form = createTaskForm(
+        ${scriptJson(formValues(task))},
+        () => Object.fromEntries(
+          Object.entries(FIELD_IDS).map(([name, id]) => [name, document.getElementById(id).value])
+        ),
+        (changes, goBack) => {
+          clearTimeout(saveTimer);
+          vscode.postMessage({ type: 'saveTask', taskId, changes, goBack });
+        }
+      );
       let saveTimer = null;
 
-      function save({ goBack = false } = {}) {
-        clearTimeout(saveTimer);
-        const current = Object.fromEntries(
-          Object.entries(FIELD_IDS).map(([name, id]) => [name, document.getElementById(id).value])
-        );
-        const changes = changedFields(saved, current);
-        if (!goBack && Object.keys(changes).length === 0) return;
-        Object.assign(saved, changes);
-        vscode.postMessage({ type: 'saveTask', taskId, changes, goBack });
-      }
-
       window.addEventListener('message', (event) => {
-        if (event.data.type !== 'saveFailed') return;
-        event.data.fields.forEach((name) => delete saved[name]);
+        if (event.data.type === 'saveSettled') form.settle(event.data.isSaved);
       });
 
       ['fieldTitle', 'fieldTags', 'fieldAssignee', 'fieldEpic', 'fieldDescription'].forEach(id => {
         document.getElementById(id).addEventListener('input', () => {
           clearTimeout(saveTimer);
-          saveTimer = setTimeout(save, 800);
+          saveTimer = setTimeout(() => form.save(), 800);
         });
       });
-      document.getElementById('fieldRepeats').addEventListener('change', () => save());
+      document.getElementById('fieldRepeats').addEventListener('change', () => form.save());
 
       function closeAllDetailMenus() {
         document.querySelectorAll('.detail-select-menu.open').forEach((m) => m.classList.remove('open'));
@@ -197,10 +194,10 @@ export function taskDetailHtml({
         vscode.postMessage({ type: 'changeStatus', taskId, targetState: val });
       });
 
-      setupDetailSelect('fieldPriorityTrigger', 'fieldPriorityMenu', 'fieldPriority', () => save());
+      setupDetailSelect('fieldPriorityTrigger', 'fieldPriorityMenu', 'fieldPriority', () => form.save());
 
       ['backBtn', 'backBtnBottom'].forEach((id) => {
-        document.getElementById(id).addEventListener('click', () => save({ goBack: true }));
+        document.getElementById(id).addEventListener('click', () => form.save(true));
       });
 
       document.getElementById('editorBtn').addEventListener('click', () => {

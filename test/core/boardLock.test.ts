@@ -103,6 +103,43 @@ describe('withBoardLock', () => {
     expect(fs.readdirSync(tasksDir)).toEqual([]);
   });
 
+  // Both died: the writer with the lock, then a waiter that was just removing it.
+  it.each([1, 2])('takes over when %i waiters died while removing a dead lock', (waiters) => {
+    // Arrange
+    const { pid } = spawnSync(process.execPath, ['--version']);
+    leaveLocks(pid, waiters);
+
+    // Act
+    const result = withBoardLock(tasksDir, () => 'written');
+
+    // Assert
+    expect(result).toBe('written');
+    expect(fs.readdirSync(tasksDir)).toEqual([]);
+  });
+
+  it('waits for a living process that is removing a dead lock', () => {
+    // Arrange
+    const { pid } = spawnSync(process.execPath, ['--version']);
+    leaveLocks(pid, 0);
+    const breaker = JSON.stringify({ pid: process.pid, host: THIS_HOST, token: 'removing' });
+    fs.writeFileSync(`${lockPath}.break`, breaker);
+
+    // Act
+    const change = () => withBoardLock(tasksDir, () => 'written', { timeoutMs: SHORT_WAIT_MS });
+
+    // Assert
+    expect(change).toThrow(LOCK_FILE);
+    expect(fs.readFileSync(`${lockPath}.break`, 'utf8')).toBe(breaker);
+    expect(fs.existsSync(lockPath)).toBe(true);
+  });
+
+  function leaveLocks(pid: number, breakers: number) {
+    for (let level = 0; level <= breakers; level++) {
+      const lock = JSON.stringify({ pid, host: THIS_HOST, token: `dead-${level}` });
+      fs.writeFileSync(`${lockPath}${'.break'.repeat(level)}`, lock);
+    }
+  }
+
   it('leaves a lock that is no longer its own', () => {
     withBoardLock(tasksDir, () => {
       fs.writeFileSync(lockPath, JSON.stringify({ pid: 1, host: 'x', token: 'someone else' }));
