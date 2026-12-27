@@ -4,6 +4,7 @@ import { ConfigManager } from '../../../../../src/core/config/configManager.js';
 import { TaskListSortBy } from '../../../../../src/core/filter/taskFilter.js';
 import { buildBoardViewModel } from '../../../../../src/core/view/boardViewModel.js';
 import { watchDueFlags } from './dueClock.js';
+import { reportErrors } from './reportErrors.js';
 import { openTaskFileAtLine } from './openTaskFile.js';
 import { parseWarningBanner } from './parseWarningBanner.js';
 import { kanbanHtml } from './kanbanHtml.js';
@@ -34,7 +35,7 @@ export class KanbanPanel {
 
     this.panel.iconPath = new vscode.ThemeIcon('project');
 
-    this.panel.webview.onDidReceiveMessage((msg) => this.handleMessage(msg));
+    this.panel.webview.onDidReceiveMessage((msg) => reportErrors(() => this.handleMessage(msg)));
     this.panel.onDidDispose(() => this.dispose());
     this.panel.onDidChangeViewState((e) => {
       if (e.webviewPanel.visible) {

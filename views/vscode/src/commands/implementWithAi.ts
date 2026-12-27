@@ -8,14 +8,12 @@ import { composeImplementationPrompt, startsWithPlanning } from '../ai/promptCom
 import { buildCodexDeepLink } from '../ai/codexDeepLink.js';
 import { shouldAutomateCursorPlanMode } from '../ai/planMode.js';
 import {
+  AiTool,
   getAiTool,
   setAiTool,
   getClaudeCliCommand,
   getCursorPlanAndSubmitAfterOpen,
 } from '../config/extensionConfig.js';
-
-export type AiTool =
-  'auto' | 'cursor' | 'codex-app' | 'claude-code' | 'vscode-chat' | 'claude-cli' | 'clipboard';
 
 const GLOBAL_ONBOARDING_KEY = 'taskplanner.aiProviderOnboarding';
 const CHAT_OPEN_COMMAND = 'workbench.action.chat.open';

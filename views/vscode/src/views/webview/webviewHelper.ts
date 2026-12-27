@@ -1,5 +1,6 @@
 import * as vscode from 'vscode';
 import { randomBytes } from 'crypto';
+import { SHARED_SCRIPT, SHARED_STYLES, ViewId, keepViewStateScript } from './sharedUi.js';
 
 export function getNonce(): string {
   return randomBytes(16).toString('hex');
@@ -10,6 +11,7 @@ export function getWebviewHtml(
   title: string,
   bodyHtml: string,
   scriptJs: string,
+  view?: ViewId,
 ): string {
   const nonce = getNonce();
   const csp = `default-src 'none'; style-src ${webview.cspSource} 'unsafe-inline'; script-src 'nonce-${nonce}';`;
@@ -193,13 +195,15 @@ export function getWebviewHtml(
       color: var(--muted-fg);
       font-weight: normal;
     }
-  </style>
+${SHARED_STYLES}  </style>
 </head>
 <body>
   ${bodyHtml}
   <script nonce="${nonce}">
     const vscode = acquireVsCodeApi();
+    ${SHARED_SCRIPT}
     ${scriptJs}
+    ${view ? keepViewStateScript(view) : ''}
   </script>
 </body>
 </html>`;

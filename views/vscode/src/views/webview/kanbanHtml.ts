@@ -11,6 +11,7 @@ import {
   takesNewTasks,
 } from '../../../../../src/core/model/state.js';
 import { getWebviewHtml } from './webviewHelper.js';
+import { SPARKLE_ICON, sortByMenuItems } from './sharedUi.js';
 import { escapeAttr, escapeHtml } from './htmlEscape.js';
 
 export interface KanbanPage {
@@ -60,18 +61,6 @@ export function kanbanHtml({
     columns += completedColumn(showAllForState, doneState, rejectedState);
   }
 
-  const sortByItems = [
-    { value: 'priority', label: 'Priority' },
-    { value: 'name', label: 'Name' },
-    { value: 'id', label: 'ID' },
-    { value: 'file', label: 'File order' },
-  ]
-    .map(
-      (o) =>
-        `<div class="popup-item${sortBy === o.value ? ' active' : ''}" data-action="setSortBy" data-value="${o.value}">${o.label}</div>`,
-    )
-    .join('\n');
-
   const body = `
       <h1>Kanban Board</h1>
       ${parseWarningBanner}
@@ -83,11 +72,11 @@ export function kanbanHtml({
           </button>
           <div class="popup-menu" id="sortByMenu">
             <div class="popup-label">Sort by</div>
-            ${sortByItems}
+            ${sortByMenuItems(sortBy)}
           </div>
         </div>
       </div>
-      <div class="kanban-board">${columns}</div>
+      <div class="kanban-board" data-keep-scroll>${columns}</div>
     `;
 
   const script = `
@@ -125,9 +114,7 @@ export function kanbanHtml({
           col.classList.toggle('collapsed', isCollapsed);
           const indicator = col.querySelector('.column-collapse-indicator');
           if (indicator) {
-            const label = indicator.dataset.columnTitle || '';
-            const count = indicator.dataset.columnCount || '0';
-            indicator.innerHTML = '<span class="column-collapse-chevron' + (isCollapsed ? ' collapsed' : '') + '">▾</span><span class="column-collapse-label">' + label + ' <span class="column-collapse-count">(' + count + ')</span></span>';
+            indicator.querySelector('.column-collapse-chevron').classList.toggle('collapsed', isCollapsed);
             indicator.setAttribute('aria-expanded', String(!isCollapsed));
           }
         });
@@ -166,13 +153,6 @@ export function kanbanHtml({
           vscode.postMessage({ type: 'search', query: queryEl.value });
         }, 200);
       });
-      if (queryEl.value) {
-        requestAnimationFrame(() => {
-          queryEl.focus();
-          queryEl.setSelectionRange(queryEl.value.length, queryEl.value.length);
-        });
-      }
-
       // Drag and drop — drop targets are elements with [data-state-name]
       let draggedTaskId = null;
 
@@ -218,23 +198,6 @@ export function kanbanHtml({
         draggedTaskId = null;
       });
 
-      // Popup sort control
-      const sortByBtn = document.getElementById('sortByBtn');
-      const sortByMenu = document.getElementById('sortByMenu');
-
-      function closeAllMenus() {
-        document.querySelectorAll('.popup-menu.open').forEach(m => m.classList.remove('open'));
-      }
-
-      sortByBtn.addEventListener('click', (e) => {
-        e.stopPropagation();
-        const isOpen = sortByMenu.classList.contains('open');
-        closeAllMenus();
-        if (!isOpen) sortByMenu.classList.add('open');
-      });
-
-      document.addEventListener('click', () => closeAllMenus());
-
       // Button actions
       document.addEventListener('click', (e) => {
         const compactHeader = e.target.closest('.kanban-board.compact .column-header[data-column-key]');
@@ -269,16 +232,6 @@ export function kanbanHtml({
           vscode.postMessage({ type: 'sortBy', sortBy: btn.dataset.value });
         } else if (action === 'implementWithAi') {
           vscode.postMessage({ type: 'implementWithAi', taskId });
-        } else if (action === 'openParseWarningFile') {
-          e.preventDefault();
-          vscode.postMessage({
-            type: 'openParseWarningFile',
-            fileName: btn.dataset.fileName,
-            line: parseInt(btn.dataset.line ?? '1', 10),
-          });
-        } else if (action === 'dismissParseWarnings') {
-          e.preventDefault();
-          vscode.postMessage({ type: 'dismissParseWarnings' });
         }
       });
 
@@ -304,72 +257,13 @@ export function kanbanHtml({
           gap: 8px;
           margin-bottom: 12px;
         }
+        .kanban-toolbar .popup-menu {
+          left: auto;
+          right: 0;
+        }
         #queryFilter {
           flex: 1;
           min-width: 120px;
-        }
-        .icon-btn-wrap {
-          position: relative;
-          display: inline-flex;
-        }
-        .icon-btn {
-          display: inline-flex;
-          align-items: center;
-          justify-content: center;
-          width: 28px;
-          height: 28px;
-          padding: 0;
-          background: transparent;
-          border: none;
-          border-radius: 3px;
-          color: var(--muted-fg);
-          cursor: pointer;
-        }
-        .icon-btn:hover {
-          background: var(--card-hover);
-          color: var(--header-fg);
-        }
-        .icon-btn-active {
-          color: var(--accent);
-        }
-        .popup-menu {
-          display: none;
-          position: absolute;
-          top: calc(100% + 4px);
-          left: 0;
-          background: var(--vscode-dropdown-background);
-          color: var(--vscode-foreground);
-          border: 1px solid var(--vscode-input-border, var(--card-border));
-          border-radius: 4px;
-          min-width: 160px;
-          padding: 4px 0;
-          z-index: 1000;
-          font-family: inherit;
-          font-size: inherit;
-          box-shadow: var(--vscode-widget-shadow, none);
-        }
-        .popup-menu.open {
-          display: block;
-        }
-        .popup-label {
-          padding: 4px 10px;
-          color: var(--muted-fg);
-          font-size: 0.75em;
-          font-family: inherit;
-        }
-        .popup-item {
-          padding: 4px 10px;
-          cursor: pointer;
-          white-space: nowrap;
-          font-family: inherit;
-          font-size: inherit;
-        }
-        .popup-item:hover {
-          background: var(--vscode-list-hoverBackground);
-        }
-        .popup-item.active {
-          font-weight: 600;
-          background: var(--vscode-list-activeSelectionBackground, var(--card-hover));
         }
         .kanban-board {
           display: flex;
@@ -523,27 +417,8 @@ export function kanbanHtml({
         .kanban-card:hover {
           background: var(--card-hover);
         }
-        .card-ai-btn {
-          display: none;
-          position: absolute;
-          top: 6px;
-          right: 6px;
-          background: none;
-          border: none;
-          cursor: pointer;
-          padding: 2px;
-          line-height: 1;
-          align-items: center;
-          justify-content: center;
-          z-index: 2;
-          opacity: 0.7;
-          transition: opacity 0.15s;
-        }
         .kanban-card:hover .card-ai-btn {
           display: inline-flex;
-        }
-        .card-ai-btn:hover {
-          opacity: 1;
         }
         .kanban-card.dragging {
           opacity: 0.4;
@@ -609,64 +484,18 @@ export function kanbanHtml({
           border-color: var(--accent);
           color: var(--accent);
         }
-        .parse-warning-banner {
-          border: 1px solid var(--vscode-inputValidation-warningBorder, var(--vscode-editorWarning-border));
-          background: var(--vscode-inputValidation-warningBackground, rgba(255, 204, 0, 0.12));
-          color: var(--vscode-editorWarning-foreground, var(--vscode-editorWarning-foreground));
-          border-radius: 4px;
-          padding: 8px 10px;
-          margin-bottom: 10px;
-          font-size: 0.85em;
-        }
-        .parse-warning-title {
-          font-weight: 600;
-          margin-bottom: 6px;
-          color: var(--vscode-editorWarning-foreground, var(--vscode-foreground));
-        }
-        .parse-warning-row {
-          display: flex;
-          flex-wrap: wrap;
-          align-items: baseline;
-          gap: 6px;
-          margin-bottom: 4px;
-        }
-        .parse-warning-file {
-          font-weight: 500;
-        }
-        .parse-warning-msg {
-          flex: 1;
-          min-width: 120px;
-          color: var(--muted-fg);
-        }
-        .parse-warning-open,
-        .parse-warning-dismiss {
-          background: var(--vscode-button-secondaryBackground);
-          color: var(--vscode-button-secondaryForeground);
-          border: none;
-          padding: 2px 10px;
-          border-radius: 3px;
-          cursor: pointer;
-          font-family: inherit;
-          font-size: inherit;
-        }
-        .parse-warning-open:hover,
-        .parse-warning-dismiss:hover {
-          background: var(--vscode-button-secondaryHoverBackground);
-        }
-        .parse-warning-dismiss {
-          margin-top: 6px;
-        }
       </style>
     `;
 
-  const html = getWebviewHtml(webview, 'Tasks: Kanban Board', kanbanStyles + body, script);
-  return html;
+  return getWebviewHtml(webview, 'Tasks: Kanban Board', kanbanStyles + body, script, {
+    slot: 'kanban',
+  });
 }
 
 function standardColumn(state: StateViewData, columnKey: string, title = state.name): string {
   const cards = state.tasks.map((t) => card(t)).join('\n');
   const showMore = state.hasMore
-    ? `<div class="show-more" data-action="showAll" data-state-name="${state.name}">Showing ${state.tasks.length} of ${state.totalCount} — Show all</div>`
+    ? `<div class="show-more" data-action="showAll" data-state-name="${escapeAttr(state.name)}">Showing ${state.tasks.length} of ${state.totalCount} — Show all</div>`
     : '';
   const empty = state.tasks.length === 0 ? '<div class="empty-state">No tasks</div>' : '';
   const addButton = takesNewTasks(state.name)
@@ -674,13 +503,13 @@ function standardColumn(state: StateViewData, columnKey: string, title = state.n
     : '';
 
   return `
-      <div class="kanban-column" data-state-name="${state.name}" data-column-key="${columnKey}">
+      <div class="kanban-column" data-state-name="${escapeAttr(state.name)}" data-column-key="${columnKey}">
         <div class="column-header" data-column-key="${columnKey}" role="button" tabindex="0">
-          <span class="column-title">${title}</span>
+          <span class="column-title">${escapeHtml(title)}</span>
           <div class="column-header-right">
             <span class="count-badge">${state.totalCount}</span>
             ${addButton}
-            <span class="column-collapse-indicator" data-column-title="${escapeAttr(title)}" data-column-count="${state.totalCount}" aria-expanded="true"><span class="column-collapse-chevron">▾</span><span class="column-collapse-label">${escapeHtml(title)} <span class="column-collapse-count">(${state.totalCount})</span></span></span>
+            <span class="column-collapse-indicator" aria-expanded="true"><span class="column-collapse-chevron">▾</span><span class="column-collapse-label">${escapeHtml(title)} <span class="column-collapse-count">(${state.totalCount})</span></span></span>
           </div>
         </div>
         <div class="kanban-column-body">
@@ -741,7 +570,7 @@ function activeColumn(nextState?: StateViewData, inProgressState?: StateViewData
           <span class="column-title">Active</span>
           <div class="column-header-right">
             <span class="count-badge">${totalActive}</span>
-            <span class="column-collapse-indicator" data-column-title="Active" data-column-count="${totalActive}" aria-expanded="true"><span class="column-collapse-chevron">▾</span><span class="column-collapse-label">Active <span class="column-collapse-count">(${totalActive})</span></span></span>
+            <span class="column-collapse-indicator" aria-expanded="true"><span class="column-collapse-chevron">▾</span><span class="column-collapse-label">Active <span class="column-collapse-count">(${totalActive})</span></span></span>
           </div>
         </div>
         <div class="kanban-column-body">
@@ -823,7 +652,7 @@ function completedColumn(
           <span class="column-title">Completed</span>
           <div class="column-header-right">
             <span class="count-badge">${totalCompleted}</span>
-            <span class="column-collapse-indicator" data-column-title="Completed" data-column-count="${totalCompleted}" aria-expanded="true"><span class="column-collapse-chevron">▾</span><span class="column-collapse-label">Completed <span class="column-collapse-count">(${totalCompleted})</span></span></span>
+            <span class="column-collapse-indicator" aria-expanded="true"><span class="column-collapse-chevron">▾</span><span class="column-collapse-label">Completed <span class="column-collapse-count">(${totalCompleted})</span></span></span>
           </div>
         </div>
         <div class="kanban-column-body">
@@ -869,7 +698,7 @@ function card(task: TaskViewItem): string {
             ${tags ? `<div class="task-tags">${tags}</div>` : ''}
             ${metaHtml}
           </div>
-          <button class="card-ai-btn" data-action="implementWithAi" data-task-id="${task.id}" title="Implement with AI"><svg width="16" height="16" viewBox="0 0 16 16"><path d="M8 1l1.5 4.5L14 7l-4.5 1.5L8 13l-1.5-4.5L2 7l4.5-1.5Z" fill="#ec4899"/><path d="M12.5 0l.75 2.25L15.5 3l-2.25.75L12.5 6l-.75-2.25L9.5 3l2.25-.75Z" fill="#8b5cf6" opacity="0.8"/></svg></button>
+          <button class="card-ai-btn" data-action="implementWithAi" data-task-id="${task.id}" title="Implement with AI">${SPARKLE_ICON}</button>
         </div>
       </div>
     `;

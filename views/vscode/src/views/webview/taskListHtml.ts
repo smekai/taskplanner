@@ -10,6 +10,7 @@ import {
   TaskViewItem,
 } from '../../../../../src/core/model/messages.js';
 import { getWebviewHtml } from './webviewHelper.js';
+import { SPARKLE_ICON, sortByMenuItems } from './sharedUi.js';
 import { scriptJson } from './scriptJson.js';
 import { escapeAttr, escapeHtml } from './htmlEscape.js';
 
@@ -101,7 +102,7 @@ export function taskListHtml(page: TaskListPage): string {
   ]
     .map((o) => {
       const isActive = o.value === '' ? !filter.status : filter.status === o.value;
-      return `<div class="popup-item${isActive ? ' active' : ''}" data-action="setStatus" data-value="${escapeAttr(o.value)}">${o.label}</div>`;
+      return `<div class="popup-item${isActive ? ' active' : ''}" data-action="setStatus" data-value="${escapeAttr(o.value)}">${escapeHtml(o.label)}</div>`;
     })
     .join('\n');
 
@@ -119,18 +120,6 @@ export function taskListHtml(page: TaskListPage): string {
     (value) =>
       `<div class="popup-item${groupBy === value ? ' active' : ''}" data-action="setGroupBy" data-value="${value}">${GROUP_BY_LABELS[value]}</div>`,
   ).join('\n');
-
-  const sortByItems = [
-    { value: 'priority', label: 'Priority' },
-    { value: 'name', label: 'Name' },
-    { value: 'id', label: 'ID' },
-    { value: 'file', label: 'File order' },
-  ]
-    .map(
-      (o) =>
-        `<div class="popup-item${sortBy === o.value ? ' active' : ''}" data-action="setSortBy" data-value="${o.value}">${o.label}</div>`,
-    )
-    .join('\n');
 
   const filterBar = `
       <div class="filter-bar">
@@ -154,7 +143,7 @@ export function taskListHtml(page: TaskListPage): string {
             </button>
             <div class="popup-menu" id="sortByMenu">
               <div class="popup-label">Sort by</div>
-              ${sortByItems}
+              ${sortByMenuItems(sortBy)}
             </div>
           </div>
           <div class="icon-btn-wrap">
@@ -189,14 +178,6 @@ export function taskListHtml(page: TaskListPage): string {
 
   const script = `
       const queryEl = document.getElementById('queryFilter');
-      const statusBtn = document.getElementById('statusBtn');
-      const statusMenu = document.getElementById('statusMenu');
-      const tagBtn = document.getElementById('tagBtn');
-      const tagMenu = document.getElementById('tagMenu');
-      const groupByBtn = document.getElementById('groupByBtn');
-      const groupByMenu = document.getElementById('groupByMenu');
-      const sortByBtn = document.getElementById('sortByBtn');
-      const sortByMenu = document.getElementById('sortByMenu');
 
       let currentGroupBy = ${scriptJson(groupBy)};
       let currentSortBy = ${scriptJson(sortBy)};
@@ -223,49 +204,6 @@ export function taskListHtml(page: TaskListPage): string {
 
       queryEl.addEventListener('input', applyFilter);
 
-      // Restore focus to search when re-rendered with an active query
-      if (queryEl.value) {
-        requestAnimationFrame(() => {
-          queryEl.focus();
-          queryEl.setSelectionRange(queryEl.value.length, queryEl.value.length);
-        });
-      }
-
-      // Popup menu toggle
-      function closeAllMenus() {
-        document.querySelectorAll('.popup-menu.open').forEach(m => m.classList.remove('open'));
-      }
-
-      groupByBtn.addEventListener('click', (e) => {
-        e.stopPropagation();
-        const isOpen = groupByMenu.classList.contains('open');
-        closeAllMenus();
-        if (!isOpen) groupByMenu.classList.add('open');
-      });
-
-      sortByBtn.addEventListener('click', (e) => {
-        e.stopPropagation();
-        const isOpen = sortByMenu.classList.contains('open');
-        closeAllMenus();
-        if (!isOpen) sortByMenu.classList.add('open');
-      });
-
-      statusBtn.addEventListener('click', (e) => {
-        e.stopPropagation();
-        const isOpen = statusMenu.classList.contains('open');
-        closeAllMenus();
-        if (!isOpen) statusMenu.classList.add('open');
-      });
-
-      tagBtn.addEventListener('click', (e) => {
-        e.stopPropagation();
-        const isOpen = tagMenu.classList.contains('open');
-        closeAllMenus();
-        if (!isOpen) tagMenu.classList.add('open');
-      });
-
-      document.addEventListener('click', () => closeAllMenus());
-
       document.addEventListener('click', (e) => {
         const btn = e.target.closest('[data-action]');
         if (!btn) return;
@@ -280,33 +218,19 @@ export function taskListHtml(page: TaskListPage): string {
           vscode.postMessage({ type: 'toggleGroup', groupLabel: btn.dataset.groupLabel });
         } else if (action === 'setGroupBy') {
           currentGroupBy = btn.dataset.value;
-          closeAllMenus();
           applyFilter();
         } else if (action === 'setSortBy') {
           currentSortBy = btn.dataset.value;
-          closeAllMenus();
           applyFilter();
         } else if (action === 'setStatus') {
           currentStatus = btn.dataset.value ?? '';
-          closeAllMenus();
           applyFilter();
         } else if (action === 'setTag') {
           currentTag = btn.dataset.value ?? '';
-          closeAllMenus();
           applyFilter();
         } else if (action === 'implementWithAi') {
           e.stopPropagation();
           vscode.postMessage({ type: 'implementWithAi', taskId: btn.dataset.taskId });
-        } else if (action === 'openParseWarningFile') {
-          e.preventDefault();
-          vscode.postMessage({
-            type: 'openParseWarningFile',
-            fileName: btn.dataset.fileName,
-            line: parseInt(btn.dataset.line ?? '1', 10),
-          });
-        } else if (action === 'dismissParseWarnings') {
-          e.preventDefault();
-          vscode.postMessage({ type: 'dismissParseWarnings' });
         }
       });
       ${
@@ -488,69 +412,6 @@ export function taskListHtml(page: TaskListPage): string {
           flex-direction: column;
           gap: 6px;
         }
-        .icon-btn-wrap {
-          position: relative;
-          display: inline-flex;
-        }
-        .icon-btn {
-          display: inline-flex;
-          align-items: center;
-          justify-content: center;
-          width: 28px;
-          height: 28px;
-          padding: 0;
-          background: transparent;
-          border: none;
-          border-radius: 3px;
-          color: var(--muted-fg);
-          cursor: pointer;
-        }
-        .icon-btn:hover {
-          background: var(--card-hover);
-          color: var(--header-fg);
-        }
-        .icon-btn-active {
-          color: var(--accent);
-        }
-        .popup-menu {
-          display: none;
-          position: absolute;
-          top: calc(100% + 4px);
-          left: 0;
-          background: var(--vscode-dropdown-background);
-          color: var(--vscode-foreground);
-          border: 1px solid var(--vscode-input-border, var(--card-border));
-          border-radius: 4px;
-          min-width: 160px;
-          padding: 4px 0;
-          z-index: 1000;
-          font-family: inherit;
-          font-size: inherit;
-          box-shadow: var(--vscode-widget-shadow, none);
-        }
-        .popup-menu.open {
-          display: block;
-        }
-        .popup-label {
-          padding: 4px 10px;
-          color: var(--muted-fg);
-          font-size: 0.75em;
-          font-family: inherit;
-        }
-        .popup-item {
-          padding: 4px 10px;
-          cursor: pointer;
-          white-space: nowrap;
-          font-family: inherit;
-          font-size: inherit;
-        }
-        .popup-item:hover {
-          background: var(--vscode-list-hoverBackground);
-        }
-        .popup-item.active {
-          font-weight: 600;
-          background: var(--vscode-list-activeSelectionBackground, var(--card-hover));
-        }
         .group-section {
           margin-bottom: 8px;
         }
@@ -624,27 +485,8 @@ export function taskListHtml(page: TaskListPage): string {
           gap: 6px;
           cursor: pointer;
         }
-        .card-ai-btn {
-          display: none;
-          position: absolute;
-          top: 4px;
-          right: 4px;
-          background: none;
-          border: none;
-          cursor: pointer;
-          padding: 2px;
-          line-height: 1;
-          align-items: center;
-          justify-content: center;
-          z-index: 2;
-          opacity: 0.7;
-          transition: opacity 0.15s;
-        }
         .task-card:hover .card-ai-btn {
           display: inline-flex;
-        }
-        .card-ai-btn:hover {
-          opacity: 1;
         }
         .task-content {
           min-width: 0;
@@ -671,57 +513,10 @@ export function taskListHtml(page: TaskListPage): string {
           align-items: center;
           gap: 2px;
         }
-        .parse-warning-banner {
-          border: 1px solid var(--vscode-inputValidation-warningBorder, var(--vscode-editorWarning-border));
-          background: var(--vscode-inputValidation-warningBackground, rgba(255, 204, 0, 0.12));
-          color: var(--vscode-editorWarning-foreground, var(--vscode-editorWarning-foreground));
-          border-radius: 4px;
-          padding: 8px 10px;
-          margin-bottom: 8px;
-          font-size: 0.85em;
-        }
-        .parse-warning-title {
-          font-weight: 600;
-          margin-bottom: 6px;
-          color: var(--vscode-editorWarning-foreground, var(--vscode-foreground));
-        }
-        .parse-warning-row {
-          display: flex;
-          flex-wrap: wrap;
-          align-items: baseline;
-          gap: 6px;
-          margin-bottom: 4px;
-        }
-        .parse-warning-file {
-          font-weight: 500;
-        }
-        .parse-warning-msg {
-          flex: 1;
-          min-width: 120px;
-          color: var(--muted-fg);
-        }
-        .parse-warning-open,
-        .parse-warning-dismiss {
-          background: var(--vscode-button-secondaryBackground);
-          color: var(--vscode-button-secondaryForeground);
-          border: none;
-          padding: 2px 10px;
-          border-radius: 3px;
-          cursor: pointer;
-          font-family: inherit;
-          font-size: inherit;
-        }
-        .parse-warning-open:hover,
-        .parse-warning-dismiss:hover {
-          background: var(--vscode-button-secondaryHoverBackground);
-        }
-        .parse-warning-dismiss {
-          margin-top: 6px;
-        }
       </style>
     `;
 
-  return getWebviewHtml(webview, 'Tasks', extraStyles + body, script);
+  return getWebviewHtml(webview, 'Tasks', extraStyles + body, script, { slot: 'list' });
 }
 
 function groupSection(
@@ -791,7 +586,7 @@ function taskCard(task: TaskViewItem, draggable: boolean): string {
           ${tags ? `<div class="task-tags">${tags}</div>` : ''}
           ${metaHtml}
         </div>
-        <button type="button" class="card-ai-btn" draggable="false" data-action="implementWithAi" data-task-id="${task.id}" title="Implement with AI"><svg width="16" height="16" viewBox="0 0 16 16"><path d="M8 1l1.5 4.5L14 7l-4.5 1.5L8 13l-1.5-4.5L2 7l4.5-1.5Z" fill="#ec4899"/><path d="M12.5 0l.75 2.25L15.5 3l-2.25.75L12.5 6l-.75-2.25L9.5 3l2.25-.75Z" fill="#8b5cf6" opacity="0.8"/></svg></button>
+        <button type="button" class="card-ai-btn" draggable="false" data-action="implementWithAi" data-task-id="${task.id}" title="Implement with AI">${SPARKLE_ICON}</button>
       </div>
     `;
 }

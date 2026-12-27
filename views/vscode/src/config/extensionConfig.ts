@@ -1,10 +1,18 @@
 import * as vscode from 'vscode';
 import { TaskListSortBy } from '../../../../src/core/filter/taskFilter.js';
-import { AiTool } from '../commands/implementWithAi.js';
 import { GROUP_BY_VALUES, GroupBy } from '../../../../src/core/model/messages.js';
 
 export { GROUP_BY_VALUES } from '../../../../src/core/model/messages.js';
 export type { GroupBy } from '../../../../src/core/model/messages.js';
+
+export type AiTool =
+  | 'auto'
+  | 'cursor'
+  | 'codex-app'
+  | 'claude-code'
+  | 'vscode-chat'
+  | 'claude-cli'
+  | 'clipboard';
 
 const SECTION = 'taskplanner';
 
@@ -36,11 +44,16 @@ export function getCursorPlanAndSubmitAfterOpen(): boolean {
   return cfg().get<boolean>('cursorPlanAndSubmitAfterOpen', true);
 }
 
-const SORT_BY_VALUES: readonly TaskListSortBy[] = ['priority', 'name', 'id', 'file'];
+export const SORT_LABELS: Record<TaskListSortBy, string> = {
+  priority: 'Priority',
+  name: 'Name',
+  id: 'ID',
+  file: 'File order',
+};
 
 export function getSortBy(): TaskListSortBy {
   const value = cfg().get<string>('sortBy', 'priority');
-  return (SORT_BY_VALUES as readonly string[]).includes(value)
+  return Object.hasOwn(SORT_LABELS, value)
     ? (value as TaskListSortBy)
     : 'priority';
 }

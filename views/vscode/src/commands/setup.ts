@@ -2,7 +2,7 @@ import * as vscode from 'vscode';
 import * as fs from 'fs';
 import { ConfigManager } from '../../../../src/core/config/configManager.js';
 import { TaskListSortBy } from '../../../../src/core/filter/taskFilter.js';
-import { getSortBy, setSortBy } from '../config/extensionConfig.js';
+import { SORT_LABELS, getSortBy, setSortBy } from '../config/extensionConfig.js';
 import { synchronizeTaskPlannerProject } from '../project/projectSync.js';
 import { CODEX_CONFIG_FILE, MCP_CONFIG_FILE } from '../ai/aiInstructions.js';
 import { writeCodexConfigNow, writeMcpConfigNow } from './mcpConfigPrompt.js';
@@ -32,27 +32,12 @@ interface SetupItem extends vscode.QuickPickItem {
   action: SetupAction;
 }
 
-const SORT_LABELS: Record<TaskListSortBy, string> = {
-  priority: 'Priority',
-  name: 'Name',
-  id: 'ID',
-  file: 'File order',
+const SORT_DESCRIPTIONS: Record<TaskListSortBy, string> = {
+  priority: 'Sort by priority (P0 first), then by ID',
+  name: 'Sort alphabetically by task title',
+  id: 'Sort by task ID',
+  file: 'Order as in markdown (for drag-reorder in the task list)',
 };
-
-const SORT_OPTIONS: { label: string; description: string; value: TaskListSortBy }[] = [
-  {
-    label: 'Priority',
-    description: 'Sort by priority (P1 first), then by name',
-    value: 'priority',
-  },
-  { label: 'Name', description: 'Sort alphabetically by task title', value: 'name' },
-  { label: 'ID', description: 'Sort by task ID', value: 'id' },
-  {
-    label: 'File order',
-    description: 'Order as in markdown (for drag-reorder in the task list)',
-    value: 'file',
-  },
-];
 
 export function registerSetupCommand(context: vscode.ExtensionContext, setup: SetupContext) {
   context.subscriptions.push(
@@ -233,7 +218,12 @@ function archiveDone({ taskStore, configManager }: SetupContext): void {
 }
 
 async function pickSortOrder(): Promise<void> {
-  const picked = await vscode.window.showQuickPick(SORT_OPTIONS, {
+  const options = (Object.keys(SORT_LABELS) as TaskListSortBy[]).map((value) => ({
+    label: SORT_LABELS[value],
+    description: SORT_DESCRIPTIONS[value],
+    value,
+  }));
+  const picked = await vscode.window.showQuickPick(options, {
     placeHolder: 'Select sort order',
   });
   if (!picked) return;
