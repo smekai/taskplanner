@@ -1,5 +1,18 @@
 # Rejected
 
+## TASK-096: Type the Claude mod kit test so lint has no warnings
+**Priority:** P3 | **Tags:** testing, refactor | **Epic:** 3.2
+**Updated:** 2026-12-28 14:59
+
+Deferred from the TASK-094 quality pass. `views/claude/mod/test/pane.test.ts` has the only two lint warnings in the repo (`@typescript-eslint/no-explicit-any` on the mod kit's `on` and `$`). The kit's types live in a gitignored folder, so the file is not typechecked either.
+
+Give the kit a small local type for what the test uses (mount, press, the engine handle) and drop the `any`s. Done looks like: `npm run lint` reports 0 warnings and `npm run validate:claude-plugin` still passes.
+
+### Plan
+
+Merged into TASK-062 (part 2) on 2026-12-28.
+
+---
 ## TASK-112: Claude pane: one state object instead of 28 module variables
 **Priority:** P2 | **Tags:** ui, refactor | **Epic:** 3.2
 **Updated:** 2026-12-28 12:41
