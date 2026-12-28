@@ -11,9 +11,9 @@ Give the kit a small local type for what the test uses (mount, press, the engine
 ---
 ## TASK-062: Run the published-artifact smoke test under Vitest instead of a hand-rolled script
 **Priority:** P3 | **Tags:** testing | **Epic:** 3.2
-**Updated:** 2026-12-25 13:06
+**Updated:** 2026-12-28 09:00
 
-**Decision for 3.2 (TASK-103, phase F): option 1 together with option 3.** A separate Vitest project, with the SDK's client instead of the hand-rolled one.
+**Decision for 3.2 (TASK-103, phase G): option 1 together with option 3.** A separate Vitest project, with the SDK's client instead of the hand-rolled one.
 
 `scripts/smoke-test-mcp-server.js` is ~475 lines of plain CJS: a hand-rolled `expect()` (line 29), a hand-rolled `log()` for progress, and a 110-line `McpClient` implementing JSON-RPC over stdout (lines 39–110). Raised in review of PR #11: should it be TypeScript, or component-style tests instead of a script?
 
