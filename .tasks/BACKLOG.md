@@ -1,8 +1,46 @@
 # Backlog
 
+## TASK-113: Refactor the whole codebase: small functions, flat conditions, no duplication
+**Priority:** P1 | **Tags:** refactor, core, ui | **Epic:** 3.2
+**Updated:** 2026-12-28 09:00
+
+Bring all hand-written code to the usual refactoring standards (Martin Fowler, *Refactoring*). TASK-107 reviewed the architecture and fixed bugs; it did not reshape long or nested functions. Behaviour, the board format and the public API of `@smekai/taskplanner` stay the same.
+
+### Measured on 2026-12-28
+ESLint over `src`, `mcp/src`, `views/vscode/src`, `views/claude/mod/src` and `views/mcp-app`, tests left out. 76 places are over the limits below: VS Code 40, core 20, Claude pane 10, MCP server 4, MCP app 2.
+
+| Limit | Places over it | Examples |
+| --- | --- | --- |
+| Function up to 50 lines | 20 | `kanbanHtml` 468, `taskListHtml` 435, `taskDetailHtml` 389, `getWebviewHtml` 202, `activate` 123, `buildInstructionContent` 121 |
+| Cyclomatic complexity up to 10 | 21 | `runPress` 22, `serializeTask` 18, `sameTask` 18, `TaskListPanel.handleMessage` 18, the MCP update handler 16, `parseCron` 15 |
+| Blocks nested up to 2 deep | 25 | `KanbanPanel.update` and `TaskListPanel.update`, 4 deep |
+| Up to 4 parameters | 6 | `utcDate` 6, `dispatch`, `registerInitCommand` |
+| No nested ternaries | 4 | `taskFilter.ts`, `runLogFile.ts`, `cron.ts`, `paneView.ts` |
+
+Copied blocks are few and short: the message cases both VS Code panels share, the sort menu in `kanbanHtml` and `taskListHtml`, the task fields of create and update in `mcp/src/server.ts`, and the options of `filterAndPaginate` and `groupTasks`. Logic that repeats in different words has to be found by reading.
+
+### What to do
+- **Long function:** Extract Function until each one does one thing at one level of detail.
+- **Nested conditions:** guard clauses, Decompose Conditional, a named predicate instead of a compound `if`.
+- **Many `if`s or cases over one value:** a lookup table or a discriminated union. Panel messages become typed unions, so the `msg.x as string` casts go away.
+- **Duplication:** one named function inside core or inside a harness. Copies between harnesses stay; that is the repository's rule.
+- **Long parameter list:** a named options object.
+- **Names:** rename what needs reading twice.
+
+### Order
+Phase F of TASK-103. TASK-111, TASK-109 and TASK-112 come first, because they split the largest files. This task then takes the functions still over the limits, the repeated logic, and the lint rules.
+
+### Rules
+- One refactoring per commit, tests green after each. Code without a test gets one first, checked by breaking the code.
+- No splitting for the number alone: a flat exhaustive `switch` (`runPress`) or a flat comparison (`sameTask`) may stay, with an ESLint exemption on that function.
+- The bundles must not grow noticeably.
+
+**Done when** the limits are ESLint errors in `npm run lint`, lint passes, every exemption is listed in the done-summary with its reason, and the release gate passes.
+
+---
 ## TASK-112: Claude pane: one state object instead of 28 module variables
-**Priority:** P4 | **Tags:** ui, refactor
-**Updated:** 2026-12-27 21:42
+**Priority:** P2 | **Tags:** ui, refactor | **Epic:** 3.2
+**Updated:** 2026-12-28 09:00
 
 Finding 17 of the architecture review (TASK-107).
 
@@ -15,8 +53,8 @@ Finding 17 of the architecture review (TASK-107).
 
 ---
 ## TASK-111: Split taskStore.ts and the MCP server.ts by responsibility
-**Priority:** P3 | **Tags:** core, refactor
-**Updated:** 2026-12-27 21:42
+**Priority:** P2 | **Tags:** core, refactor | **Epic:** 3.2
+**Updated:** 2026-12-28 09:00
 
 Finding 16 of the architecture review (TASK-107). Easier after the lazy loading of Done and Rejected is gone.
 
@@ -41,8 +79,8 @@ Finding 15 of the architecture review (TASK-107).
 
 ---
 ## TASK-109: VS Code webviews: scripts and styles in real files, checked by types and lint
-**Priority:** P3 | **Tags:** ui, refactor
-**Updated:** 2026-12-27 21:42
+**Priority:** P2 | **Tags:** ui, refactor | **Epic:** 3.2
+**Updated:** 2026-12-28 09:00
 
 Finding 14 of the architecture review (TASK-107).
 
@@ -71,9 +109,9 @@ Until then the directory plugin stays skills-only, and its users add the server 
 ---
 ## TASK-106: 3.2 docs, quality pass and release on every store
 **Priority:** P1 | **Tags:** docs, ci | **Epic:** 3.2
-**Updated:** 2026-12-26 21:12
+**Updated:** 2026-12-28 09:00
 
-Phase G of TASK-103. Last in the epic, after phases A–F.
+Phase H of TASK-103. Last in the epic, after phases A–G.
 
 - **Quality:** a short `/code-quality` pass over what changed after TASK-107, which reviews the whole solution.
 - **Docs already out of date:** `docs/CODEX_PLUGIN_SUBMISSION.md` links to `learn.chatgpt.com/docs/submit-plugins`, which returns 404. The current pages are under `developers.openai.com/plugins/`. (The wording about Anthropic's plugin directory was fixed with TASK-081.)
@@ -87,9 +125,9 @@ Phase G of TASK-103. Last in the epic, after phases A–F.
 ---
 ## TASK-103: TaskPlanner 3.2 release: runs out of git, the right board, MCP in Codex
 **Priority:** P0 | **Tags:** feature, core, setup, docs | **Epic:** 3.2
-**Updated:** 2026-12-27 21:43
+**Updated:** 2026-12-28 09:00
 
-Scope for 3.2, agreed 2026-12-25: fix what 3.1 left broken, and make the MCP tools easy to get in Codex.
+Scope for 3.2, agreed 2026-12-25: fix what 3.1 left broken, and make the MCP tools easy to get in Codex. Refactoring of the whole codebase added 2026-12-28.
 
 ### Phases, in order
 - A. TASK-104: recurring run logs stay out of git. **Done 2026-12-25.**
@@ -97,12 +135,13 @@ Scope for 3.2, agreed 2026-12-25: fix what 3.1 left broken, and make the MCP too
 - C. TASK-081: MCP tools in Codex without waiting for OpenAI's approval. **Done 2026-12-26.**
 - D. TASK-064, part 2 only: a new section is appended instead of rewriting the state file. **Rejected 2026-12-26:** measured, nothing to win.
 - E. TASK-107: architecture review of the whole solution, and code cleanup. **Done 2026-12-27:** several agents can write to one board without losing work.
-- F. TASK-096 and TASK-062: no lint warnings, and the smoke test under Vitest. **Next.**
-- G. TASK-106: docs, quality pass and release. Last.
+- F. Refactoring of the whole codebase, one PR per task: TASK-111 (`taskStore.ts` and `server.ts` by responsibility), TASK-109 (webview scripts in real files), TASK-112 (Claude pane state), then TASK-113 (small functions, flat conditions, no duplication, limits in lint). **Next.**
+- G. TASK-096 and TASK-062: no lint warnings, and the smoke test under Vitest.
+- H. TASK-106: docs, quality pass and release. Last.
 
 ### Not in 3.2
 - TASK-021 with TASK-059 (dates and statistics): the candidate theme for 3.3.
-- TASK-109 to TASK-112: the larger reshapes the review found.
+- TASK-110: dropping the lazy loading of Done and Rejected changes the public API.
 - TASK-097 (Cursor Agents Window), TASK-023 (publish automation), TASK-019 (IntelliJ).
 - TASK-108 (the MCP server in the Codex directory) waits for OpenAI.
 - TASK-100 waits for the Verified status at Anthropic. TASK-099 follows the store reviews on its own.
