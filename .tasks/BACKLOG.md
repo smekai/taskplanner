@@ -2,9 +2,9 @@
 
 ## TASK-113: Refactor the whole codebase: small functions, flat conditions, no duplication
 **Priority:** P1 | **Tags:** refactor, core, ui | **Epic:** 3.2
-**Updated:** 2026-12-28 09:00
+**Updated:** 2026-12-28 09:54
 
-Bring all hand-written code to the usual refactoring standards (Martin Fowler, *Refactoring*). TASK-107 reviewed the architecture and fixed bugs; it did not reshape long or nested functions. Behaviour, the board format and the public API of `@smekai/taskplanner` stay the same.
+All code refactoring of 3.2 in one task: bring the hand-written code to the usual standards (Martin Fowler, *Refactoring*). TASK-107 reviewed the architecture and fixed bugs; it did not reshape the code. TASK-109, TASK-110, TASK-111 and TASK-112 are merged in here. Behaviour, the board format and the public API of `@smekai/taskplanner` stay the same.
 
 ### Measured on 2026-12-28
 ESLint over `src`, `mcp/src`, `views/vscode/src`, `views/claude/mod/src` and `views/mcp-app`, tests left out. 76 places are over the limits below: VS Code 40, core 20, Claude pane 10, MCP server 4, MCP app 2.
@@ -19,7 +19,15 @@ ESLint over `src`, `mcp/src`, `views/vscode/src`, `views/claude/mod/src` and `vi
 
 Copied blocks are few and short: the message cases both VS Code panels share, the sort menu in `kanbanHtml` and `taskListHtml`, the task fields of create and update in `mcp/src/server.ts`, and the options of `filterAndPaginate` and `groupTasks`. Logic that repeats in different words has to be found by reading.
 
-### What to do
+### Steps, in order
+1. **One way to hold a state (was TASK-110).** `TaskStore` reads Done and Rejected only on demand, which saves 3.4 ms on a 340 KB `DONE.md` and costs a second state for every state file (`deferredUnloadedStates`, `deferredSectionCounts`, display counts) in the store, the VS Code panels and the Claude pane. Drop it. The public names `isDeferredStateName`, `ensureStateLoaded` and `isStateDeferredUnloaded` stay as thin leftovers until the next major version. `include_completed` of `taskplanner_board_visual` keeps its meaning.
+2. **Split by responsibility (was TASK-111).** `src/core/store/taskStore.ts`: archiving comes out first, then reading and changing. `mcp/src/server.ts`: one module per tool, with the shared schemas and answers beside them. Every change still goes through `TaskStore.change`, so nothing writes outside the lock.
+3. **VS Code webviews in real files (was TASK-109).** Scripts and styles leave the template strings, one page at a time, `sharedUi.ts` first, as `views/mcp-app` already does. Keep the nonce-only CSP and the state that survives a re-render. The extension still ships as one bundle.
+4. **Claude pane state (was TASK-112).** One state object in a pure module without `$` instead of 28 module variables in `register.ts`, with its transitions tested in Vitest. Keep the form the plugin directory's validator needs (`views/claude/CLAUDE.md`); the kit test passes unchanged.
+5. **Everything still over the limits, and the repeated logic.**
+6. **The limits become ESLint errors** in `npm run lint`.
+
+### Techniques
 - **Long function:** Extract Function until each one does one thing at one level of detail.
 - **Nested conditions:** guard clauses, Decompose Conditional, a named predicate instead of a compound `if`.
 - **Many `if`s or cases over one value:** a lookup table or a discriminated union. Panel messages become typed unions, so the `msg.x as string` casts go away.
@@ -27,70 +35,12 @@ Copied blocks are few and short: the message cases both VS Code panels share, th
 - **Long parameter list:** a named options object.
 - **Names:** rename what needs reading twice.
 
-### Order
-Phase F of TASK-103. TASK-111, TASK-109 and TASK-112 come first, because they split the largest files. This task then takes the functions still over the limits, the repeated logic, and the lint rules.
-
 ### Rules
 - One refactoring per commit, tests green after each. Code without a test gets one first, checked by breaking the code.
 - No splitting for the number alone: a flat exhaustive `switch` (`runPress`) or a flat comparison (`sameTask`) may stay, with an ESLint exemption on that function.
 - The bundles must not grow noticeably.
 
-**Done when** the limits are ESLint errors in `npm run lint`, lint passes, every exemption is listed in the done-summary with its reason, and the release gate passes.
-
----
-## TASK-112: Claude pane: one state object instead of 28 module variables
-**Priority:** P2 | **Tags:** ui, refactor | **Epic:** 3.2
-**Updated:** 2026-12-28 09:00
-
-Finding 17 of the architecture review (TASK-107).
-
-`views/claude/mod/src/register.ts` keeps the pane's state in 28 module-level `let` variables, and each handler changes some of them. Which combinations are possible (a draft, an open task, a missing board, a refresh in progress) can only be found by reading all handlers.
-
-- Put the state and its changes into a pure module without `$`, so Vitest can test the transitions.
-- Keep the form the plugin directory's validator needs: `$.noun.method(...)` written in full, `$` passed only to top-level functions, one-line `on(...)` registrations (`views/claude/CLAUDE.md`).
-
-**Done when** `register.ts` holds only calls to `$` and one state object, and the kit test passes unchanged.
-
----
-## TASK-111: Split taskStore.ts and the MCP server.ts by responsibility
-**Priority:** P2 | **Tags:** core, refactor | **Epic:** 3.2
-**Updated:** 2026-12-28 09:00
-
-Finding 16 of the architecture review (TASK-107). Easier after the lazy loading of Done and Rejected is gone.
-
-- **`src/core/store/taskStore.ts`** reads the board, changes it and archives it. Archiving is the first part to take out: it needs only the Done tasks, the work log and the archive files. Reading and changing can follow.
-- **`mcp/src/server.ts`** registers eight tools in one file. One module per tool, with the shared schemas and answers beside them.
-
-Behaviour stays the same. `TaskStore` keeps its public methods, and every change still goes through `TaskStore.change`, so nothing writes outside the lock.
-
----
-## TASK-110: Drop the lazy loading of Done and Rejected
-**Priority:** P3 | **Tags:** core, refactor
-**Updated:** 2026-12-27 21:42
-
-Finding 15 of the architecture review (TASK-107).
-
-`TaskStore` reads Done and Rejected only on demand. Measured on 2026-12-27: opening a board with a 340 KB `DONE.md` takes 7.6 ms with everything and 4.2 ms without. VS Code loads everything on each change anyway, to look for duplicates. The price is a second state for every state file (`deferredUnloadedStates`, `deferredSectionCounts`, `ensureStateLoaded`, display counts) in the store, the VS Code panels and the Claude pane.
-
-- **Decide first:** `isDeferredStateName`, `ensureStateLoaded` and `isStateDeferredUnloaded` are public API of `@smekai/taskplanner`. Either keep them as thin leftovers, or do this in the next major version.
-- `include_completed` of `taskplanner_board_visual` has to keep its meaning for the board in MCP hosts.
-
-**Done when** the store has one way to hold a state, and the measurements are repeated.
-
----
-## TASK-109: VS Code webviews: scripts and styles in real files, checked by types and lint
-**Priority:** P2 | **Tags:** ui, refactor | **Epic:** 3.2
-**Updated:** 2026-12-28 09:00
-
-Finding 14 of the architecture review (TASK-107).
-
-`kanbanHtml.ts`, `taskListHtml.ts` and `taskDetailHtml.ts` hold their browser scripts and most of their styles inside template strings, so neither TypeScript nor ESLint sees them, and only a browser shows a mistake. `views/mcp-app` already has real `.ts` and `.css` files that esbuild puts into one page.
-
-- Move the scripts and styles out, one page at a time, with `sharedUi.ts` first.
-- Keep the nonce-only CSP and the state that survives a re-render (`keepViewStateScript`).
-- `views/vscode/test/panels.test.ts` covers the messages between the page and the extension; keep it passing.
-
-**Done when** no webview script lives in a string, and the build output still ships as one extension bundle.
+**Done when** no webview script lives in a string, the store has one way to hold a state, the limits are ESLint errors and lint passes, every exemption is listed in the done-summary with its reason, and the release gate passes.
 
 ---
 ## TASK-108: Codex directory: a plugin with the MCP server, if OpenAI grants access
@@ -125,7 +75,7 @@ Phase H of TASK-103. Last in the epic, after phases A–G.
 ---
 ## TASK-103: TaskPlanner 3.2 release: runs out of git, the right board, MCP in Codex
 **Priority:** P0 | **Tags:** feature, core, setup, docs | **Epic:** 3.2
-**Updated:** 2026-12-28 09:00
+**Updated:** 2026-12-28 12:41
 
 Scope for 3.2, agreed 2026-12-25: fix what 3.1 left broken, and make the MCP tools easy to get in Codex. Refactoring of the whole codebase added 2026-12-28.
 
@@ -135,13 +85,12 @@ Scope for 3.2, agreed 2026-12-25: fix what 3.1 left broken, and make the MCP too
 - C. TASK-081: MCP tools in Codex without waiting for OpenAI's approval. **Done 2026-12-26.**
 - D. TASK-064, part 2 only: a new section is appended instead of rewriting the state file. **Rejected 2026-12-26:** measured, nothing to win.
 - E. TASK-107: architecture review of the whole solution, and code cleanup. **Done 2026-12-27:** several agents can write to one board without losing work.
-- F. Refactoring of the whole codebase, one PR per task: TASK-111 (`taskStore.ts` and `server.ts` by responsibility), TASK-109 (webview scripts in real files), TASK-112 (Claude pane state), then TASK-113 (small functions, flat conditions, no duplication, limits in lint). **Next.**
+- F. TASK-113: refactoring of the whole codebase, with TASK-109 to TASK-112 merged in. **Next.**
 - G. TASK-096 and TASK-062: no lint warnings, and the smoke test under Vitest.
 - H. TASK-106: docs, quality pass and release. Last.
 
 ### Not in 3.2
 - TASK-021 with TASK-059 (dates and statistics): the candidate theme for 3.3.
-- TASK-110: dropping the lazy loading of Done and Rejected changes the public API.
 - TASK-097 (Cursor Agents Window), TASK-023 (publish automation), TASK-019 (IntelliJ).
 - TASK-108 (the MCP server in the Codex directory) waits for OpenAI.
 - TASK-100 waits for the Verified status at Anthropic. TASK-099 follows the store reviews on its own.

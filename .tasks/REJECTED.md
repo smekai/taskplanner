@@ -1,5 +1,76 @@
 # Rejected
 
+## TASK-112: Claude pane: one state object instead of 28 module variables
+**Priority:** P2 | **Tags:** ui, refactor | **Epic:** 3.2
+**Updated:** 2026-12-28 12:41
+
+Finding 17 of the architecture review (TASK-107).
+
+`views/claude/mod/src/register.ts` keeps the pane's state in 28 module-level `let` variables, and each handler changes some of them. Which combinations are possible (a draft, an open task, a missing board, a refresh in progress) can only be found by reading all handlers.
+
+- Put the state and its changes into a pure module without `$`, so Vitest can test the transitions.
+- Keep the form the plugin directory's validator needs: `$.noun.method(...)` written in full, `$` passed only to top-level functions, one-line `on(...)` registrations (`views/claude/CLAUDE.md`).
+
+**Done when** `register.ts` holds only calls to `$` and one state object, and the kit test passes unchanged.
+
+### Plan
+
+Merged into TASK-113 (step 4) on 2026-12-28: all refactoring of 3.2 is one task.
+
+---
+## TASK-111: Split taskStore.ts and the MCP server.ts by responsibility
+**Priority:** P2 | **Tags:** core, refactor | **Epic:** 3.2
+**Updated:** 2026-12-28 12:41
+
+Finding 16 of the architecture review (TASK-107). Easier after the lazy loading of Done and Rejected is gone.
+
+- **`src/core/store/taskStore.ts`** reads the board, changes it and archives it. Archiving is the first part to take out: it needs only the Done tasks, the work log and the archive files. Reading and changing can follow.
+- **`mcp/src/server.ts`** registers eight tools in one file. One module per tool, with the shared schemas and answers beside them.
+
+Behaviour stays the same. `TaskStore` keeps its public methods, and every change still goes through `TaskStore.change`, so nothing writes outside the lock.
+
+### Plan
+
+Merged into TASK-113 (step 2) on 2026-12-28: all refactoring of 3.2 is one task.
+
+---
+## TASK-110: Drop the lazy loading of Done and Rejected
+**Priority:** P3 | **Tags:** core, refactor
+**Updated:** 2026-12-28 12:41
+
+Finding 15 of the architecture review (TASK-107).
+
+`TaskStore` reads Done and Rejected only on demand. Measured on 2026-12-27: opening a board with a 340 KB `DONE.md` takes 7.6 ms with everything and 4.2 ms without. VS Code loads everything on each change anyway, to look for duplicates. The price is a second state for every state file (`deferredUnloadedStates`, `deferredSectionCounts`, `ensureStateLoaded`, display counts) in the store, the VS Code panels and the Claude pane.
+
+- **Decide first:** `isDeferredStateName`, `ensureStateLoaded` and `isStateDeferredUnloaded` are public API of `@smekai/taskplanner`. Either keep them as thin leftovers, or do this in the next major version.
+- `include_completed` of `taskplanner_board_visual` has to keep its meaning for the board in MCP hosts.
+
+**Done when** the store has one way to hold a state, and the measurements are repeated.
+
+### Plan
+
+Merged into TASK-113 (step 1) on 2026-12-28: all refactoring of 3.2 is one task. The public API names stay as thin leftovers.
+
+---
+## TASK-109: VS Code webviews: scripts and styles in real files, checked by types and lint
+**Priority:** P2 | **Tags:** ui, refactor | **Epic:** 3.2
+**Updated:** 2026-12-28 12:41
+
+Finding 14 of the architecture review (TASK-107).
+
+`kanbanHtml.ts`, `taskListHtml.ts` and `taskDetailHtml.ts` hold their browser scripts and most of their styles inside template strings, so neither TypeScript nor ESLint sees them, and only a browser shows a mistake. `views/mcp-app` already has real `.ts` and `.css` files that esbuild puts into one page.
+
+- Move the scripts and styles out, one page at a time, with `sharedUi.ts` first.
+- Keep the nonce-only CSP and the state that survives a re-render (`keepViewStateScript`).
+- `views/vscode/test/panels.test.ts` covers the messages between the page and the extension; keep it passing.
+
+**Done when** no webview script lives in a string, and the build output still ships as one extension bundle.
+
+### Plan
+
+Merged into TASK-113 (step 3) on 2026-12-28: all refactoring of 3.2 is one task.
+
+---
 ## TASK-064: Write only the part of a state file that changed
 **Priority:** P2 | **Tags:** core | **Epic:** 3.2
 **Updated:** 2026-12-26 14:38
