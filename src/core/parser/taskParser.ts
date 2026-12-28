@@ -3,12 +3,7 @@ import { BoardSegment, ParseIssue, ParseResult } from '../model/parseResult.js';
 import { LINE_BREAK, looksLikeTaskHeading, taskHeadingIdOf } from './grammar.js';
 import { RawSection, splitSections } from './fileSections.js';
 import { parseTaskSection } from './taskSection.js';
-
-const BOM = '﻿';
-
-function stripBom(content: string): string {
-  return content.startsWith(BOM) ? content.slice(1) : content;
-}
+import { BOM, withoutBom } from '../util/text.js';
 
 function brokenHeadings(section: RawSection): ParseIssue[] {
   const lines = section.raw.split(LINE_BREAK);
@@ -24,7 +19,7 @@ function brokenHeadings(section: RawSection): ParseIssue[] {
 }
 
 export function parseTasks(rawContent: string): ParseResult {
-  const content = stripBom(rawContent);
+  const content = withoutBom(rawContent);
   const tasks: Task[] = [];
   const errors: ParseIssue[] = [];
   const warnings: ParseIssue[] = [];
@@ -56,13 +51,13 @@ export function parseTasks(rawContent: string): ParseResult {
 }
 
 export function findTaskLineNumber(content: string, taskId: string): number {
-  const lines = stripBom(content).split(LINE_BREAK);
+  const lines = withoutBom(content).split(LINE_BREAK);
   const at = lines.findIndex((line) => taskHeadingIdOf(line) === taskId);
   return at === -1 ? 1 : at + 1;
 }
 
 function headingIds(rawContent: string): string[] {
-  return stripBom(rawContent)
+  return withoutBom(rawContent)
     .split(LINE_BREAK)
     .map(taskHeadingIdOf)
     .filter((id): id is string => id !== undefined);

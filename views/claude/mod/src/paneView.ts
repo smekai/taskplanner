@@ -306,8 +306,8 @@ function detailHeading(style: Style, detail: TaskDetail): ChildNode[] {
   ];
 }
 
-function moveButtons(style: Style, board: BoardSnapshot, state: string): ElementNode[] {
-  return moveTargets(board, state).map((target, index) =>
+function moveButtons(style: Style, board: BoardSnapshot, detail: TaskDetail): ElementNode[] {
+  return moveTargets(board, detail).map((target, index) =>
     style.el.Button({
       key: moveKey(board, target),
       label: target,
@@ -356,7 +356,7 @@ function detailView(
       }),
     );
   }
-  const moves = board && canAct ? moveButtons(style, board, detail.state) : [];
+  const moves = board && canAct ? moveButtons(style, board, detail) : [];
   const moveSection: ChildNode[] =
     moves.length === 0
       ? []

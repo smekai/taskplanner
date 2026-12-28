@@ -1,6 +1,11 @@
 import { Task } from '../model/task.js';
 import { BoardSegment } from '../model/parseResult.js';
-import { containsRunsHeading, endsTaskSection, isReservedAttributeKey } from './grammar.js';
+import {
+  containsPlanHeading,
+  containsRunsHeading,
+  endsTaskSection,
+  isReservedAttributeKey,
+} from './grammar.js';
 
 const GROUP_JOIN = ' | ';
 const UNUSABLE_KEY_CHARACTERS = /[|:*]/;
@@ -80,7 +85,13 @@ export function serializeTask(task: Task): string {
   }
 
   if (task.description.trim()) {
-    lines.push('', bodyOrThrow('description', task.description, keepsRunHistory));
+    const description = bodyOrThrow('description', task.description, keepsRunHistory);
+    if (task.plan?.trim() && containsPlanHeading(description)) {
+      throw new Error(
+        'Task description contains a "### Plan" heading, but the task already has a plan; put the text into the plan, or rename the heading before serializing.',
+      );
+    }
+    lines.push('', description);
   }
   if (task.plan?.trim()) {
     lines.push('', '### Plan', '', bodyOrThrow('plan', task.plan, keepsRunHistory));
@@ -126,7 +137,7 @@ function sameAttributes(a: Record<string, string> = {}, b: Record<string, string
   return keys.length === Object.keys(b).length && keys.every((key) => a[key] === b[key]);
 }
 
-function sameTask(a: Task, b: Task): boolean {
+export function sameTask(a: Task, b: Task): boolean {
   return (
     a.id === b.id &&
     a.title === b.title &&

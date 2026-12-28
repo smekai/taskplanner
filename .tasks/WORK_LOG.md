@@ -15,6 +15,13 @@ Top-level trace of completed work and key decisions. One entry per task moved to
 
 ---
 
+## TASK-107 — 2026-12-27
+**What:** Reviewed the whole solution and fixed what the user picked: several agents, VS Code and an editor can change one board without losing each other's work, and 13 of the 17 findings are closed.
+**Decisions:** A lock file plus a check before writing. The check alone lost almost as many tasks as before, and a checksum in `config.json` has the same gap. A lock is taken over only when its owner is dead, never by age. A broken `config.json` stops a change instead of being replaced by defaults.
+**Outcome:** The larger reshapes are TASK-109 to TASK-112. The views were checked in a browser with stand-ins, not in the real VS Code.
+
+---
+
 ## TASK-081 — 2026-12-26
 **What:** Codex users get the MCP tools without the repository plugin: one `codex mcp add` command, or **Write .codex/config.toml** in the Setup menu.
 **Decisions:** The table is only appended, and `smol-toml` checks the file before and after, because patterns over the text missed valid spellings (review of PR #66). A file that can't be extended is left alone. The public skills don't mention the server.

@@ -1,5 +1,6 @@
 import type { ParseIssue } from '../model/parseResult.js';
 import type { Task } from '../model/task.js';
+import { withoutBom } from '../util/text.js';
 import { parseTimestamp } from '../util/time.js';
 
 export const RUN_LOG_FILE = 'local/RUNS.md';
@@ -40,7 +41,7 @@ function runEntryOrNull(line: string): RunEntry | null {
 export function parseRunLog(text: string): RunLogParse {
   const entries: RunEntry[] = [];
   const brokenLines: number[] = [];
-  for (const [index, line] of text.replace(/^\uFEFF/, '').split(/\r?\n/).entries()) {
+  for (const [index, line] of withoutBom(text).split(/\r?\n/).entries()) {
     if (!line.trim() || line.startsWith('#')) continue;
     const entry = runEntryOrNull(line);
     if (entry) entries.push(entry);

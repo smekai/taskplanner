@@ -11,7 +11,10 @@ export function createFileWatcher(
   taskStore: TaskStore,
   logChannel?: vscode.OutputChannel,
 ): vscode.Disposable {
-  const pattern = new vscode.RelativePattern(workspacePath, `${taskDirName}/{*.md,${RUN_LOG_FILE}}`);
+  const pattern = new vscode.RelativePattern(
+    workspacePath,
+    `${taskDirName}/{*.md,config.json,${RUN_LOG_FILE}}`,
+  );
   const watcher = vscode.workspace.createFileSystemWatcher(pattern);
 
   let debounceTimer: ReturnType<typeof setTimeout> | null = null;
@@ -22,9 +25,9 @@ export function createFileWatcher(
     }
     debounceTimer = setTimeout(async () => {
       try {
-        configManager.get();
+        configManager.load({ persistMigration: false });
         await taskStore.reloadAsync();
-        await checkAndPromptDuplicateConflicts(taskStore, configManager);
+        await checkAndPromptDuplicateConflicts(taskStore);
       } catch (err) {
         const message = err instanceof Error ? err.message : String(err);
         logChannel?.appendLine(`[TaskPlanner] Reload failed after .tasks change: ${message}`);

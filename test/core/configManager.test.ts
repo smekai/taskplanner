@@ -249,6 +249,31 @@ describe('ConfigManager', () => {
     });
   });
 
+  it('changes one setting without putting back an old copy of the others', () => {
+    // Arrange
+    configManager.load();
+    const agent = new ConfigManager(tmpDir);
+    agent.load();
+    agent.update({ nextId: 77 });
+    agent.save();
+
+    // Act
+    configManager.change({ aiPlanRequired: false });
+
+    // Assert
+    const onDisk = new ConfigManager(tmpDir).load();
+    expect(onDisk.nextId).toBe(77);
+    expect(onDisk.aiPlanRequired).toBe(false);
+  });
+
+  // Windows PowerShell 5 and some editors put a byte order mark at the start of a UTF-8 file.
+  it('reads a config that starts with a byte order mark', () => {
+    fs.writeFileSync(path.join(tmpDir, 'config.json'), '\uFEFF{"version":4,"idPrefix":"ISO"}');
+
+    expect(configManager.load().idPrefix).toBe('ISO');
+    expect(configManager.getDiagnostics()).toEqual([]);
+  });
+
   it('saves and loads config', () => {
     configManager.load();
     configManager.update({ idPrefix: 'BUG' });
@@ -404,6 +429,15 @@ describe('ConfigManager', () => {
 
     // A caller that writes to the board needs to refuse before it puts a default config
     // where a broken one was, and a diagnostic message is not something to match on.
+    it('counts an empty file as unreadable, not as a config without settings', () => {
+      fs.writeFileSync(path.join(tmpDir, 'config.json'), '');
+
+      configManager.load({ persistMigration: false });
+
+      expect(configManager.isConfigUnreadable()).toBe(true);
+      expect(configManager.getDiagnostics()).toHaveLength(1);
+    });
+
     it('reports a config nobody could read apart from one it merely migrated', () => {
       fs.writeFileSync(path.join(tmpDir, 'config.json'), '{ broken but precious');
       configManager.load({ persistMigration: false });

@@ -1,10 +1,12 @@
 import * as fs from 'fs';
 import * as path from 'path';
-import { TaskPlannerConfig, createDefaultConfig } from '../model/config.js';
+import { CONFIG_SCHEMA_VERSION, TaskPlannerConfig, createDefaultConfig } from '../model/config.js';
 import { RECURRING_STATE_NAME, STATE_NAMES } from '../model/state.js';
+import { writeFileAtomic } from '../store/atomicWrite.js';
+import { withBoardLock } from '../store/boardLock.js';
+import { withoutBom } from '../util/text.js';
 import { normalizeStates } from './configStates.js';
 
-const CONFIG_SCHEMA_VERSION = 4;
 const RECURRING_SCHEMA_VERSION = 4;
 const UNVERSIONED_SCHEMA_VERSION = 1;
 const RECURRING_FILE_NAME = 'RECURRING.md';
@@ -58,10 +60,23 @@ export class ConfigManager {
   }
 
   load(options: LoadOptions = {}): TaskPlannerConfig {
-    this.diagnostics = [];
-    this.config = this.readFromDisk();
-    this.migrateConfig(options.persistMigration ?? true);
+    this.reloadFromDisk();
+    const isMigrated = this.migrateConfig();
+    if (isMigrated && (options.persistMigration ?? true)) this.change({});
     return this.config;
+  }
+
+  change(settings: Partial<TaskPlannerConfig>): void {
+    withBoardLock(this.tasksDir, () => {
+      const current = this.load({ persistMigration: false });
+      this.update(settings);
+      try {
+        this.save();
+      } catch (error) {
+        this.config = current;
+        throw error;
+      }
+    });
   }
 
   reloadFromDisk(): void {
@@ -77,7 +92,7 @@ export class ConfigManager {
     let parsed: Record<string, unknown> = {};
     try {
       const raw = fs.readFileSync(this.configPath, 'utf-8');
-      const value: unknown = raw.trim().length > 0 ? JSON.parse(raw) : {};
+      const value: unknown = JSON.parse(withoutBom(raw));
       if (!value || typeof value !== 'object' || Array.isArray(value)) {
         this.unreadableRaw = raw;
         report('config.json is not a JSON object; using defaults.');
@@ -111,10 +126,10 @@ export class ConfigManager {
     return merged as unknown as TaskPlannerConfig;
   }
 
-  private quarantineUnreadable(): void {
+  private quarantineUnreadable(): boolean {
     const raw = this.unreadableRaw;
     this.unreadableRaw = null;
-    if (raw === null) return;
+    if (raw === null) return true;
 
     const stamp = new Date().toISOString().replace(/[:.]/g, '-');
     const backupPath = path.join(this.tasksDir, `config.invalid-${stamp}.json`);
@@ -123,12 +138,14 @@ export class ConfigManager {
       this.diagnostics.push({
         message: `The unreadable config.json was preserved as ${path.basename(backupPath)} before defaults were written.`,
       });
+      return true;
     } catch {
       this.diagnostics.push({
         message:
           'config.json could not be parsed and no backup could be written; it was left as is.',
       });
       this.unreadableRaw = raw;
+      return false;
     }
   }
 
@@ -168,24 +185,21 @@ export class ConfigManager {
     return true;
   }
 
-  private migrateConfig(persist: boolean): void {
+  private migrateConfig(): boolean {
     const steps = [
       this.addRejectedState(),
       this.addRecurringState(),
       this.dropLegacySortBy(),
       this.recordSchemaVersion(),
     ];
-    if (persist && steps.some(Boolean)) {
-      this.save();
-    }
+    return steps.some(Boolean);
   }
 
   save(): void {
-    if (!fs.existsSync(this.tasksDir)) {
-      fs.mkdirSync(this.tasksDir, { recursive: true });
-    }
-    this.quarantineUnreadable();
-    fs.writeFileSync(this.configPath, JSON.stringify(this.config, null, 2) + '\n', 'utf-8');
+    withBoardLock(this.tasksDir, () => {
+      if (!this.quarantineUnreadable()) return;
+      writeFileAtomic(this.configPath, JSON.stringify(this.config, null, 2) + '\n');
+    });
   }
 
   get(): TaskPlannerConfig {

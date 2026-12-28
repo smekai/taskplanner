@@ -61,7 +61,7 @@ Inline object literals that carry structure get a name: a message payload, an op
 - Discriminated unions over stringly-typed state; exhaustive `switch` closed with a `never` assertion.
 - No `as` that papers over a real gap, no `as unknown as` in logic. Casting to silence the compiler is the commonest way this rule gets faked.
 - Untrusted input is parsed once at a boundary into typed values: `config.json` in `ConfigManager`, board markdown in the parser, MCP input by its zod schema. Code past the boundary does not re-traverse raw records.
-- `strict` is on. `noUncheckedIndexedAccess` is not: turning it on is a finding to weigh (cost: every index read narrows), not a silent change.
+- `strict` and `noUncheckedIndexedAccess` are on: an index read is narrowed, not asserted with `!`.
 
 ### A8 — Evidence lives in Markdown
 

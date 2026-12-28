@@ -4,24 +4,16 @@ import * as path from 'path';
 import * as os from 'os';
 import { TaskStore } from '../../../../src/core/store/taskStore.js';
 import { ConfigManager } from '../../../../src/core/config/configManager.js';
-import { composeImplementationPrompt } from '../ai/promptComposer.js';
+import { composeImplementationPrompt, startsWithPlanning } from '../ai/promptComposer.js';
 import { buildCodexDeepLink } from '../ai/codexDeepLink.js';
 import { shouldAutomateCursorPlanMode } from '../ai/planMode.js';
 import {
+  AiTool,
   getAiTool,
   setAiTool,
   getClaudeCliCommand,
   getCursorPlanAndSubmitAfterOpen,
 } from '../config/extensionConfig.js';
-
-export type AiTool =
-  | 'auto'
-  | 'cursor'
-  | 'codex-app'
-  | 'claude-code'
-  | 'vscode-chat'
-  | 'claude-cli'
-  | 'clipboard';
 
 const GLOBAL_ONBOARDING_KEY = 'taskplanner.aiProviderOnboarding';
 const CHAT_OPEN_COMMAND = 'workbench.action.chat.open';
@@ -96,7 +88,7 @@ export function registerImplementWithAiCommand(
       const tool = setting === 'auto' ? detectAiTool() : setting;
       const workspacePath = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
 
-      await dispatch(context, tool, prompt, config.aiPlanRequired, workspacePath);
+      await dispatch(context, tool, prompt, startsWithPlanning(found.task, config), workspacePath);
     }),
   );
 

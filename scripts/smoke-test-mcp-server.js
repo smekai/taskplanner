@@ -551,6 +551,8 @@ async function checkRecurring(serverPath, installDir, tempRoot) {
   await withServer({ args: [serverPath], cwd: installDir, label: 'recurring' }, async (c) => {
     const refused = await raw(c, 'create', { title: 'Bad', repeats: 'every morning' });
     expect(refused.isError, 'create accepted "every morning" as a schedule.');
+    const undated = await raw(c, 'create', { title: 'Bad', waiting_until: 'next week' });
+    expect(undated.isError, 'create accepted "next week" as a date.');
     const unscheduled = await raw(c, 'create', { title: 'No schedule', state: 'Recurring' });
     expect(unscheduled.isError, 'create put a task without a schedule into Recurring.');
 
@@ -590,13 +592,15 @@ async function checkRecurring(serverPath, installDir, tempRoot) {
       title: 'Stopped watch',
       repeats: '@daily',
     });
-    await c.callTool(tool('move'), {
-      workspace_root,
-      task_id: stopped.structuredContent.task.id,
-      target_state: 'Done',
-    });
-    const dueWithDone = await c.callTool(tool('list'), { workspace_root, due: true });
-    expect(dueWithDone.structuredContent.totalCount === 0, 'list due:true counts a task in Done.');
+    const task_id = stopped.structuredContent.task.id;
+    const finished = await raw(c, 'move', { task_id, target_state: 'Done' });
+    expect(finished.isError, 'move put a recurring task into Done.');
+    await c.callTool(tool('move'), { workspace_root, task_id, target_state: 'Rejected' });
+    const dueWithRejected = await c.callTool(tool('list'), { workspace_root, due: true });
+    expect(
+      dueWithRejected.structuredContent.totalCount === 0,
+      'list due:true counts a task in Rejected.',
+    );
 
     await c.callTool(tool('create'), {
       workspace_root,
@@ -610,7 +614,13 @@ async function checkRecurring(serverPath, installDir, tempRoot) {
       'list due:true lists a task whose waiting date has not arrived.',
     );
 
-    const plain = await c.callTool(tool('create'), { workspace_root, title: 'One-off' });
+    const plain = await c.callTool(tool('create'), {
+      workspace_root,
+      title: 'One-off',
+      tags: ['searchable'],
+    });
+    const byTag = await c.callTool(tool('list'), { workspace_root, query: 'searchable' });
+    expect(byTag.structuredContent.totalCount === 1, 'list does not search tags.');
     const notRecurring = await raw(c, 'record_run', { task_id: plain.structuredContent.task.id });
     expect(notRecurring.isError, 'record_run accepted a task without a schedule.');
 
@@ -671,6 +681,33 @@ async function checkParallelRuns(serverPath, installDir, workspace_root) {
   log(`parallel runs OK (${expected} runs from ${PARALLEL_SERVERS} servers, none lost).`);
 }
 
+const CREATES_PER_SERVER = 15;
+
+/** Every server rewrites BACKLOG.md and the counter in config.json; the lock keeps one from undoing another. */
+async function checkParallelCreates(serverPath, installDir, tempRoot) {
+  const workspace_root = path.join(tempRoot, 'parallel-board');
+  const tasksDir = path.join(workspace_root, '.tasks');
+  fs.mkdirSync(tasksDir, { recursive: true });
+  fs.writeFileSync(path.join(tasksDir, 'config.json'), JSON.stringify({ version: 4, idPrefix: 'ISO' }));
+
+  const createAll = (agent) =>
+    withServer({ args: [serverPath], cwd: installDir, label: `create-${agent}` }, async (c) => {
+      for (let task = 0; task < CREATES_PER_SERVER; task++) {
+        await c.callTool(tool('create'), { workspace_root, title: `${agent}/${task}` });
+      }
+    });
+  await Promise.all(Array.from({ length: PARALLEL_SERVERS }, (_, agent) => createAll(agent)));
+
+  const expected = PARALLEL_SERVERS * CREATES_PER_SERVER;
+  const headings = fs.readFileSync(path.join(tasksDir, 'BACKLOG.md'), 'utf8').match(/^## ISO-\d+/gm);
+  expect(
+    new Set(headings).size === expected,
+    `Parallel creates kept ${new Set(headings).size} of ${expected} tasks.`,
+  );
+  expect(!fs.existsSync(path.join(tasksDir, '.write-lock')), 'A write lock was left behind.');
+  log(`parallel creates OK (${expected} tasks from ${PARALLEL_SERVERS} servers, none lost).`);
+}
+
 const LIBRARY_EXPORTS = ['parseTasks', 'serializeTask', 'TaskStore', 'FileStore', 'ConfigManager'];
 
 function checkLibraryEntry(installDir, scratch) {
@@ -718,6 +755,7 @@ async function main() {
     await checkCounterAllocation(serverPath, installDir, tempRoot);
     await checkDiagnostics(serverPath, installDir, tempRoot);
     await checkRecurring(serverPath, installDir, tempRoot);
+    await checkParallelCreates(serverPath, installDir, tempRoot);
     if (!inPlace) {
       await checkBinLauncher(installDir, scratch);
       checkLibraryEntry(installDir, scratch);

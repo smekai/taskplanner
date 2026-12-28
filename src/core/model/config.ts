@@ -1,5 +1,7 @@
 import { TaskState, DEFAULT_STATES } from './state.js';
 
+export const CONFIG_SCHEMA_VERSION = 4;
+
 export interface TaskPlannerConfig {
   version: number;
   taskplannerVersion: string;
@@ -17,7 +19,7 @@ export interface TaskPlannerConfig {
 
 export function createDefaultConfig(): TaskPlannerConfig {
   return {
-    version: 4,
+    version: CONFIG_SCHEMA_VERSION,
     taskplannerVersion: '',
     idPrefix: 'TASK',
     nextId: 1,

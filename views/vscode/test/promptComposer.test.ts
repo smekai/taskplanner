@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { composeImplementationPrompt } from '../src/ai/promptComposer.js';
+import { composeImplementationPrompt, startsWithPlanning } from '../src/ai/promptComposer.js';
 import { Task, Priority } from '../../../src/core/model/task.js';
 import { TaskPlannerConfig, createDefaultConfig } from '../../../src/core/model/config.js';
 
@@ -50,18 +50,39 @@ describe('composeImplementationPrompt', () => {
     const result = composeImplementationPrompt(makeTask(), 'Backlog', noPlanConfig);
     expect(result).not.toContain('During planning, work read-only');
     expect(result).not.toContain('Stop and wait for explicit user approval');
-    expect(result).not.toContain('### Plan subsection');
+    expect(result).not.toContain('approved plan');
     expect(result).not.toContain('After approval:');
-    expect(result).toContain('Move the task to DONE.md');
+    expect(result).toContain('Move the task to Done');
   });
 
   it('includes workflow steps with plan requirement', () => {
     const result = composeImplementationPrompt(makeTask(), 'Next', config);
     expect(result).not.toContain('git branch');
     expect(result).toContain('Move the task from Next to In Progress');
-    expect(result).toContain('Save the approved plan as a ### Plan subsection');
+    expect(result).toContain('Save the approved plan');
     expect(result).toContain('Verify the implementation');
-    expect(result).toContain('Move the task to DONE.md');
+    expect(result).toContain('Move the task to Done');
+  });
+
+  // The repository instructions forbid editing task files by hand while the tools work.
+  it('changes the board with the tools instead of cutting and pasting task files', () => {
+    const result = composeImplementationPrompt(makeTask(), 'Next', config);
+    expect(result).toContain('taskplanner_move');
+    expect(result).not.toMatch(/\bcut\b|paste|\.md file/i);
+  });
+
+  it('does not ask to move a task that is already in progress', () => {
+    const result = composeImplementationPrompt(makeTask(), 'In Progress', config);
+    expect(result).not.toContain('to In Progress');
+  });
+
+  it('asks for one recorded run of a recurring task, with no plan and no move', () => {
+    const task = makeTask({ repeats: '0 7 * * *' });
+    const result = composeImplementationPrompt(task, 'Recurring', config);
+    expect(result).toContain('taskplanner_record_run');
+    expect(result).toContain('Leave the task in Recurring');
+    expect(result).not.toContain('taskplanner_move');
+    expect(startsWithPlanning(task, config)).toBe(false);
   });
 
   it('requires an existing plan to be reviewed instead of silently replaced', () => {

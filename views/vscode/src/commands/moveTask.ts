@@ -1,5 +1,6 @@
 import * as vscode from 'vscode';
 import { TaskStore } from '../../../../src/core/store/taskStore.js';
+import { placementRefusal } from '../../../../src/core/model/state.js';
 import { ConfigManager } from '../../../../src/core/config/configManager.js';
 
 export function registerMoveTaskCommand(
@@ -46,7 +47,7 @@ export function registerMoveTaskCommand(
 
       const config = configManager.get();
       const targetStates = config.states
-        .filter((s) => s.name !== found.stateName)
+        .filter((s) => s.name !== found.stateName && !placementRefusal(found.task, s.name))
         .map((s) => ({ label: s.name }));
 
       const target = await vscode.window.showQuickPick(targetStates, {
@@ -56,13 +57,13 @@ export function registerMoveTaskCommand(
         return;
       }
 
-      const moved = taskStore.moveTask(taskId, target.label);
-      if (moved) {
+      try {
+        if (!taskStore.moveTask(taskId, target.label)) throw new Error('it is no longer there.');
         vscode.window.showInformationMessage(
           `Moved ${taskId} from ${found.stateName} to ${target.label}`,
         );
-      } else {
-        vscode.window.showErrorMessage(`Failed to move ${taskId}.`);
+      } catch (error) {
+        vscode.window.showErrorMessage(`Failed to move ${taskId}: ${(error as Error).message}`);
       }
     }),
   );

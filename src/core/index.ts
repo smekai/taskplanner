@@ -9,6 +9,7 @@ export {
   COMPLETED_STATE_NAMES,
   isCompletedStateName,
   isDueWork,
+  placementRefusal,
 } from './model/state.js';
 export { TaskPlannerConfig, createDefaultConfig } from './model/config.js';
 export { ConfigManager } from './config/configManager.js';

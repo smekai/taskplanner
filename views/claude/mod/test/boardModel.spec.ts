@@ -263,7 +263,7 @@ describe('pickTab', () => {
 
 describe('moveTargets', () => {
   it('offers every other state in board order', () => {
-    expect(moveTargets(board(STANDARD), 'Next')).toEqual([
+    expect(moveTargets(board(STANDARD), { state: 'Next' })).toEqual([
       'Backlog',
       'In Progress',
       'Done',
@@ -271,11 +271,30 @@ describe('moveTargets', () => {
     ]);
   });
 
+  const WITH_RECURRING = board({ ...STANDARD, Recurring: 1 });
+
+  it('offers Recurring only to a task that has a schedule', () => {
+    expect(moveTargets(WITH_RECURRING, { state: 'Next' })).not.toContain('Recurring');
+    expect(moveTargets(WITH_RECURRING, { state: 'Next', repeats: '@daily' })).toContain(
+      'Recurring',
+    );
+  });
+
+  it('does not offer a recurring task the states of finite work', () => {
+    expect(moveTargets(WITH_RECURRING, { state: 'Recurring', repeats: '@daily' })).toEqual([
+      'Backlog',
+      'Next',
+      'Rejected',
+    ]);
+  });
+
   it('maps a move button key back to its state', () => {
     expect(moveKey(board(STANDARD), 'In Progress')).toBe('move-in-progress');
-    expect(moveTargetForKey(board(STANDARD), 'Next', 'move-in-progress')).toBe('In Progress');
-    expect(moveTargetForKey(board(STANDARD), 'Next', 'move-next')).toBeNull();
-    expect(moveTargetForKey(board(STANDARD), 'Next', 'tab-backlog')).toBeNull();
+    expect(moveTargetForKey(board(STANDARD), { state: 'Next' }, 'move-in-progress')).toBe(
+      'In Progress',
+    );
+    expect(moveTargetForKey(board(STANDARD), { state: 'Next' }, 'move-next')).toBeNull();
+    expect(moveTargetForKey(board(STANDARD), { state: 'Next' }, 'tab-backlog')).toBeNull();
   });
 });
 
@@ -294,12 +313,12 @@ describe('pressAction', () => {
   });
 
   it('routes a move key only while a task is open, and never to its own state', () => {
-    expect(pressAction('move-done', board(STANDARD), 'Backlog')).toEqual({
+    expect(pressAction('move-done', board(STANDARD), { state: 'Backlog' })).toEqual({
       kind: 'move',
       target: 'Done',
     });
     expect(pressAction('move-done', board(STANDARD), null)).toBeNull();
-    expect(pressAction('move-backlog', board(STANDARD), 'Backlog')).toBeNull();
+    expect(pressAction('move-backlog', board(STANDARD), { state: 'Backlog' })).toBeNull();
   });
 
   it('gives states whose names slug alike keys of their own, so each press reaches its state', () => {
@@ -310,7 +329,7 @@ describe('pressAction', () => {
     expect(keys.map((key) => pressAction(key, colliding, null))).toEqual(
       colliding.states.map((state) => ({ kind: 'tab', state: state.name })),
     );
-    expect(pressAction(moveKey(colliding, 'QA Review'), colliding, 'Готово')).toEqual({
+    expect(pressAction(moveKey(colliding, 'QA Review'), colliding, { state: 'Готово' })).toEqual({
       kind: 'move',
       target: 'QA Review',
     });
@@ -334,6 +353,7 @@ describe('shouldRefreshAfterTool', () => {
       shouldRefreshAfterTool('mcp__plugin_taskplanner_taskplanner__taskplanner_create', {}),
     ).toBe(true);
     expect(shouldRefreshAfterTool('mcp__taskplanner__taskplanner_update', {})).toBe(true);
+    expect(shouldRefreshAfterTool('mcp__taskplanner__taskplanner_record_run', {})).toBe(true);
   });
 
   it('ignores TaskPlanner reads', () => {

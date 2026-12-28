@@ -18,7 +18,7 @@ npm run release:check    # full pre-release gate
 
 **Versioning:** every commit bumps patch via `.githooks/pre-commit` (`scripts/bump-version.js`). Use `--no-verify` only when the exact version was already set and validated.
 
-**Architecture:** one markdown file per state; config in `.tasks/config.json`; dates UTC via `src/core/util/time.ts` (`YYYY-MM-DD` / `YYYY-MM-DD HH:MM` only). Runs of recurring tasks are local: `.tasks/local/RUNS.md`, kept out of git by `.tasks/.gitignore`. `TaskStore` holds tasks as markdown has them and merges logged runs only into what it returns, so no board write puts runs back into markdown; the Claude pane does the same merge with `src/core/parser/runLog.ts`.
+**Architecture:** one markdown file per state; config in `.tasks/config.json`; dates UTC via `src/core/util/time.ts` (`YYYY-MM-DD` / `YYYY-MM-DD HH:MM` only). Several processes write to one board: every change goes through `TaskStore.change` (settings: `ConfigManager.change`), which takes `.tasks/.write-lock`, reads the files again, and writes only if they are still what it read, because editors take no lock. A waiting process removes a lock only when its owner is dead, never by age. Runs of recurring tasks are local: `.tasks/local/RUNS.md`, kept out of git by `.tasks/.gitignore`. `TaskStore` holds tasks as markdown has them and merges logged runs only into what it returns, so no board write puts runs back into markdown; the Claude pane does the same merge with `src/core/parser/runLog.ts`.
 
 **Comments:** `npm run lint` fails on comments in `src/`, `mcp/src/`, `views/vscode/src/`, `views/mcp-app/` and `views/claude/mod/src/`; tests are exempt (machine directives exempt; `WHY:` escape hatch). Prefer clearer names over comments.
 

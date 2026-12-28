@@ -7,6 +7,8 @@ import { Task, Priority } from '../../../../../src/core/model/task.js';
 import { isValidCron } from '../../../../../src/core/util/cron.js';
 import { TaskFilter } from '../../../../../src/core/model/messages.js';
 import { watchDueFlags } from './dueClock.js';
+import { reportErrors } from './reportErrors.js';
+import { FormValues } from './taskForm.js';
 import { openTaskFileAtLine } from './openTaskFile.js';
 import { parseWarningBanner } from './parseWarningBanner.js';
 import { taskDetailHtml } from './taskDetailHtml.js';
@@ -50,7 +52,7 @@ export class TaskListViewProvider implements vscode.WebviewViewProvider {
       enableScripts: true,
     };
 
-    webviewView.webview.onDidReceiveMessage((msg) => this.handleMessage(msg));
+    webviewView.webview.onDidReceiveMessage((msg) => reportErrors(() => this.handleMessage(msg)));
     webviewView.onDidChangeVisibility(() => {
       if (webviewView.visible) {
         this.update();
@@ -115,10 +117,6 @@ export class TaskListViewProvider implements vscode.WebviewViewProvider {
         this.activeTaskId = msg.taskId as string;
         this.update();
         break;
-      case 'backToList':
-        this.activeTaskId = null;
-        this.update();
-        break;
       case 'changeStatus':
         this.taskStore.moveTask(msg.taskId as string, msg.targetState as string);
         break;
@@ -133,7 +131,7 @@ export class TaskListViewProvider implements vscode.WebviewViewProvider {
         );
         break;
       case 'saveTask':
-        this.taskStore.updateTask(msg.taskId as string, taskUpdatesFrom(msg));
+        this.saveTask(msg as unknown as SaveTaskMessage);
         break;
       case 'openInEditor':
         vscode.commands.executeCommand('taskplanner.openTask', msg.taskId as string);
@@ -152,6 +150,38 @@ export class TaskListViewProvider implements vscode.WebviewViewProvider {
         this.update();
         break;
     }
+  }
+
+  private saveTask({ taskId, changes, goBack }: SaveTaskMessage): void {
+    try {
+      if (Object.keys(changes).length > 0) {
+        const saved = this.taskStore.updateTask(taskId, taskUpdatesFrom(changes));
+        if (!saved) throw new Error('the task is no longer on the board.');
+      }
+      if (goBack) this.leaveTask();
+      else this.settleSave(true);
+    } catch (error) {
+      this.settleSave(false);
+      void this.offerToDiscard(taskId, (error as Error).message);
+    }
+  }
+
+  private settleSave(isSaved: boolean): void {
+    void this.view?.webview.postMessage({ type: 'saveSettled', isSaved });
+  }
+
+  private async offerToDiscard(taskId: string, reason: string): Promise<void> {
+    const discard = 'Discard and go back';
+    const choice = await vscode.window.showErrorMessage(
+      `${taskId} was not saved: ${reason}`,
+      discard,
+    );
+    if (choice === discard && this.activeTaskId === taskId) this.leaveTask();
+  }
+
+  private leaveTask(): void {
+    this.activeTaskId = null;
+    this.update();
   }
 
   private applyFilter(filter: TaskFilter | undefined, sortBy: TaskListSortBy | undefined): void {
@@ -266,22 +296,33 @@ export class TaskListViewProvider implements vscode.WebviewViewProvider {
   }
 }
 
-function taskUpdatesFrom(msg: Record<string, unknown>): Partial<Omit<Task, 'id'>> {
-  const updates: Partial<Omit<Task, 'id'>> = {};
-  if (msg.title !== undefined) updates.title = msg.title as string;
-  if (msg.description !== undefined) updates.description = msg.description as string;
-  if (msg.priority !== undefined) updates.priority = msg.priority as Priority;
-  if (msg.tags !== undefined) updates.tags = msg.tags as string[];
-  if (msg.assignee !== undefined) updates.assignee = (msg.assignee as string) || undefined;
-  if (msg.epic !== undefined) updates.epic = (msg.epic as string) || undefined;
-  if (msg.repeats === undefined) return updates;
+interface SaveTaskMessage {
+  taskId: string;
+  changes: FormValues;
+  goBack: boolean;
+}
 
-  const schedule = (msg.repeats as string).trim();
-  if (schedule && !isValidCron(schedule)) {
-    void vscode.window.showWarningMessage(
-      `"${schedule}" is not a cron schedule. Use 5 fields in UTC, such as "0 7 * * *", or @daily. The schedule was not saved.`,
-    );
-    return updates;
+function taskUpdatesFrom(changes: FormValues): Partial<Omit<Task, 'id'>> {
+  const updates: Partial<Omit<Task, 'id'>> = {};
+  if (changes.title !== undefined) updates.title = changes.title;
+  if (changes.description !== undefined) updates.description = changes.description;
+  if (changes.priority !== undefined) updates.priority = changes.priority as Priority;
+  if (changes.assignee !== undefined) updates.assignee = changes.assignee || undefined;
+  if (changes.epic !== undefined) updates.epic = changes.epic || undefined;
+  if (changes.tags !== undefined) {
+    updates.tags = changes.tags
+      .split(',')
+      .map((tag) => tag.trim())
+      .filter(Boolean);
   }
-  return { ...updates, repeats: schedule || undefined };
+  if (changes.repeats !== undefined) {
+    const schedule = changes.repeats.trim();
+    if (schedule && !isValidCron(schedule)) {
+      throw new Error(
+        `"${schedule}" is not a cron schedule. Use 5 fields in UTC, such as "0 7 * * *", or @daily.`,
+      );
+    }
+    updates.repeats = schedule || undefined;
+  }
+  return updates;
 }

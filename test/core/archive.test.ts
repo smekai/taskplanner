@@ -89,6 +89,9 @@ describe('TaskStore.archiveCompleted', () => {
     store.ensureStateLoaded('Done');
   };
 
+  const writeWorkLog = (entries: string) =>
+    fs.writeFileSync(path.join(tmpDir, 'WORK_LOG.md'), `# Work Log\n\n${entries}\n`);
+
   const done = (id: string, date: string, extra = '') =>
     `## ${id}: Task ${id}\n**Priority:** P2\n**Updated:** ${date}\n${extra}\nbody for ${id}\n\n---\n`;
 
@@ -198,6 +201,40 @@ describe('TaskStore.archiveCompleted', () => {
 
     const archived = fs.readFileSync(path.join(tmpDir, 'archive', 'DONE-2026.md'), 'utf-8');
     expect(archived.match(/^## T-002:/gm)).toHaveLength(1);
+  });
+
+  it('archives a task that was reopened and finished again, next to its first version', () => {
+    // Arrange
+    setup(90);
+    writeDone(`# Done\n\n${done('T-001', '2026-01-15')}`);
+    store.archiveCompleted(NOW);
+    writeDone(`# Done\n\n${done('T-001', '2026-03-20', '**Tags:** reopened\n')}`);
+
+    // Act
+    const result = store.archiveCompleted(NOW);
+
+    // Assert
+    const archived = fs.readFileSync(path.join(tmpDir, 'archive', 'DONE-2026.md'), 'utf-8');
+    expect(result.archived).toBe(1);
+    expect(archived).toContain('**Updated:** 2026-01-15');
+    expect(archived).toContain('**Tags:** reopened');
+  });
+
+  it('archives every work log entry of a task, also when an earlier one is archived already', () => {
+    // Arrange
+    setup(90);
+    const logEntry = (date: string, what: string) => `## T-001 — ${date}\n**What:** ${what}\n\n---`;
+    writeWorkLog(logEntry('2026-01-15', 'First delivery.'));
+    store.archiveCompleted(NOW);
+    writeWorkLog(logEntry('2026-03-20', 'Fixed after review.'));
+
+    // Act
+    store.archiveCompleted(NOW);
+
+    // Assert
+    const archived = fs.readFileSync(path.join(tmpDir, 'archive', 'WORK_LOG-2026.md'), 'utf-8');
+    expect(archived).toContain('First delivery.');
+    expect(archived).toContain('Fixed after review.');
   });
 
   it('preserves the task body through the move', () => {

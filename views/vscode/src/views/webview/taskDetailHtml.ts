@@ -1,9 +1,10 @@
 import * as vscode from 'vscode';
 import { Task, Priority } from '../../../../../src/core/model/task.js';
-import { TaskState } from '../../../../../src/core/model/state.js';
+import { TaskState, placementRefusal } from '../../../../../src/core/model/state.js';
 import { getWebviewHtml } from './webviewHelper.js';
 import { scriptJson } from './scriptJson.js';
 import { escapeAttr, escapeHtml } from './htmlEscape.js';
+import { FormValues, createTaskForm } from './taskForm.js';
 
 export interface TaskDetailPage {
   webview: vscode.Webview;
@@ -21,6 +22,7 @@ export function taskDetailHtml({
   parseWarningBanner,
 }: TaskDetailPage): string {
   const stateItems = states
+    .filter((s) => s.name === stateName || !placementRefusal(task, s.name))
     .map(
       (s) =>
         `<div class="popup-item${s.name === stateName ? ' active' : ''}" data-value="${escapeAttr(s.name)}">${escapeHtml(s.name)}</div>`,
@@ -116,75 +118,39 @@ export function taskDetailHtml({
 
   const script = `
       const taskId = ${scriptJson(task.id)};
-      let debounceTimer = null;
-
-      // Track last-saved values to avoid no-op saves
-      let lastSaved = {
-        title: ${scriptJson(task.title)},
-        priority: ${scriptJson(task.priority)},
-        assignee: ${scriptJson(task.assignee ?? '')},
-        epic: ${scriptJson(task.epic ?? '')},
-        tags: ${scriptJson(task.tags.join(', '))},
-        description: ${scriptJson(task.description)}
+      const FIELD_IDS = {
+        title: 'fieldTitle',
+        priority: 'fieldPriority',
+        assignee: 'fieldAssignee',
+        epic: 'fieldEpic',
+        tags: 'fieldTags',
+        repeats: 'fieldRepeats',
+        description: 'fieldDescription'
       };
+      const createTaskForm = ${createTaskForm.toString()};
+      const form = createTaskForm(
+        ${scriptJson(formValues(task))},
+        () => Object.fromEntries(
+          Object.entries(FIELD_IDS).map(([name, id]) => [name, document.getElementById(id).value])
+        ),
+        (changes, goBack) => {
+          clearTimeout(saveTimer);
+          vscode.postMessage({ type: 'saveTask', taskId, changes, goBack });
+        }
+      );
+      let saveTimer = null;
 
-      function collectFields() {
-        const tagsRaw = document.getElementById('fieldTags').value;
-        return {
-          type: 'saveTask',
-          taskId,
-          title: document.getElementById('fieldTitle').value,
-          priority: document.getElementById('fieldPriority').value,
-          assignee: document.getElementById('fieldAssignee').value,
-          epic: document.getElementById('fieldEpic').value,
-          tags: tagsRaw.split(',').map(t => t.trim()).filter(Boolean),
-          description: document.getElementById('fieldDescription').value
-        };
-      }
+      window.addEventListener('message', (event) => {
+        if (event.data.type === 'saveSettled') form.settle(event.data.isSaved);
+      });
 
-      function isDirty() {
-        return (
-          document.getElementById('fieldTitle').value !== lastSaved.title ||
-          document.getElementById('fieldPriority').value !== lastSaved.priority ||
-          document.getElementById('fieldAssignee').value !== lastSaved.assignee ||
-          document.getElementById('fieldEpic').value !== lastSaved.epic ||
-          document.getElementById('fieldTags').value !== lastSaved.tags ||
-          document.getElementById('fieldDescription').value !== lastSaved.description
-        );
-      }
-
-      function markClean() {
-        lastSaved.title = document.getElementById('fieldTitle').value;
-        lastSaved.priority = document.getElementById('fieldPriority').value;
-        lastSaved.assignee = document.getElementById('fieldAssignee').value;
-        lastSaved.epic = document.getElementById('fieldEpic').value;
-        lastSaved.tags = document.getElementById('fieldTags').value;
-        lastSaved.description = document.getElementById('fieldDescription').value;
-      }
-
-      function saveNow() {
-        clearTimeout(debounceTimer);
-        if (!isDirty()) return;
-        markClean();
-        vscode.postMessage(collectFields());
-      }
-
-      function debouncedSave() {
-        clearTimeout(debounceTimer);
-        debounceTimer = setTimeout(() => {
-          if (!isDirty()) return;
-          markClean();
-          vscode.postMessage(collectFields());
-        }, 800);
-      }
-
-      // Auto-save: debounced for text inputs, immediate for dropdowns
       ['fieldTitle', 'fieldTags', 'fieldAssignee', 'fieldEpic', 'fieldDescription'].forEach(id => {
-        document.getElementById(id).addEventListener('input', debouncedSave);
+        document.getElementById(id).addEventListener('input', () => {
+          clearTimeout(saveTimer);
+          saveTimer = setTimeout(() => form.save(), 800);
+        });
       });
-      document.getElementById('fieldRepeats').addEventListener('change', (event) => {
-        vscode.postMessage({ type: 'saveTask', taskId, repeats: event.target.value });
-      });
+      document.getElementById('fieldRepeats').addEventListener('change', () => form.save());
 
       function closeAllDetailMenus() {
         document.querySelectorAll('.detail-select-menu.open').forEach((m) => m.classList.remove('open'));
@@ -228,17 +194,11 @@ export function taskDetailHtml({
         vscode.postMessage({ type: 'changeStatus', taskId, targetState: val });
       });
 
-      setupDetailSelect('fieldPriorityTrigger', 'fieldPriorityMenu', 'fieldPriority', () => {
-        saveNow();
+      setupDetailSelect('fieldPriorityTrigger', 'fieldPriorityMenu', 'fieldPriority', () => form.save());
+
+      ['backBtn', 'backBtnBottom'].forEach((id) => {
+        document.getElementById(id).addEventListener('click', () => form.save(true));
       });
-
-      // Back always works — fields are auto-saved
-      document.getElementById('backBtn').addEventListener('click', () => {
-        saveNow();
-        vscode.postMessage({ type: 'backToList' });
-      });
-
-
 
       document.getElementById('editorBtn').addEventListener('click', () => {
         vscode.postMessage({ type: 'openInEditor', taskId });
@@ -248,27 +208,6 @@ export function taskDetailHtml({
         vscode.postMessage({ type: 'implementWithAi', taskId });
       });
 
-      document.getElementById('backBtnBottom').addEventListener('click', () => {
-        saveNow();
-        vscode.postMessage({ type: 'backToList' });
-      });
-
-      document.addEventListener('click', (e) => {
-        const btn = e.target.closest('[data-action="openParseWarningFile"], [data-action="dismissParseWarnings"]');
-        if (!btn) return;
-        const action = btn.dataset.action;
-        if (action === 'openParseWarningFile') {
-          e.preventDefault();
-          vscode.postMessage({
-            type: 'openParseWarningFile',
-            fileName: btn.dataset.fileName,
-            line: parseInt(btn.dataset.line ?? '1', 10),
-          });
-        } else if (action === 'dismissParseWarnings') {
-          e.preventDefault();
-          vscode.postMessage({ type: 'dismissParseWarnings' });
-        }
-      });
     `;
 
   const extraStyles = `
@@ -392,33 +331,9 @@ export function taskDetailHtml({
           font-size: 0.85em;
         }
         .popup-menu {
-          display: none;
-          position: absolute;
-          top: calc(100% + 4px);
-          left: 0;
           right: 0;
-          z-index: 1000;
-          background: var(--vscode-dropdown-background);
           color: var(--vscode-dropdown-foreground, var(--vscode-foreground));
-          border: 1px solid var(--vscode-dropdown-border, var(--vscode-input-border, var(--card-border)));
-          border-radius: 4px;
-          padding: 4px 0;
-          font-family: inherit;
-          font-size: inherit;
-          box-shadow: var(--vscode-widget-shadow, none);
-        }
-        .popup-menu.open {
-          display: block;
-        }
-        .popup-item {
-          padding: 4px 10px;
-          cursor: pointer;
-          white-space: nowrap;
-          font-family: inherit;
-          font-size: inherit;
-        }
-        .popup-item:hover {
-          background: var(--vscode-list-hoverBackground);
+          border-color: var(--vscode-dropdown-border, var(--vscode-input-border, var(--card-border)));
         }
         .popup-item.active {
           font-weight: 600;
@@ -480,57 +395,25 @@ export function taskDetailHtml({
           color: var(--muted-fg);
           padding: 6px 0 2px;
         }
-        .parse-warning-banner {
-          border: 1px solid var(--vscode-inputValidation-warningBorder, var(--vscode-editorWarning-border));
-          background: var(--vscode-inputValidation-warningBackground, rgba(255, 204, 0, 0.12));
-          color: var(--vscode-editorWarning-foreground, var(--vscode-editorWarning-foreground));
-          border-radius: 4px;
-          padding: 8px 10px;
-          margin-bottom: 8px;
-          font-size: 0.85em;
-        }
-        .parse-warning-title {
-          font-weight: 600;
-          margin-bottom: 6px;
-          color: var(--vscode-editorWarning-foreground, var(--vscode-foreground));
-        }
-        .parse-warning-row {
-          display: flex;
-          flex-wrap: wrap;
-          align-items: baseline;
-          gap: 6px;
-          margin-bottom: 4px;
-        }
-        .parse-warning-file {
-          font-weight: 500;
-        }
-        .parse-warning-msg {
-          flex: 1;
-          min-width: 120px;
-          color: var(--muted-fg);
-        }
-        .parse-warning-open,
-        .parse-warning-dismiss {
-          background: var(--vscode-button-secondaryBackground);
-          color: var(--vscode-button-secondaryForeground);
-          border: none;
-          padding: 2px 10px;
-          border-radius: 3px;
-          cursor: pointer;
-          font-family: inherit;
-          font-size: inherit;
-        }
-        .parse-warning-open:hover,
-        .parse-warning-dismiss:hover {
-          background: var(--vscode-button-secondaryHoverBackground);
-        }
-        .parse-warning-dismiss {
-          margin-top: 6px;
-        }
       </style>
     `;
 
-  return getWebviewHtml(webview, 'Tasks', extraStyles + body, script);
+  return getWebviewHtml(webview, 'Tasks', extraStyles + body, script, {
+    slot: 'detail',
+    item: task.id,
+  });
+}
+
+function formValues(task: Task): FormValues {
+  return {
+    title: task.title,
+    priority: task.priority,
+    assignee: task.assignee ?? '',
+    epic: task.epic ?? '',
+    tags: task.tags.join(', '),
+    repeats: task.repeats ?? '',
+    description: task.description,
+  };
 }
 
 function runHistory(task: Task): string {

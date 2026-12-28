@@ -36,8 +36,7 @@ function report(fileName: keyof typeof REFUSED_REASONS, result: McpConfigWriteRe
 export function writeMcpConfigNow(workspaceRoot: string, configManager: ConfigManager): boolean {
   const ok = report(MCP_CONFIG_FILE, writeMcpServerConfig(workspaceRoot));
   if (ok) {
-    configManager.update({ mcpConfig: 'written' });
-    configManager.save();
+    configManager.change({ mcpConfig: 'written' });
   }
   return ok;
 }
@@ -54,8 +53,7 @@ export async function promptForMcpConfig(
 
   const choice = await vscode.window.showInformationMessage(PROMPT, 'Add it', 'Not now');
   if (choice !== 'Add it') {
-    configManager.update({ mcpConfig: 'declined' });
-    configManager.save();
+    configManager.change({ mcpConfig: 'declined' });
     return;
   }
 
