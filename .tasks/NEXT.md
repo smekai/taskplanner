@@ -43,28 +43,3 @@ Copied blocks are few and short: the message cases both VS Code panels share, th
 **Done when** no webview script lives in a string, the store has one way to hold a state, the limits are ESLint errors and lint passes, every exemption is listed in the done-summary with its reason, and the release gate passes.
 
 ---
-## TASK-062: Test tooling: the smoke test under Vitest, and a typed Claude kit test without lint warnings
-**Priority:** P3 | **Tags:** testing, refactor | **Epic:** 3.2
-**Updated:** 2026-12-28 14:59
-
-Phase G of TASK-103, after the refactoring (TASK-113). TASK-096 is merged in here as part 2. One PR.
-
-### Part 1: the smoke test under Vitest
-`scripts/smoke-test-mcp-server.js` is plain CJS with its own `expect()`, its own `log()` and its own `McpClient` that speaks JSON-RPC over stdout. Raised in review of PR #11.
-
-- **A separate Vitest project:** `vitest.config.smoke.ts`, run from `npm run smoke:mcp-server` and excluded from `npm test`. It packs the package, installs it into an empty temp directory and starts processes, and it needs `npm run build` first, so it must not slow the unit tests down.
-- **TypeScript, with real `expect()` diffs and named cases** instead of `log()` lines.
-- **The SDK's client:** `Client` and `StdioClientTransport` from `@modelcontextprotocol/sdk`, already in `devDependencies`, replace `McpClient`.
-
-What must not be lost:
-- **The `bin` check:** `npm publish` silently drops a `bin` path starting with `./` while `npm pack` keeps it, so the tarball under test passes while the published package ships with no `bin`. This was a real incident.
-- **`childEnv()`:** strips `TASKPLANNER_WORKSPACE_ROOT`, `CURSOR_WORKSPACE_ROOT`, `VSCODE_WORKSPACE_ROOT`, `PWD` and `INIT_CWD`, so a passing run proves the variable under test is what located `.tasks/`.
-- **The packed and installed tarball** is what runs, not the working tree.
-- **The parallel creates** from several servers on one board (TASK-107).
-
-### Part 2: a typed Claude kit test (was TASK-096)
-`views/claude/mod/test/pane.test.ts` has the only two lint warnings in the repo (`@typescript-eslint/no-explicit-any` on the mod kit's `on` and `$`). The kit's types live in a gitignored folder, so the file is not typechecked either. Give the kit a small local type for what the test uses (mount, press, the engine handle) and drop the `any`s.
-
-**Done when** `npm run smoke:mcp-server` runs under Vitest with every check of the old script, the script is deleted, `npm run lint` reports 0 warnings, and `npm run validate:claude-plugin` passes.
-
----

@@ -1,4 +1,12 @@
-import { expect, mock, test } from 'claude-code/testing';
+import {
+  expect,
+  mock,
+  test,
+  type Engine,
+  type MockClock,
+  type Mounted,
+  type On,
+} from 'claude-code/testing';
 
 const SERVER = 'plugin:taskplanner:taskplanner';
 const ROOT = '/work';
@@ -81,7 +89,7 @@ function baseName(path: string) {
 }
 
 function engine(
-  on: any,
+  on: On,
   options: {
     hasBoard?: boolean;
     surfaces?: string[];
@@ -155,10 +163,10 @@ function engine(
   });
   on('fs.list', () => ({
     value: [
-      ...Object.keys(files).map((name) => ({
+      ...Object.entries(files).map(([name, text]) => ({
         name,
         kind: 'file',
-        size: files[name].length,
+        size: text.length,
         isLink: false,
       })),
       { name: 'archive', kind: 'dir', size: 0, isLink: false },
@@ -236,7 +244,7 @@ function engine(
   };
 }
 
-async function startSession($: any, clock: { settle: () => Promise<void> }) {
+async function startSession($: Engine, clock: MockClock) {
   await $.session.start({ surface: 'desktop', isInteractive: true, cwd: ROOT });
   await clock.settle();
 }
@@ -742,21 +750,10 @@ test('after /cd to another project the pane reads and writes the new board', asy
 const DIGEST =
   'Backlog 1 · Next 0 · In Progress 1 · Done 2 · Rejected 0\n- In Progress: TASK-001 P1 First task';
 
-interface MountedUi {
-  find: (query: object) => Promise<unknown>;
-  press: (query: object) => Promise<void>;
-  unmount: () => Promise<void>;
-}
-
-interface KitEngine {
-  ui: { mount: (target: object) => Promise<MountedUi> };
-  command: { run: (input: { command: string; args: string }) => Promise<{ text: string }> };
-}
-
 async function onEverySurface(
-  $: KitEngine,
-  target: object,
-  check: (ui: MountedUi) => Promise<void>,
+  $: Engine,
+  target: typeof PANE | typeof BAND,
+  check: (ui: Mounted) => Promise<void>,
 ) {
   for (const surface of ['terminal', 'desktop'] as const) {
     const ui = await $.ui.mount({ ...target, surface });
@@ -765,8 +762,8 @@ async function onEverySurface(
   }
 }
 
-async function runEach($: KitEngine, commands: string[]): Promise<string[]> {
-  const answers: string[] = [];
+async function runEach($: Engine, commands: string[]) {
+  const answers: (string | undefined)[] = [];
   for (const command of commands) answers.push((await $.command.run({ command, args: '' })).text);
   return answers;
 }

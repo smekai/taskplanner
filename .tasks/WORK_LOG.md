@@ -15,6 +15,13 @@ Top-level trace of completed work and key decisions. One entry per task moved to
 
 ---
 
+## TASK-062 — 2026-12-29
+**What:** The smoke test of the npm package runs under Vitest and in CI, and lint has no warnings and accepts none (TASK-096 merged in).
+**Decisions:** The SDK's client instead of our own: it hands the server a short list of safe variables, where the old script stripped known ones and missed `CLAUDE_PROJECT_DIR`. The tests use temporary boards only, never this repository's.
+**Outcome:** 72 named tests, about 4 s on Windows. TASK-113 is next, with these tests behind it.
+
+---
+
 ## TASK-107 — 2026-12-27
 **What:** Reviewed the whole solution and fixed what the user picked: several agents, VS Code and an editor can change one board without losing each other's work, and 13 of the 17 findings are closed.
 **Decisions:** A lock file plus a check before writing. The check alone lost almost as many tasks as before, and a checksum in `config.json` has the same gap. A lock is taken over only when its owner is dead, never by age. A broken `config.json` stops a change instead of being replaced by defaults.

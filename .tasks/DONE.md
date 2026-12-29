@@ -1,5 +1,40 @@
 # Done
 
+## TASK-062: Test tooling: the smoke test under Vitest, and a typed Claude kit test without lint warnings
+**Priority:** P3 | **Tags:** testing, refactor | **Epic:** 3.2
+**Updated:** 2026-12-29 08:45
+
+Phase F of TASK-103, before the refactoring (TASK-113), so the packed server has a safety net when `server.ts` is split. TASK-096 is merged in here as part 2. One PR.
+
+### Part 1: the smoke test under Vitest
+`scripts/smoke-test-mcp-server.js` is plain CJS with its own `expect()`, its own `log()` and its own `McpClient` that speaks JSON-RPC over stdout. Raised in review of PR #11.
+
+- **A separate Vitest project:** `vitest.config.smoke.mts`, run from `npm run smoke:mcp-server` and excluded from `npm test`. It packs the package, installs it into an empty temp directory and starts processes, and it needs `npm run build` first, so it must not slow the unit tests down.
+- **TypeScript, with real `expect()` diffs and named cases** instead of `log()` lines.
+- **The SDK's client:** `Client` and `StdioClientTransport` from `@modelcontextprotocol/sdk`, already in `devDependencies`, replace `McpClient`.
+- **In CI** on every pull request, after the build (decided 2026-12-29).
+
+What must not be lost:
+- **The `bin` check:** `npm publish` silently drops a `bin` path starting with `./` while `npm pack` keeps it, so the tarball under test passes while the published package ships with no `bin`. This was a real incident.
+- **A clean environment:** no variable that could name a workspace reaches the server, so a passing run proves the variable under test is what located `.tasks/`.
+- **The packed and installed tarball** is what runs, not the working tree.
+- **The parallel creates** from several servers on one board (TASK-107).
+
+### Part 2: a typed Claude kit test (was TASK-096)
+`views/claude/mod/test/pane.test.ts` has the only two lint warnings in the repo (`@typescript-eslint/no-explicit-any` on the mod kit's `on` and `$`). The kit's types live in a gitignored folder, so the file is not typechecked either. Give the kit a small local type for what the test uses (mount, press, the engine handle) and drop the `any`s.
+
+**Done when** `npm run smoke:mcp-server` runs under Vitest with every check of the old script, the script is deleted, `npm run lint` reports 0 warnings, and `npm run validate:claude-plugin` passes.
+
+### Plan
+
+- **Smoke test:** 72 named tests in `mcp/test/smoke/` replace the 774-line script. The package is packed and installed once per run; each file has its own server and each test its own temporary board. About 4 s instead of 6 s on Windows.
+- **Environment:** the SDK's client passes only PATH, HOME and the like, so the old list of variables to strip is gone. It had missed `CLAUDE_PROJECT_DIR`. A test holds the property.
+- **Changed on purpose:** the environment-variable check uses a temporary board, not this repository's own. `TASKPLANNER_MCP_SERVER_PATH` is gone; nothing used it.
+- **Kit test:** `views/claude/mod/test/kit.d.ts` types what `pane.test.ts` uses; the test is typechecked now. `npm run lint` fails on any warning.
+- **CI** runs the smoke test on Linux after the build.
+- Checked by breaking the package or the server in 8 ways; each time the matching test failed.
+
+---
 ## TASK-107: Architecture review of the whole solution, and code cleanup
 **Priority:** P1 | **Tags:** core, refactor | **Epic:** 3.2
 **Updated:** 2026-12-27 22:07

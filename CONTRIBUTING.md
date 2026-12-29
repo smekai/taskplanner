@@ -43,7 +43,7 @@ npm run validate:codex-plugin   # Validate Codex plugin manifest/marketplace
 npm run validate:claude-plugin  # claude plugin validate + test (Claude Code 2.1.287+)
 npm run validate:claude-plugin:static  # Directory rules only, no Claude CLI (runs in CI)
 npm run release:check # Build + plugin readiness checks
-npm run smoke:mcp-server        # Pack, install, and exercise the published npm package
+npm run smoke:mcp-server        # Pack, install, and test the npm package (after a build; runs in CI)
 npm test             # Run unit tests (Vitest)
 npm run lint         # Run ESLint
 npm run format       # Run Prettier
@@ -120,9 +120,10 @@ username and account email included, and is listed as the package maintainer. Pu
 account you want associated with the package publicly.
 
 `npm run smoke:mcp-server` is the gate that this artifact runs outside an editor: it packs the
-package, installs the tarball into an empty temp directory, spawns it with plain `node`, and checks
-both workspace-root paths plus the `**Assignee:**` round-trip. Keep the bundle format CommonJS —
-the server reads its board HTML through `__dirname`.
+package, installs the tarball into an empty temp directory, starts the server from there with plain
+`node`, and tests it with the MCP SDK's client. The tests are in `mcp/test/smoke/`, a Vitest project
+of their own, and need `npm run build` first. Keep the bundle format CommonJS — the server reads its
+board HTML through `__dirname`.
 
 Packaged artifacts are gitignored and grouped by release channel:
 
