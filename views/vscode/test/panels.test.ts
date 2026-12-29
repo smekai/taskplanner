@@ -119,7 +119,11 @@ describe('VS Code panels', () => {
     provider.resolveWebviewView(page.view as never, {} as never, {} as never);
 
     // Act
-    page.send({ type: 'applyFilter', filter: { status: 'Done', groupBy: 'status' } });
+    page.send({
+      type: 'applyFilter',
+      filter: { status: 'Done', groupBy: 'status' },
+      sortBy: 'priority',
+    });
 
     // Assert
     expect(page.view.webview.html).toContain('data-task-id="TASK-001"');

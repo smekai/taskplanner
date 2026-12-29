@@ -1,61 +1,53 @@
 import * as vscode from 'vscode';
-import { TaskStore } from '../../../../../src/core/store/taskStore.js';
 import { ConfigManager } from '../../../../../src/core/config/configManager.js';
 import { TaskListSortBy } from '../../../../../src/core/filter/taskFilter.js';
-import { buildBoardViewModel } from '../../../../../src/core/view/boardViewModel.js';
-import { watchDueFlags } from './dueClock.js';
-import { reportErrors } from './reportErrors.js';
-import { openTaskFileAtLine } from './openTaskFile.js';
-import { parseWarningBanner } from './parseWarningBanner.js';
-import { kanbanHtml } from './kanbanHtml.js';
 import { COMPLETED_STATE_NAMES } from '../../../../../src/core/model/state.js';
+import { TaskStore } from '../../../../../src/core/store/taskStore.js';
+import { buildBoardViewModel } from '../../../../../src/core/view/boardViewModel.js';
 import { getSortBy, setSortBy } from '../../config/extensionConfig.js';
+import { watchDueFlags } from './dueClock.js';
+import { kanbanHtml } from './kanbanHtml.js';
+import { dispatchMessage, sharedHandlers } from './messageHandlers.js';
+import { KanbanMessage, MessageHandlers } from './messages.js';
+import { ParseWarnings } from './parseWarnings.js';
+import { reportErrors } from './reportErrors.js';
 
 export class KanbanPanel {
   private static instance: KanbanPanel | undefined;
-  private panel: vscode.WebviewPanel;
-  private showAllForState: Set<string> = new Set();
-  private sortBy: TaskListSortBy = 'priority';
-  private searchQuery: string = '';
-  private storeDisposable: { dispose: () => void };
-  private dueDisposable: { dispose: () => void };
-  private parseWarningsDismissed = false;
-  private parseWarningsKey = '';
+  private readonly panel: vscode.WebviewPanel;
+  private readonly warnings: ParseWarnings;
+  private readonly handlers: MessageHandlers<KanbanMessage>;
+  private readonly disposables: { dispose: () => void }[];
+  private readonly showAllForState = new Set<string>();
+  private sortBy: TaskListSortBy = getSortBy();
+  private searchQuery = '';
 
   private constructor(
-    private taskStore: TaskStore,
-    private configManager: ConfigManager,
+    private readonly taskStore: TaskStore,
+    private readonly configManager: ConfigManager,
   ) {
+    this.warnings = new ParseWarnings(taskStore, configManager);
+    this.handlers = this.messageHandlers();
     this.panel = vscode.window.createWebviewPanel(
       'taskplanner.kanban',
       'Tasks: Kanban Board',
       vscode.ViewColumn.One,
       { enableScripts: true, retainContextWhenHidden: false },
     );
-
     this.panel.iconPath = new vscode.ThemeIcon('project');
-
-    this.panel.webview.onDidReceiveMessage((msg) => reportErrors(() => this.handleMessage(msg)));
-    this.panel.onDidDispose(() => this.dispose());
-    this.panel.onDidChangeViewState((e) => {
-      if (e.webviewPanel.visible) {
-        this.update();
-      }
-    });
-
-    this.storeDisposable = this.taskStore.onDidChange(() => {
-      if (this.panel.visible) {
-        this.update();
-      }
-    });
-    this.dueDisposable = watchDueFlags(
-      () => [...this.taskStore.getAllTasks().values()].flat(),
-      () => {
-        if (this.panel.visible) this.update();
-      },
+    this.panel.webview.onDidReceiveMessage((message: KanbanMessage) =>
+      reportErrors(() => dispatchMessage(this.handlers, message)),
     );
+    this.panel.onDidDispose(() => this.dispose());
+    this.panel.onDidChangeViewState(() => this.updateIfVisible());
 
-    this.syncSortFromSettings();
+    this.disposables = [
+      taskStore.onDidChange(() => this.updateIfVisible()),
+      watchDueFlags(
+        () => [...taskStore.getAllTasks().values()].flat(),
+        () => this.updateIfVisible(),
+      ),
+    ];
     this.update();
   }
 
@@ -68,100 +60,69 @@ export class KanbanPanel {
   }
 
   public static refreshIfOpen(): void {
-    if (!KanbanPanel.instance) return;
-    KanbanPanel.instance.syncSortFromSettings();
-    if (KanbanPanel.instance.panel.visible) {
-      KanbanPanel.instance.update();
-    }
+    const { instance } = KanbanPanel;
+    if (!instance) return;
+    instance.sortBy = getSortBy();
+    instance.updateIfVisible();
   }
 
-  private syncSortFromSettings(): void {
-    this.sortBy = getSortBy();
+  private messageHandlers(): MessageHandlers<KanbanMessage> {
+    return {
+      ...sharedHandlers(this.warnings, () => this.update()),
+      showAll: ({ stateName }) => this.showWhole([stateName]),
+      showCompleted: () => this.showWhole(COMPLETED_STATE_NAMES),
+      moveTask: ({ taskId, targetState }) => {
+        this.taskStore.moveTask(taskId, targetState);
+      },
+      openTask: ({ taskId }) => {
+        void vscode.commands.executeCommand('taskplanner.viewTask', taskId);
+      },
+      addTask: ({ stateName }) => {
+        void vscode.commands.executeCommand('taskplanner.createTaskInState', stateName);
+      },
+      sortBy: ({ sortBy }) => this.sort(sortBy),
+      search: ({ query }) => {
+        this.searchQuery = query;
+        this.update();
+      },
+    };
   }
 
-  private syncParseWarningDismissState(): void {
-    const key = JSON.stringify(this.taskStore.getWarnings());
-    if (key !== this.parseWarningsKey) {
-      this.parseWarningsKey = key;
-      this.parseWarningsDismissed = false;
-    }
+  private showWhole(stateNames: readonly string[]): void {
+    stateNames.forEach((name) => this.showAllForState.add(name));
+    this.update();
   }
 
-  private handleMessage(msg: { type: string; [key: string]: unknown }): void {
-    switch (msg.type) {
-      case 'showAll':
-        if (msg.stateName) {
-          this.showAllForState.add(msg.stateName as string);
-        }
-        this.update();
-        break;
-      case 'showCompleted':
-        for (const name of COMPLETED_STATE_NAMES) {
-          this.showAllForState.add(name);
-        }
-        this.update();
-        break;
-      case 'moveTask':
-        this.taskStore.moveTask(msg.taskId as string, msg.targetState as string);
-        break;
-      case 'openTask':
-        vscode.commands.executeCommand('taskplanner.viewTask', msg.taskId as string);
-        break;
-      case 'addTask':
-        vscode.commands.executeCommand('taskplanner.createTaskInState', msg.stateName as string);
-        break;
-      case 'sortBy':
-        {
-          const nextSortBy = msg.sortBy as TaskListSortBy;
-          if (nextSortBy !== this.sortBy) {
-            this.sortBy = nextSortBy;
-            void setSortBy(nextSortBy);
-          }
-          this.update();
-        }
-        break;
-      case 'search':
-        this.searchQuery = (msg.query as string) ?? '';
-        this.update();
-        break;
-      case 'implementWithAi':
-        vscode.commands.executeCommand('taskplanner.implementWithAi', msg.taskId as string);
-        break;
-      case 'openParseWarningFile':
-        openTaskFileAtLine(this.configManager.getTasksDir(), msg.fileName as string, msg.line);
-        break;
-      case 'dismissParseWarnings':
-        this.parseWarningsDismissed = true;
-        this.update();
-        break;
+  private sort(sortBy: TaskListSortBy): void {
+    if (sortBy !== this.sortBy) {
+      this.sortBy = sortBy;
+      void setSortBy(sortBy);
     }
+    this.update();
+  }
+
+  private updateIfVisible(): void {
+    if (this.panel.visible) this.update();
   }
 
   private update(): void {
-    this.syncParseWarningDismissState();
-    const data = buildBoardViewModel(this.taskStore, this.configManager, {
-      searchQuery: this.searchQuery,
-      sortBy: this.sortBy,
-      shownWhole: this.showAllForState,
-    });
-
+    const { searchQuery, sortBy, showAllForState } = this;
     this.panel.webview.html = kanbanHtml({
       webview: this.panel.webview,
-      data,
-      searchQuery: this.searchQuery,
-      sortBy: this.sortBy,
-      showAllForState: this.showAllForState,
-      parseWarningBanner: this.parseWarningBanner(),
+      data: buildBoardViewModel(this.taskStore, this.configManager, {
+        searchQuery,
+        sortBy,
+        shownWhole: showAllForState,
+      }),
+      searchQuery,
+      sortBy,
+      showAllForState,
+      parseWarningBanner: this.warnings.banner(),
     });
-  }
-
-  private parseWarningBanner(): string {
-    return this.parseWarningsDismissed ? '' : parseWarningBanner(this.taskStore.getWarnings());
   }
 
   private dispose(): void {
-    this.storeDisposable.dispose();
-    this.dueDisposable.dispose();
+    this.disposables.forEach((disposable) => disposable.dispose());
     KanbanPanel.instance = undefined;
   }
 }

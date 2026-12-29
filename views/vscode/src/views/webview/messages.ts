@@ -36,6 +36,12 @@ export type TaskDetailMessage =
 
 export type WelcomeMessage = { type: 'command'; command: string };
 
+export type TaskPanelMessage = TaskListMessage | TaskDetailMessage | WelcomeMessage;
+
+export type MessageHandlers<Message extends { type: string }> = {
+  [Type in Message['type']]: (message: Extract<Message, { type: Type }>) => void;
+};
+
 export type TaskDetailReply = { type: 'saveSettled'; isSaved: boolean };
 
 export interface ViewId {

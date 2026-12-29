@@ -1,94 +1,75 @@
 import * as vscode from 'vscode';
-import { TaskStore } from '../../../../../src/core/store/taskStore.js';
 import { ConfigManager } from '../../../../../src/core/config/configManager.js';
-import { groupTasks, TaskListSortBy } from '../../../../../src/core/filter/taskFilter.js';
-import { Task, Priority } from '../../../../../src/core/model/task.js';
-import { isValidCron } from '../../../../../src/core/util/cron.js';
-import { TaskFilter } from '../../../../../src/core/model/messages.js';
+import { TaskListSortBy, groupTasks } from '../../../../../src/core/filter/taskFilter.js';
+import { GroupBy, TaskFilter } from '../../../../../src/core/model/messages.js';
+import { TaskStore } from '../../../../../src/core/store/taskStore.js';
+import { getGroupBy, getSortBy, setGroupBy, setSortBy } from '../../config/extensionConfig.js';
 import { watchDueFlags } from './dueClock.js';
-import { reportErrors } from './reportErrors.js';
-import { FormValues } from './messages.js';
-import { openTaskFileAtLine } from './openTaskFile.js';
-import { parseWarningBanner } from './parseWarningBanner.js';
-import { taskDetailHtml } from './taskDetailHtml.js';
-import { taskListHtml, welcomeHtml } from './taskListHtml.js';
+import { dispatchMessage, sharedHandlers } from './messageHandlers.js';
 import {
-  getSortBy,
-  getGroupBy,
-  setSortBy,
-  setGroupBy,
-  GroupBy,
-} from '../../config/extensionConfig.js';
+  MessageHandlers,
+  TaskDetailMessage,
+  TaskDetailReply,
+  TaskPanelMessage,
+} from './messages.js';
+import { ParseWarnings } from './parseWarnings.js';
+import { reportErrors } from './reportErrors.js';
+import { taskDetailHtml } from './taskDetailHtml.js';
+import { taskListHtml } from './taskListHtml.js';
+import { taskUpdatesFrom } from './taskUpdates.js';
+import { welcomeHtml } from './welcomeHtml.js';
+
+type SaveTaskMessage = Extract<TaskDetailMessage, { type: 'saveTask' }>;
+
+const DEFAULT_GROUP_BY: GroupBy = 'status';
 
 export class TaskListViewProvider implements vscode.WebviewViewProvider {
   public static readonly viewType = 'taskplanner.taskView';
 
+  private readonly warnings: ParseWarnings;
+  private readonly handlers: MessageHandlers<TaskPanelMessage>;
   private view?: vscode.WebviewView;
-  private filter: TaskFilter = { groupBy: 'status' };
+  private filter: TaskFilter = { groupBy: DEFAULT_GROUP_BY };
   private sortBy: TaskListSortBy = 'priority';
-  private showAllForGroup: Set<string> = new Set();
-  private toggledGroups: Set<string> = new Set();
+  private readonly showAllForGroup = new Set<string>();
+  private readonly toggledGroups = new Set<string>();
   private activeTaskId: string | null = null;
-  private storeDisposable?: { dispose: () => void };
-  private dueDisposable?: { dispose: () => void };
-  private parseWarningsDismissed = false;
-  private parseWarningsKey = '';
+  private disposables: { dispose: () => void }[] = [];
 
   constructor(
-    private taskStore: TaskStore,
-    private configManager: ConfigManager,
-    private isInitialized: () => boolean,
-  ) {}
+    private readonly taskStore: TaskStore,
+    private readonly configManager: ConfigManager,
+    private readonly isInitialized: () => boolean,
+  ) {
+    this.warnings = new ParseWarnings(taskStore, configManager);
+    this.handlers = this.messageHandlers();
+  }
 
-  resolveWebviewView(
-    webviewView: vscode.WebviewView,
-    _context: vscode.WebviewViewResolveContext,
-    _token: vscode.CancellationToken,
-  ): void {
-    this.view = webviewView;
-
-    webviewView.webview.options = {
-      enableScripts: true,
-    };
-
-    webviewView.webview.onDidReceiveMessage((msg) => reportErrors(() => this.handleMessage(msg)));
-    webviewView.onDidChangeVisibility(() => {
-      if (webviewView.visible) {
-        this.update();
-      }
-    });
-    webviewView.onDidDispose(() => {
-      this.storeDisposable?.dispose();
-      this.storeDisposable = undefined;
-      this.dueDisposable?.dispose();
-      this.dueDisposable = undefined;
-      this.view = undefined;
-    });
-
-    this.storeDisposable = this.taskStore.onDidChange(() => {
-      if (this.view?.visible && !this.activeTaskId) {
-        this.update();
-      }
-    });
-    this.dueDisposable = watchDueFlags(
-      () => [...this.taskStore.getAllTasks().values()].flat(),
-      () => {
-        if (this.view?.visible && !this.activeTaskId) this.update();
-      },
+  resolveWebviewView(view: vscode.WebviewView): void {
+    this.view = view;
+    view.webview.options = { enableScripts: true };
+    view.webview.onDidReceiveMessage((message: TaskPanelMessage) =>
+      reportErrors(() => dispatchMessage(this.handlers, message)),
     );
+    view.onDidChangeVisibility(() => {
+      if (view.visible) this.update();
+    });
+    view.onDidDispose(() => this.release());
 
-    this.syncSettingsFromWorkspace();
-    this.update();
+    this.disposables = [
+      this.taskStore.onDidChange(() => this.updateListIfVisible()),
+      watchDueFlags(
+        () => [...this.taskStore.getAllTasks().values()].flat(),
+        () => this.updateListIfVisible(),
+      ),
+    ];
+    this.refresh();
   }
 
   public refresh(): void {
-    this.syncSettingsFromWorkspace();
-    this.update();
-  }
-
-  private syncSettingsFromWorkspace(): void {
     this.sortBy = getSortBy();
     this.filter.groupBy = getGroupBy();
+    this.update();
   }
 
   public showTask(taskId: string): void {
@@ -96,77 +77,62 @@ export class TaskListViewProvider implements vscode.WebviewViewProvider {
     this.update();
   }
 
-  private handleMessage(msg: { type: string; [key: string]: unknown }): void {
-    switch (msg.type) {
-      case 'applyFilter':
-        this.applyFilter(msg.filter as TaskFilter | undefined, msg.sortBy as TaskListSortBy);
-        this.showAllForGroup.clear();
+  private release(): void {
+    this.disposables.forEach((disposable) => disposable.dispose());
+    this.disposables = [];
+    this.view = undefined;
+  }
+
+  private messageHandlers(): MessageHandlers<TaskPanelMessage> {
+    return {
+      ...sharedHandlers(this.warnings, () => this.update()),
+      applyFilter: ({ filter, sortBy }) => this.applyFilter(filter, sortBy),
+      showAll: ({ groupLabel }) => {
+        this.showAllForGroup.add(groupLabel);
         this.update();
-        break;
-      case 'showAll':
-        if (msg.groupLabel) this.showAllOf(msg.groupLabel as string);
-        this.update();
-        break;
-      case 'toggleGroup':
-      case 'expandGroup':
-        if (msg.groupLabel) this.toggleGroup(msg.groupLabel as string);
-        this.update();
-        break;
-      case 'viewTask':
-        this.activeTaskId = msg.taskId as string;
-        this.update();
-        break;
-      case 'changeStatus':
-        this.taskStore.moveTask(msg.taskId as string, msg.targetState as string);
-        break;
-      case 'reorderTask':
-        this.taskStore.reorderTaskToIndex(msg.taskId as string, msg.newIndex as number);
-        break;
-      case 'moveTask':
-        this.taskStore.moveTask(
-          msg.taskId as string,
-          msg.targetState as string,
-          typeof msg.targetIndex === 'number' ? msg.targetIndex : undefined,
-        );
-        break;
-      case 'saveTask':
-        this.saveTask(msg as unknown as SaveTaskMessage);
-        break;
-      case 'openInEditor':
-        vscode.commands.executeCommand('taskplanner.openTask', msg.taskId as string);
-        break;
-      case 'implementWithAi':
-        vscode.commands.executeCommand('taskplanner.implementWithAi', msg.taskId as string);
-        break;
-      case 'command':
-        vscode.commands.executeCommand(msg.command as string);
-        break;
-      case 'openParseWarningFile':
-        openTaskFileAtLine(this.configManager.getTasksDir(), msg.fileName as string, msg.line);
-        break;
-      case 'dismissParseWarnings':
-        this.parseWarningsDismissed = true;
-        this.update();
-        break;
-    }
+      },
+      toggleGroup: ({ groupLabel }) => this.toggleGroup(groupLabel),
+      expandGroup: ({ groupLabel }) => this.toggleGroup(groupLabel),
+      viewTask: ({ taskId }) => this.showTask(taskId),
+      changeStatus: ({ taskId, targetState }) => {
+        this.taskStore.moveTask(taskId, targetState);
+      },
+      moveTask: ({ taskId, targetState, targetIndex }) => {
+        this.taskStore.moveTask(taskId, targetState, targetIndex);
+      },
+      reorderTask: ({ taskId, newIndex }) => {
+        this.taskStore.reorderTaskToIndex(taskId, newIndex);
+      },
+      saveTask: (message) => this.saveTask(message),
+      openInEditor: ({ taskId }) => {
+        void vscode.commands.executeCommand('taskplanner.openTask', taskId);
+      },
+      command: ({ command }) => {
+        void vscode.commands.executeCommand(command);
+      },
+    };
   }
 
   private saveTask({ taskId, changes, goBack }: SaveTaskMessage): void {
     try {
-      if (Object.keys(changes).length > 0) {
-        const saved = this.taskStore.updateTask(taskId, taskUpdatesFrom(changes));
-        if (!saved) throw new Error('the task is no longer on the board.');
-      }
-      if (goBack) this.leaveTask();
-      else this.settleSave(true);
+      this.applyChanges(taskId, changes);
     } catch (error) {
-      this.settleSave(false);
+      this.reply({ type: 'saveSettled', isSaved: false });
       void this.offerToDiscard(taskId, (error as Error).message);
+      return;
     }
+    if (goBack) this.leaveTask();
+    else this.reply({ type: 'saveSettled', isSaved: true });
   }
 
-  private settleSave(isSaved: boolean): void {
-    void this.view?.webview.postMessage({ type: 'saveSettled', isSaved });
+  private applyChanges(taskId: string, changes: SaveTaskMessage['changes']): void {
+    if (Object.keys(changes).length === 0) return;
+    const saved = this.taskStore.updateTask(taskId, taskUpdatesFrom(changes));
+    if (!saved) throw new Error('the task is no longer on the board.');
+  }
+
+  private reply(message: TaskDetailReply): void {
+    void this.view?.webview.postMessage(message);
   }
 
   private async offerToDiscard(taskId: string, reason: string): Promise<void> {
@@ -183,116 +149,67 @@ export class TaskListViewProvider implements vscode.WebviewViewProvider {
     this.update();
   }
 
-  private applyFilter(filter: TaskFilter | undefined, sortBy: TaskListSortBy | undefined): void {
-    const prevGroupBy = this.filter.groupBy ?? 'status';
-    const prevSortBy = this.sortBy;
-    this.filter = filter ?? { groupBy: 'status' };
-    if (sortBy) this.sortBy = sortBy;
-
-    const nextGroupBy = this.filter.groupBy ?? 'status';
-    if (nextGroupBy !== prevGroupBy) void setGroupBy(nextGroupBy as GroupBy);
-    if (this.sortBy !== prevSortBy) void setSortBy(this.sortBy);
-  }
-
-  private showAllOf(groupLabel: string): void {
-    this.showAllForGroup.add(groupLabel);
+  private applyFilter(filter: TaskFilter, sortBy: TaskListSortBy): void {
+    if (this.filter.groupBy !== filter.groupBy) void setGroupBy(filter.groupBy ?? DEFAULT_GROUP_BY);
+    if (this.sortBy !== sortBy) void setSortBy(sortBy);
+    this.filter = filter;
+    this.sortBy = sortBy;
+    this.showAllForGroup.clear();
+    this.update();
   }
 
   private toggleGroup(label: string): void {
-    if (this.toggledGroups.delete(label)) return;
-    this.toggledGroups.add(label);
+    if (!this.toggledGroups.delete(label)) this.toggledGroups.add(label);
+    this.update();
   }
 
-  private syncParseWarningDismissState(): void {
-    const key = JSON.stringify(this.taskStore.getWarnings());
-    if (key !== this.parseWarningsKey) {
-      this.parseWarningsKey = key;
-      this.parseWarningsDismissed = false;
-    }
+  private updateListIfVisible(): void {
+    if (this.view?.visible && !this.activeTaskId) this.update();
   }
 
   private update(): void {
-    if (!this.view) return;
+    if (this.view) this.view.webview.html = this.html(this.view.webview);
+  }
 
-    this.syncParseWarningDismissState();
+  private html(webview: vscode.Webview): string {
+    if (!this.isInitialized()) return welcomeHtml(webview);
+    return this.taskHtml(webview) ?? this.listHtml(webview);
+  }
 
-    if (!this.isInitialized()) {
-      this.view.webview.html = welcomeHtml(this.view.webview);
-      return;
-    }
-
-    if (this.activeTaskId) {
-      const found = this.taskStore.findTask(this.activeTaskId);
-      if (found) {
-        this.view.webview.html = taskDetailHtml({
-          webview: this.view.webview,
-          task: found.task,
-          stateName: found.stateName,
-          states: this.configManager.get().states,
-          parseWarningBanner: this.parseWarningBanner(),
-        });
-        return;
-      }
+  private taskHtml(webview: vscode.Webview): string | null {
+    const found = this.activeTaskId ? this.taskStore.findTask(this.activeTaskId) : null;
+    if (!found) {
       this.activeTaskId = null;
+      return null;
     }
-
-    const config = this.configManager.get();
-    const states = config.states;
-    const groupBy = this.filter.groupBy ?? 'status';
-    const allTasks = this.taskStore.getAllTasks();
-
-    const groups = groupTasks(allTasks, states, groupBy, {
-      filter: this.filter,
-      sortBy: this.sortBy,
-      shownWhole: this.showAllForGroup,
+    return taskDetailHtml({
+      webview,
+      ...found,
+      states: this.configManager.get().states,
+      parseWarningBanner: this.warnings.banner(),
     });
+  }
 
-    this.view.webview.html = taskListHtml({
-      webview: this.view.webview,
-      groups,
+  private listHtml(webview: vscode.Webview): string {
+    const { filter, sortBy, toggledGroups } = this;
+    const { states, tags: configTags } = this.configManager.get();
+    const { groupBy = DEFAULT_GROUP_BY } = filter;
+    const tasksByState = this.taskStore.getAllTasks();
+    return taskListHtml({
+      webview,
+      groups: groupTasks(tasksByState, states, groupBy, {
+        filter,
+        sortBy,
+        shownWhole: this.showAllForGroup,
+      }),
       groupBy,
       states,
-      configTags: config.tags,
-      tasksByState: allTasks,
-      filter: this.filter,
-      sortBy: this.sortBy,
-      toggledGroups: this.toggledGroups,
-      parseWarningBanner: this.parseWarningBanner(),
+      configTags,
+      tasksByState,
+      filter,
+      sortBy,
+      toggledGroups,
+      parseWarningBanner: this.warnings.banner(),
     });
   }
-
-  private parseWarningBanner(): string {
-    return this.parseWarningsDismissed ? '' : parseWarningBanner(this.taskStore.getWarnings());
-  }
-}
-
-interface SaveTaskMessage {
-  taskId: string;
-  changes: FormValues;
-  goBack: boolean;
-}
-
-function taskUpdatesFrom(changes: FormValues): Partial<Omit<Task, 'id'>> {
-  const updates: Partial<Omit<Task, 'id'>> = {};
-  if (changes.title !== undefined) updates.title = changes.title;
-  if (changes.description !== undefined) updates.description = changes.description;
-  if (changes.priority !== undefined) updates.priority = changes.priority as Priority;
-  if (changes.assignee !== undefined) updates.assignee = changes.assignee || undefined;
-  if (changes.epic !== undefined) updates.epic = changes.epic || undefined;
-  if (changes.tags !== undefined) {
-    updates.tags = changes.tags
-      .split(',')
-      .map((tag) => tag.trim())
-      .filter(Boolean);
-  }
-  if (changes.repeats !== undefined) {
-    const schedule = changes.repeats.trim();
-    if (schedule && !isValidCron(schedule)) {
-      throw new Error(
-        `"${schedule}" is not a cron schedule. Use 5 fields in UTC, such as "0 7 * * *", or @daily.`,
-      );
-    }
-    updates.repeats = schedule || undefined;
-  }
-  return updates;
 }
