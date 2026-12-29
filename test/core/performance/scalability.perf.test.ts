@@ -58,28 +58,15 @@ describe('scalability (timing smoke)', () => {
       ['Done', []],
       ['Rejected', []],
     ]);
-    const displayCounts = new Map([
-      ['Backlog', n],
-      ['Next', 0],
-      ['In Progress', 0],
-      ['Done', 0],
-      ['Rejected', 0],
-    ]);
 
     const t0 = performance.now();
-    const groups = groupTasks(tasksByState, sampleStates, 'status', {
-      limit: 50,
-      stateDisplayCounts: displayCounts,
-    });
+    const groups = groupTasks(tasksByState, sampleStates, 'status', { limit: 50 });
     const gMs = performance.now() - t0;
     expect(groups.length).toBeGreaterThan(0);
     expect(gMs).toBeLessThan(15_000);
 
     const t1 = performance.now();
-    const view = filterAndPaginate(tasksByState, sampleStates, {
-      limit: 50,
-      stateDisplayCounts: displayCounts,
-    });
+    const view = filterAndPaginate(tasksByState, sampleStates, { limit: 50 });
     const fMs = performance.now() - t1;
     expect(view.states.length).toBeGreaterThan(0);
     expect(fMs).toBeLessThan(15_000);

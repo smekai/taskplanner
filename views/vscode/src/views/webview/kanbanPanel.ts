@@ -97,7 +97,6 @@ export class KanbanPanel {
         break;
       case 'showCompleted':
         for (const name of COMPLETED_STATE_NAMES) {
-          this.taskStore.ensureStateLoaded(name);
           this.showAllForState.add(name);
         }
         this.update();

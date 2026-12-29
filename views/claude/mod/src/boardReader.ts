@@ -7,7 +7,7 @@ import {
   parseRunLog,
   withLoggedRuns,
 } from '../../../../src/core/parser/runLog.js';
-import { countTaskHeadings, parseTasks } from '../../../../src/core/parser/taskParser.js';
+import { parseTasks } from '../../../../src/core/parser/taskParser.js';
 import { isWaiting } from '../../../../src/core/util/time.js';
 import {
   BACKLOG_STATE,
@@ -51,7 +51,6 @@ export function readConfigStates(configText: string): TaskState[] {
 }
 
 export interface BuildOptions {
-  loadCompleted: boolean;
   expandedStates: ReadonlySet<string>;
   now: Date;
 }
@@ -69,24 +68,15 @@ export function buildBoard(
   workspaceRoot: string | null,
 ): BoardRead {
   const tasksByState = new Map<string, Task[]>();
-  const displayCounts = new Map<string, number>();
   const tasks = new Map<string, IndexedTask[]>();
-  const deferredStates: string[] = [];
   const { log } = parseRunLog(fileTexts.get(RUN_LOG_FILE) ?? '');
   let issueCount = 0;
   for (const state of states) {
     const text = fileTexts.get(state.fileName) ?? '';
-    if (isCompletedState(state.name) && !options.loadCompleted) {
-      tasksByState.set(state.name, []);
-      displayCounts.set(state.name, countTaskHeadings(text));
-      deferredStates.push(state.name);
-      continue;
-    }
     const parsed = parseTasks(text);
     const stateTasks = parsed.tasks.map((task) => withLoggedRuns(task, log));
     issueCount += parsed.errors.length;
     tasksByState.set(state.name, stateTasks);
-    displayCounts.set(state.name, stateTasks.length);
     for (const task of stateTasks) indexTask(tasks, { task, state: state.name });
   }
   const viewStates = states.flatMap(
@@ -94,7 +84,6 @@ export function buildBoard(
       filterAndPaginate(tasksByState, [state], {
         limit: options.expandedStates.has(state.name) ? null : BOARD_TASK_LIMIT,
         sortBy: isCompletedState(state.name) ? 'file' : 'priority',
-        stateDisplayCounts: displayCounts,
         now: options.now,
       }).states,
   );
@@ -110,7 +99,7 @@ export function buildBoard(
     ]),
   );
   return {
-    snapshot: { states: viewStates, workspaceRoot, deferredStates, dueCounts },
+    snapshot: { states: viewStates, workspaceRoot, dueCounts },
     tasks,
     focusCandidates,
     issueCount,

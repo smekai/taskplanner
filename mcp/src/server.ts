@@ -9,7 +9,7 @@ import { FileStore } from '../../src/core/store/fileStore.js';
 import { TaskStore } from '../../src/core/store/taskStore.js';
 import { MAX_RUNS, RUN_LOG_FILE } from '../../src/core/parser/runLog.js';
 import { Task, Priority, isPriority } from '../../src/core/model/task.js';
-import { COMPLETED_STATE_NAMES, isDueWork, stateForNewTask } from '../../src/core/model/state.js';
+import { isDueWork, stateForNewTask } from '../../src/core/model/state.js';
 import { ParseIssue } from '../../src/core/model/parseResult.js';
 import { buildBoardViewModel } from '../../src/core/view/boardViewModel.js';
 import { renderBoardDigest } from '../../src/core/ai/boardDigest.js';
@@ -198,7 +198,7 @@ const WORKSPACE_ROOT_INPUT = z
 
 const server = new McpServer({
   name: 'taskplanner',
-  version: '3.1.38',
+  version: '3.1.39',
 });
 
 server.registerTool(
@@ -216,10 +216,10 @@ server.registerTool(
   },
   async ({ workspace_root, include_tasks }) => {
     const { taskStore } = await freshStore(workspace_root);
-    const digestStates = taskStore.config.states.map((state) => {
-      taskStore.ensureStateLoaded(state.name);
-      return { name: state.name, tasks: taskStore.getTasksByState(state.name) };
-    });
+    const digestStates = taskStore.config.states.map(({ name }) => ({
+      name,
+      tasks: taskStore.getTasksByState(name),
+    }));
     const states = digestStates.map(({ name, tasks }) => ({
       name,
       count: tasks.length,
@@ -274,7 +274,6 @@ server.registerTool(
     let totalCount = 0;
 
     for (const s of statesToList) {
-      taskStore.ensureStateLoaded(s.name);
       let tasks = taskStore.getTasksByState(s.name);
       if (query) {
         tasks = tasks.filter((t) => matchesQuery(t, query));
@@ -642,7 +641,7 @@ server.registerTool(
       include_completed: z
         .boolean()
         .optional()
-        .describe('If true, force-load Done/Rejected states before building the board'),
+        .describe('If true, include the tasks of Done and Rejected; otherwise only their counts'),
       limit: z
         .number()
         .int()
@@ -661,12 +660,10 @@ server.registerTool(
   },
   async ({ workspace_root, query, include_completed, limit }) => {
     const { taskStore, configManager, workspaceRoot } = await freshStore(workspace_root);
-    if (include_completed) {
-      COMPLETED_STATE_NAMES.forEach((name) => taskStore.ensureStateLoaded(name));
-    }
     const viewModel = buildBoardViewModel(taskStore, configManager, {
       searchQuery: query,
       limit,
+      countCompletedOnly: !include_completed,
     });
     const totals = viewModel.states.map((s) => `${s.name}: ${s.totalCount}`).join(' | ');
     const issues = boardIssues(taskStore);

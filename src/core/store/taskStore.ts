@@ -1,5 +1,5 @@
 import { Task } from '../model/task.js';
-import { COMPLETED_STATE_NAMES, STATE_NAMES, TaskState, placementRefusal } from '../model/state.js';
+import { STATE_NAMES, TaskState, isCompletedStateName, placementRefusal } from '../model/state.js';
 import { TaskPlannerConfig } from '../model/config.js';
 import { BoardSegment, ParseIssue, ParseResult } from '../model/parseResult.js';
 import { ConfigManager } from '../config/configManager.js';
@@ -7,7 +7,7 @@ import { withBoardLock } from './boardLock.js';
 import { BoardChangedError, FileStore, PartlyWrittenError } from './fileStore.js';
 import { IdGenerator } from '../id/idGenerator.js';
 import { detectDuplicates, resolveConflict } from '../validation/duplicateDetector.js';
-import { countTaskHeadings, maxTaskIdNumber, parseTasks, taskIdsIn } from '../parser/taskParser.js';
+import { maxTaskIdNumber, parseTasks, taskIdsIn } from '../parser/taskParser.js';
 import { sameTask, serializeTask } from '../parser/taskSerializer.js';
 import {
   RUN_LOG_FILE,
@@ -32,7 +32,6 @@ import {
 
 export type TaskStoreListener = () => void;
 
-const DEFERRED_STATE_NAMES = new Set(COMPLETED_STATE_NAMES);
 const CHANGE_ATTEMPTS = 3;
 
 interface StateTasks {
@@ -63,7 +62,7 @@ function assertCanBeIn(stateName: string, task: { repeats?: string }): void {
 }
 
 export function isDeferredStateName(stateName: string): boolean {
-  return DEFERRED_STATE_NAMES.has(stateName);
+  return isCompletedStateName(stateName);
 }
 
 export class TaskStore {
@@ -72,8 +71,6 @@ export class TaskStore {
   private segmentsByState: Map<string, BoardSegment[]> = new Map();
   private parseWarningsByFile: Map<string, ParseIssue[]> = new Map();
   private parseErrorsByFile: Map<string, ParseIssue[]> = new Map();
-  private deferredUnloadedStates: Set<string> = new Set();
-  private deferredSectionCounts: Map<string, number> = new Map();
   private listeners: TaskStoreListener[] = [];
   private fileStore: FileStore;
   private idGenerator: IdGenerator;
@@ -90,17 +87,11 @@ export class TaskStore {
     return this.configManager.get();
   }
 
-  reload(): void {
-    this.reloadBoard();
-  }
-
   private resetReloadState(): void {
     this.tasksByState = new Map();
     this.segmentsByState = new Map();
     this.parseWarningsByFile = new Map();
     this.parseErrorsByFile = new Map();
-    this.deferredUnloadedStates.clear();
-    this.deferredSectionCounts.clear();
     this.reloadRunLog();
   }
 
@@ -110,16 +101,9 @@ export class TaskStore {
     this.recordIssues(RUN_LOG_FILE, { errors: [], warnings });
   }
 
-  private applyDeferredState(state: TaskState, raw: string): void {
-    this.deferredSectionCounts.set(state.name, countTaskHeadings(raw));
-    this.deferredUnloadedStates.add(state.name);
-    this.tasksByState.set(state.name, []);
-  }
-
   private applyParsedState(state: TaskState, parsed: ParseResult): void {
     this.tasksByState.set(state.name, parsed.tasks);
     this.segmentsByState.set(state.name, parsed.segments);
-    this.deferredUnloadedStates.delete(state.name);
     this.recordIssues(state.fileName, parsed);
   }
 
@@ -133,14 +117,10 @@ export class TaskStore {
     if (pr.errors.length > 0) this.parseErrorsByFile.set(fileName, pr.errors);
   }
 
-  private reloadBoard(): void {
+  reload(): void {
     this.resetReloadState();
     for (const state of this.config.states) {
-      if (isDeferredStateName(state.name)) {
-        this.applyDeferredState(state, this.fileStore.readRawContent(state));
-      } else {
-        this.applyParsedState(state, this.fileStore.readState(state));
-      }
+      this.applyParsedState(state, this.fileStore.readState(state));
     }
     this.notifyListeners();
   }
@@ -148,11 +128,7 @@ export class TaskStore {
   async reloadAsync(): Promise<void> {
     this.resetReloadState();
     for (const state of this.config.states) {
-      if (isDeferredStateName(state.name)) {
-        this.applyDeferredState(state, await this.fileStore.readRawContentAsync(state));
-      } else {
-        this.applyParsedState(state, await this.fileStore.readStateAsync(state));
-      }
+      this.applyParsedState(state, await this.fileStore.readStateAsync(state));
     }
     this.notifyListeners();
   }
@@ -167,11 +143,15 @@ export class TaskStore {
   }
 
   private isLoaded(stateName: string): boolean {
-    return this.tasksByState.has(stateName) && !this.deferredUnloadedStates.has(stateName);
+    return this.tasksByState.has(stateName);
   }
 
   private loadedStates(): TaskState[] {
     return this.config.states.filter(({ name }) => this.isLoaded(name));
+  }
+
+  private unloadedStates(): TaskState[] {
+    return this.config.states.filter(({ name }) => !this.isLoaded(name));
   }
 
   private loadForChange(stateName: string): void {
@@ -197,9 +177,7 @@ export class TaskStore {
     this.refreshConfig();
     const known = new Set(this.config.states.map(({ name }) => name));
     for (const stateName of [...this.tasksByState.keys()]) {
-      if (known.has(stateName)) continue;
-      this.tasksByState.delete(stateName);
-      this.deferredUnloadedStates.delete(stateName);
+      if (!known.has(stateName)) this.tasksByState.delete(stateName);
     }
     for (const { name } of this.loadedStates()) this.parseStateIntoStore(name);
   }
@@ -227,39 +205,19 @@ export class TaskStore {
   }
 
   ensureStateLoaded(stateName: string): void {
-    if (this.isLoaded(stateName)) {
-      return;
-    }
-    this.parseStateIntoStore(stateName);
-    this.notifyListeners();
+    if (!this.isLoaded(stateName)) this.reloadState(stateName);
   }
 
   ensureAllDeferredStatesLoaded(): void {
-    const pending = [...this.deferredUnloadedStates];
-    if (pending.length === 0) {
-      return;
-    }
-    for (const name of pending) {
-      this.parseStateIntoStore(name);
-    }
-    this.notifyListeners();
+    for (const { name } of this.unloadedStates()) this.reloadState(name);
   }
 
   getStateDisplayCounts(): Map<string, number> {
-    const m = new Map<string, number>();
-    for (const s of this.config.states) {
-      const tasks = this.tasksByState.get(s.name) ?? [];
-      if (this.deferredUnloadedStates.has(s.name)) {
-        m.set(s.name, this.deferredSectionCounts.get(s.name) ?? 0);
-      } else {
-        m.set(s.name, tasks.length);
-      }
-    }
-    return m;
+    return new Map(this.config.states.map(({ name }) => [name, this.markdownTasks(name).length]));
   }
 
   isStateDeferredUnloaded(stateName: string): boolean {
-    return this.deferredUnloadedStates.has(stateName);
+    return isDeferredStateName(stateName) && !this.isLoaded(stateName);
   }
 
   getWarnings(): { fileName: string; warnings: ParseIssue[] }[] {
@@ -412,24 +370,10 @@ export class TaskStore {
   }
 
   private findMarkdownTask(taskId: string): { task: Task; stateName: string } | null {
-    let hit = this.findInMemory(taskId);
-    if (hit) {
-      return hit;
-    }
-    const pending = this.config.states.filter(({ name }) => !this.isLoaded(name));
-    if (pending.length === 0) {
-      return null;
-    }
-    for (const { name: stateName } of pending) {
-      this.parseStateIntoStore(stateName);
-      hit = this.findInMemory(taskId);
-      if (hit) {
-        this.notifyListeners();
-        return hit;
-      }
-    }
-    this.notifyListeners();
-    return null;
+    const found = this.findInMemory(taskId);
+    if (found || this.unloadedStates().length === 0) return found;
+    this.ensureAllDeferredStatesLoaded();
+    return this.findInMemory(taskId);
   }
 
   private commit(...writes: StateTasks[]): void {

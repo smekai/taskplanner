@@ -515,11 +515,11 @@ function normalizeStates(value, report) {
 
 // src/core/filter/taskFilter.ts
 var DEFAULT_LIMIT = 50;
-function applyLimit(items, totalCount, limit) {
+function applyLimit(items, limit) {
   if (limit === null) {
     return { sliced: items, hasMore: false };
   }
-  return { sliced: items.slice(0, limit), hasMore: totalCount > limit };
+  return { sliced: items.slice(0, limit), hasMore: items.length > limit };
 }
 function taskToViewItem(task, stateName, now) {
   return {
@@ -571,13 +571,7 @@ function sortTasks(tasks, sortBy) {
   return sorted;
 }
 function filterAndPaginate(tasksByState, states, options = {}) {
-  const {
-    filter,
-    limit = DEFAULT_LIMIT,
-    sortBy = "priority",
-    stateDisplayCounts,
-    now = /* @__PURE__ */ new Date()
-  } = options;
+  const { filter, limit = DEFAULT_LIMIT, sortBy = "priority", now = /* @__PURE__ */ new Date() } = options;
   const result = [];
   for (const state of states) {
     if (filter?.status && filter.status !== state.name) {
@@ -591,13 +585,11 @@ function filterAndPaginate(tasksByState, states, options = {}) {
       tasks = tasks.filter((t) => matchesTag(t, filter.tag));
     }
     tasks = sortTasks(tasks, sortBy);
-    const hasContentFilter = Boolean(filter?.query?.trim()) || Boolean(filter?.tag);
-    const totalCount = hasContentFilter ? tasks.length : stateDisplayCounts?.get(state.name) ?? tasks.length;
-    const { sliced, hasMore } = applyLimit(tasks, totalCount, limit);
+    const { sliced, hasMore } = applyLimit(tasks, limit);
     result.push({
       name: state.name,
       tasks: sliced.map((task) => taskToViewItem(task, state.name, now)),
-      totalCount,
+      totalCount: tasks.length,
       hasMore
     });
   }
@@ -968,12 +960,6 @@ function parseTasks(rawContent) {
   }
   return { tasks, errors, warnings, segments };
 }
-function headingIds(rawContent) {
-  return withoutBom(rawContent).split(LINE_BREAK).map(taskHeadingIdOf).filter((id) => id !== void 0);
-}
-function countTaskHeadings(rawContent) {
-  return headingIds(rawContent).length;
-}
 
 // views/claude/mod/src/boardReader.ts
 var BOARD_TASK_LIMIT = 50;
@@ -998,31 +984,21 @@ function indexTask(index, entry) {
 }
 function buildBoard(states, fileTexts, options, workspaceRoot) {
   const tasksByState = /* @__PURE__ */ new Map();
-  const displayCounts = /* @__PURE__ */ new Map();
   const tasks = /* @__PURE__ */ new Map();
-  const deferredStates = [];
   const { log } = parseRunLog(fileTexts.get(RUN_LOG_FILE) ?? "");
   let issueCount2 = 0;
   for (const state of states) {
     const text = fileTexts.get(state.fileName) ?? "";
-    if (isCompletedState(state.name) && !options.loadCompleted) {
-      tasksByState.set(state.name, []);
-      displayCounts.set(state.name, countTaskHeadings(text));
-      deferredStates.push(state.name);
-      continue;
-    }
     const parsed = parseTasks(text);
     const stateTasks = parsed.tasks.map((task) => withLoggedRuns(task, log));
     issueCount2 += parsed.errors.length;
     tasksByState.set(state.name, stateTasks);
-    displayCounts.set(state.name, stateTasks.length);
     for (const task of stateTasks) indexTask(tasks, { task, state: state.name });
   }
   const viewStates = states.flatMap(
     (state) => filterAndPaginate(tasksByState, [state], {
       limit: options.expandedStates.has(state.name) ? null : BOARD_TASK_LIMIT,
       sortBy: isCompletedState(state.name) ? "file" : "priority",
-      stateDisplayCounts: displayCounts,
       now: options.now
     }).states
   );
@@ -1038,7 +1014,7 @@ function buildBoard(states, fileTexts, options, workspaceRoot) {
     ])
   );
   return {
-    snapshot: { states: viewStates, workspaceRoot, deferredStates, dueCounts },
+    snapshot: { states: viewStates, workspaceRoot, dueCounts },
     tasks,
     focusCandidates: focusCandidates2,
     issueCount: issueCount2
@@ -1248,8 +1224,6 @@ function listView(style, model, board2) {
   const rows = [];
   if (!state) {
     rows.push(caption(style, "This board has no states."));
-  } else if (state.tasks.length === 0 && board2.deferredStates?.includes(state.name)) {
-    rows.push(caption(style, `Loading ${state.name}\u2026`));
   } else if (state.tasks.length === 0) {
     rows.push(caption(style, `No tasks in ${state.name}.`));
   } else {
@@ -1727,9 +1701,7 @@ async function answerSetUpBandTool($, e) {
   }
 }
 function applyBoard(input, now) {
-  const loadCompleted = isCompletedState(activeTab) || detail !== null || pendingDetail !== null;
-  const options = { loadCompleted, expandedStates, now };
-  const read = buildBoard(input.states, input.texts, options, input.root);
+  const read = buildBoard(input.states, input.texts, { expandedStates, now }, input.root);
   board = read.snapshot;
   taskIndex = read.tasks;
   focusCandidates = read.focusCandidates;
@@ -1839,12 +1811,11 @@ async function resumeAfterLoad($) {
   startScheduleChecks($);
   await syncIfChanged($);
 }
-async function selectTab($, state) {
+function selectTab($, state) {
   notice = null;
   activeTab = state;
   detail = null;
   $.ui.invalidate("ui.render");
-  if (board?.deferredStates?.includes(state)) await refreshBoard($);
 }
 async function showAll($, state) {
   expandedStates.add(state);
@@ -2026,7 +1997,7 @@ function onRenderPane($, e) {
 async function runPress($, action) {
   switch (action.kind) {
     case "tab":
-      return void selectTab($, action.state);
+      return selectTab($, action.state);
     case "open":
       return openTask($, action.id, action.state);
     case "move":

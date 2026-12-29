@@ -12,15 +12,11 @@ import {
 
 const DEFAULT_LIMIT = 50;
 
-function applyLimit<T>(
-  items: T[],
-  totalCount: number,
-  limit: number | null,
-): { sliced: T[]; hasMore: boolean } {
+function applyLimit<T>(items: T[], limit: number | null): { sliced: T[]; hasMore: boolean } {
   if (limit === null) {
     return { sliced: items, hasMore: false };
   }
-  return { sliced: items.slice(0, limit), hasMore: totalCount > limit };
+  return { sliced: items.slice(0, limit), hasMore: items.length > limit };
 }
 
 function taskToViewItem(task: Task, stateName: string, now: Date): TaskViewItem {
@@ -90,7 +86,6 @@ export interface TaskViewOptions {
   filter?: TaskFilter;
   limit?: number | null;
   sortBy?: TaskListSortBy;
-  stateDisplayCounts?: ReadonlyMap<string, number>;
   now?: Date;
 }
 
@@ -99,13 +94,7 @@ export function filterAndPaginate(
   states: TaskState[],
   options: TaskViewOptions = {},
 ): TaskViewData {
-  const {
-    filter,
-    limit = DEFAULT_LIMIT,
-    sortBy = 'priority',
-    stateDisplayCounts,
-    now = new Date(),
-  } = options;
+  const { filter, limit = DEFAULT_LIMIT, sortBy = 'priority', now = new Date() } = options;
   const result: StateViewData[] = [];
 
   for (const state of states) {
@@ -125,16 +114,12 @@ export function filterAndPaginate(
 
     tasks = sortTasks(tasks, sortBy);
 
-    const hasContentFilter = Boolean(filter?.query?.trim()) || Boolean(filter?.tag);
-    const totalCount = hasContentFilter
-      ? tasks.length
-      : (stateDisplayCounts?.get(state.name) ?? tasks.length);
-    const { sliced, hasMore } = applyLimit(tasks, totalCount, limit);
+    const { sliced, hasMore } = applyLimit(tasks, limit);
 
     result.push({
       name: state.name,
       tasks: sliced.map((task) => taskToViewItem(task, state.name, now)),
-      totalCount,
+      totalCount: tasks.length,
       hasMore,
     });
   }
@@ -192,7 +177,6 @@ interface GroupOptions {
   filter?: TaskFilter;
   limit: number | null;
   sortBy: TaskListSortBy;
-  stateDisplayCounts?: ReadonlyMap<string, number>;
   now: Date;
 }
 
@@ -201,8 +185,7 @@ function groupsByStatus(
   states: TaskState[],
   options: GroupOptions,
 ): GroupViewData[] {
-  const { filter, limit, sortBy, stateDisplayCounts, now } = options;
-  const hasContentFilter = Boolean(filter?.query?.trim()) || Boolean(filter?.tag);
+  const { filter, limit, sortBy, now } = options;
   return states
     .filter((state) => !filter?.status || filter.status === state.name)
     .map((state) => {
@@ -210,14 +193,11 @@ function groupsByStatus(
         (groups.get(state.name) ?? []).map((entry) => entry.task),
         sortBy,
       );
-      const totalCount = hasContentFilter
-        ? sorted.length
-        : (stateDisplayCounts?.get(state.name) ?? sorted.length);
-      const { sliced, hasMore } = applyLimit(sorted, totalCount, limit);
+      const { sliced, hasMore } = applyLimit(sorted, limit);
       return {
         label: state.name,
         tasks: sliced.map((task) => taskToViewItem(task, state.name, now)),
-        totalCount,
+        totalCount: sorted.length,
         hasMore,
         collapsed: COLLAPSED_STATES.has(state.name),
       };
@@ -238,7 +218,7 @@ function groupsByKey(
         entries.map((entry) => entry.task),
         sortBy,
       );
-      const { sliced, hasMore } = applyLimit(sorted, sorted.length, limit);
+      const { sliced, hasMore } = applyLimit(sorted, limit);
       return {
         label: key,
         tasks: sliced.map((task) => taskToViewItem(task, stateOf.get(task) ?? '', now)),
@@ -254,13 +234,7 @@ export function groupTasks(
   groupBy: GroupBy,
   options: TaskViewOptions = {},
 ): GroupViewData[] {
-  const {
-    filter,
-    limit = DEFAULT_LIMIT,
-    sortBy = 'priority',
-    stateDisplayCounts,
-    now = new Date(),
-  } = options;
+  const { filter, limit = DEFAULT_LIMIT, sortBy = 'priority', now = new Date() } = options;
   const groups = new Map<string, StateEntry[]>();
   for (const entry of entriesFor(tasksByState, states, filter)) {
     const key = groupKey(entry, groupBy);
@@ -269,6 +243,6 @@ export function groupTasks(
     else groups.set(key, [entry]);
   }
   return groupBy === 'status'
-    ? groupsByStatus(groups, states, { filter, limit, sortBy, stateDisplayCounts, now })
+    ? groupsByStatus(groups, states, { filter, limit, sortBy, now })
     : groupsByKey(groups, limit, sortBy, now);
 }

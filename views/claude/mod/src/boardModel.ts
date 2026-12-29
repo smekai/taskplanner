@@ -26,7 +26,6 @@ const PERMISSION_REFUSAL = /refused|permission|classifier|haven't granted/i;
 export interface BoardSnapshot {
   states: StateViewData[];
   workspaceRoot: string | null;
-  deferredStates?: readonly string[];
   dueCounts: Readonly<Record<string, number>>;
 }
 

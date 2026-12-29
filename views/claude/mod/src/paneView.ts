@@ -253,8 +253,6 @@ function listView(style: Style, model: PaneModel, board: BoardSnapshot): ChildNo
   const rows: ChildNode[] = [];
   if (!state) {
     rows.push(caption(style, 'This board has no states.'));
-  } else if (state.tasks.length === 0 && board.deferredStates?.includes(state.name)) {
-    rows.push(caption(style, `Loading ${state.name}…`));
   } else if (state.tasks.length === 0) {
     rows.push(caption(style, `No tasks in ${state.name}.`));
   } else {

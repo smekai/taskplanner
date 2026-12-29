@@ -31,7 +31,6 @@ import {
   createdTaskId,
   editPrompt,
   errorMessage,
-  isCompletedState,
   isOwnPlugin,
   joinPath,
   NEW_PRIORITY_KEY,
@@ -249,9 +248,7 @@ async function answerSetUpBandTool($: Engine, e: ToolCallEvent): Promise<unknown
 }
 
 function applyBoard(input: BoardInput, now: Date): void {
-  const loadCompleted = isCompletedState(activeTab) || detail !== null || pendingDetail !== null;
-  const options = { loadCompleted, expandedStates, now };
-  const read = buildBoard(input.states, input.texts, options, input.root);
+  const read = buildBoard(input.states, input.texts, { expandedStates, now }, input.root);
   board = read.snapshot;
   taskIndex = read.tasks;
   focusCandidates = read.focusCandidates;
@@ -372,12 +369,11 @@ async function resumeAfterLoad($: Engine): Promise<void> {
   await syncIfChanged($);
 }
 
-async function selectTab($: Engine, state: string): Promise<void> {
+function selectTab($: Engine, state: string): void {
   notice = null;
   activeTab = state;
   detail = null;
   $.ui.invalidate('ui.render');
-  if (board?.deferredStates?.includes(state)) await refreshBoard($);
 }
 
 async function showAll($: Engine, state: string): Promise<void> {
@@ -601,7 +597,7 @@ function onRenderPane($: Engine, e: RenderEvent<PaneRenderProps>): ElementNode {
 async function runPress($: Engine, action: PressAction): Promise<void> {
   switch (action.kind) {
     case 'tab':
-      return void selectTab($, action.state);
+      return selectTab($, action.state);
     case 'open':
       return openTask($, action.id, action.state);
     case 'move':

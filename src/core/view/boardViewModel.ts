@@ -1,12 +1,18 @@
 import type { TaskStore } from '../store/taskStore.js';
 import type { ConfigManager } from '../config/configManager.js';
-import type { TaskFilter, TaskViewData } from '../model/messages.js';
+import type { StateViewData, TaskFilter, TaskViewData } from '../model/messages.js';
+import { isCompletedStateName } from '../model/state.js';
 import { filterAndPaginate, TaskListSortBy } from '../filter/taskFilter.js';
 
 export interface BuildBoardViewModelOptions {
   searchQuery?: string;
   sortBy?: TaskListSortBy;
   limit?: number | null;
+  countCompletedOnly?: boolean;
+}
+
+function withoutCompletedTasks(state: StateViewData): StateViewData {
+  return isCompletedStateName(state.name) ? { ...state, tasks: [] } : state;
 }
 
 export function buildBoardViewModel(
@@ -16,16 +22,13 @@ export function buildBoardViewModel(
 ): TaskViewData {
   const states = configManager.get().states;
   const query = opts.searchQuery?.trim();
-  if (query) {
-    taskStore.ensureAllDeferredStatesLoaded();
-  }
-  const allTasks = taskStore.getAllTasks();
   const filter: TaskFilter | undefined = query ? { query } : undefined;
-  const displayCounts = taskStore.getStateDisplayCounts();
-  return filterAndPaginate(allTasks, states, {
+  const data = filterAndPaginate(taskStore.getAllTasks(), states, {
     filter,
     limit: opts.limit,
     sortBy: opts.sortBy,
-    stateDisplayCounts: displayCounts,
   });
+  return opts.countCompletedOnly && !query
+    ? { ...data, states: data.states.map(withoutCompletedTasks) }
+    : data;
 }
