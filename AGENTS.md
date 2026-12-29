@@ -20,6 +20,8 @@ npm run release:check    # full pre-release gate
 
 **Architecture:** one markdown file per state; config in `.tasks/config.json`; dates UTC via `src/core/util/time.ts` (`YYYY-MM-DD` / `YYYY-MM-DD HH:MM` only). Several processes write to one board: every change goes through `TaskStore.change` (settings: `ConfigManager.change`), which takes `.tasks/.write-lock`, reads the files again, and writes only if they are still what it read, because editors take no lock. A waiting process removes a lock only when its owner is dead, never by age. Runs of recurring tasks are local: `.tasks/local/RUNS.md`, kept out of git by `.tasks/.gitignore`. `TaskStore` changes the board; `BoardContents` holds what was read from it, tasks as markdown has them. Logged runs are merged only into what `TaskStore` returns, so no board write puts runs back into markdown; the Claude pane does the same merge with `src/core/parser/runLog.ts`.
 
+**Limits:** `npm run lint` fails on a function over 50 lines, cyclomatic complexity over 10, blocks nested more than 2 deep, more than 4 parameters, or a nested ternary; tests are exempt. Split by meaning, not by count.
+
 **Comments:** `npm run lint` fails on comments in `src/`, `mcp/src/`, `views/vscode/src/`, `views/mcp-app/` and `views/claude/mod/src/`; tests are exempt (machine directives exempt; `WHY:` escape hatch). Prefer clearer names over comments.
 
 **Before a PR:** run the `pre-review` skill (`.claude/skills/pre-review/SKILL.md`): the release gate plus the Claude plugin directory rules. Never create a PR while it fails; commits don't need it.

@@ -9,23 +9,12 @@ import {
   TASK_ARCHIVE,
   WORK_LOG_ARCHIVE,
   archiveFileName,
-  isArchivable,
+  isDateArchivable,
   splitWorkLog,
 } from '../../src/core/store/archive.js';
-import { Priority, Task } from '../../src/core/model/task.js';
+import { Priority } from '../../src/core/model/task.js';
 
 const NOW = new Date('2026-08-27T12:00:00Z');
-
-function task(id: string, updatedAt?: string): Task {
-  return {
-    id,
-    title: `Task ${id}`,
-    description: 'body',
-    priority: Priority.P2,
-    tags: [],
-    updatedAt,
-  };
-}
 
 describe('archiveFileName', () => {
   it('buckets by year', () => {
@@ -45,21 +34,21 @@ describe('archiveFileName', () => {
   });
 });
 
-describe('isArchivable', () => {
+describe('isDateArchivable', () => {
   it('is disabled when no threshold is configured', () => {
     // The upgrade-safety property: an unset config must never move anything.
-    expect(isArchivable(task('T-1', '2020-01-01'), 0, NOW)).toBe(false);
-    expect(isArchivable(task('T-2'), 0, NOW)).toBe(false);
+    expect(isDateArchivable('2020-01-01', 0, NOW)).toBe(false);
+    expect(isDateArchivable(undefined, 0, NOW)).toBe(false);
   });
 
   it('compares age against the threshold', () => {
-    expect(isArchivable(task('T-1', '2026-01-01'), 90, NOW)).toBe(true);
-    expect(isArchivable(task('T-2', '2026-08-20'), 90, NOW)).toBe(false);
+    expect(isDateArchivable('2026-01-01', 90, NOW)).toBe(true);
+    expect(isDateArchivable('2026-08-20', 90, NOW)).toBe(false);
   });
 
   it('treats an unusable date as archivable', () => {
-    expect(isArchivable(task('T-3'), 90, NOW)).toBe(true);
-    expect(isArchivable(task('T-4', 'whenever'), 90, NOW)).toBe(true);
+    expect(isDateArchivable(undefined, 90, NOW)).toBe(true);
+    expect(isDateArchivable('whenever', 90, NOW)).toBe(true);
   });
 });
 
