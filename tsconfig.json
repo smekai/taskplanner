@@ -17,6 +17,6 @@
     "declarationMap": true,
     "sourceMap": true
   },
-  "include": ["src/**/*.ts", "views/vscode/src/**/*.ts", "mcp/src/**/*.ts"],
+  "include": ["src/**/*.ts", "views/vscode/src/**/*.ts", "mcp/src/**/*.ts", "mcp/test/**/*.ts"],
   "exclude": ["node_modules", "dist"]
 }

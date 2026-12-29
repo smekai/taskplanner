@@ -107,7 +107,7 @@ Mark the phases with `// Arrange`, `// Act`, `// Assert` banners in tests that g
 
 ### Which level
 
-- **Component first:** through the real store, config and files in a temp directory (`taskStore.test.ts`, `configManager.test.ts`), and through the real server over stdio (`scripts/smoke-test-mcp-server.js`). That is where a rule's bug shows.
+- **Component first:** through the real store, config and files in a temp directory (`taskStore.test.ts`, `configManager.test.ts`), and through the real server over stdio (`mcp/test/smoke/`). That is where a rule's bug shows.
 - **A pure test only for intricate logic** a component test would not localise: the parser, the serializer's byte identity, the cron evaluator. A pure test over a small predicate is converted to a component test.
 - Tests live in `test/` (and each view's `test/`), never beside the source.
 - A test never touches the developer's real board: always a temp directory, removed with `maxRetries`.
@@ -240,6 +240,6 @@ Stop here and ask the user which groups to do.
 - A new or changed lint rule gets the same check: a throwaway probe file holding every syntactic form the rule claims to catch (for tests: `it`, `test`, `.each`, `.concurrent`, `.skip`, `.only`), plus one clean case. The rule fires on each form and stays quiet on the clean one; a repo that lints clean proves nothing. Delete the probe.
 - `/simplify` may run here, on the diff of an accepted fix. Its edits are reviewed like any other change and stay within the accepted finding.
 - After each commit: `npm run build && npm run typecheck && npm test && npm run lint`, plus `npm run smoke:mcp-server` when `mcp/` or core changed. Here the build belongs in the working tree: the regenerated bundles are committed with the change.
-- At the end, compare with the baseline: the same or more meaningful tests (a deleted worthless test is fine; say which), bundle sizes not larger (say so if one is), lint warnings not more.
+- At the end, compare with the baseline: the same or more meaningful tests (a deleted worthless test is fine; say which), bundle sizes not larger (say so if one is), no lint warnings (`npm run lint` fails on them).
 - A decision worth defending later goes to the task's Plan and the WORK_LOG `**Decisions:**` line (A8), not into a comment.
 - Trim the task's `### Plan` to what was done and what was deferred (with the task IDs created for it), and add a CHANGELOG line only if users notice something (for example a smaller bundle or a fixed edge case).

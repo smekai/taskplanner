@@ -25,5 +25,7 @@ jobs:
           views/claude/full/dist views/claude/full/ui views/claude/full/skills
           views/cursor/dist views/cursor/ui
           views/codex/dist views/codex/ui
+      - name: The packed npm package works after an install
+        run: npm run smoke:mcp-server
       - name: Claude plugin folders meet the directory rules
         run: npm run validate:claude-plugin:static

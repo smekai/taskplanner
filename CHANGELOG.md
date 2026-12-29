@@ -6,6 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+- Every pull request now installs the packed npm package on Linux and tests the MCP server in it, so a broken package is caught before a release (TASK-062).
 - Several agents, VS Code and an editor can change one board at the same time. Before, a change could undo one made a moment earlier, and under heavy use `config.json` could fall back to the defaults, with another ID prefix. TaskPlanner now takes a short lock (`.tasks/.write-lock`) and checks that nobody edited the file in between. Update every place you run TaskPlanner in: an older version does not know the lock (TASK-107).
 - Nothing disappears from the board by accident: auto-fixing duplicate IDs deletes only the extra copies, a task that is reopened and finished again is archived again, and a new task never gets an ID that is in use, even after a git merge brings back a lower counter. A `config.json` that cannot be read stops the change with a message instead of being replaced (TASK-107).
 - In VS Code, a change that cannot be saved is reported and your text stays in the form. Editing a task saves only the fields you changed, so it no longer writes old values over an agent's work. The board and the list keep their scroll position when the board changes (TASK-107).

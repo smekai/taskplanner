@@ -1,44 +1,45 @@
 # Next
 
-## TASK-096: Type the Claude mod kit test so lint has no warnings
-**Priority:** P3 | **Tags:** testing, refactor | **Epic:** 3.2
-**Updated:** 2026-12-25 08:56
+## TASK-113: Refactor the whole codebase: small functions, flat conditions, no duplication
+**Priority:** P1 | **Tags:** refactor, core, ui | **Epic:** 3.2
+**Updated:** 2026-12-28 14:59
 
-Deferred from the TASK-094 quality pass. `views/claude/mod/test/pane.test.ts` has the only two lint warnings in the repo (`@typescript-eslint/no-explicit-any` on the mod kit's `on` and `$`). The kit's types live in a gitignored folder, so the file is not typechecked either.
+All code refactoring of 3.2 in one task: bring the hand-written code to the usual standards (Martin Fowler, *Refactoring*). TASK-107 reviewed the architecture and fixed bugs; it did not reshape the code. TASK-109, TASK-110, TASK-111 and TASK-112 are merged in here. Behaviour, the board format and the public API of `@smekai/taskplanner` stay the same.
 
-Give the kit a small local type for what the test uses (mount, press, the engine handle) and drop the `any`s. Done looks like: `npm run lint` reports 0 warnings and `npm run validate:claude-plugin` still passes.
+### Measured on 2026-12-28
+ESLint over `src`, `mcp/src`, `views/vscode/src`, `views/claude/mod/src` and `views/mcp-app`, tests left out. 76 places are over the limits below: VS Code 40, core 20, Claude pane 10, MCP server 4, MCP app 2.
 
----
-## TASK-062: Run the published-artifact smoke test under Vitest instead of a hand-rolled script
-**Priority:** P3 | **Tags:** testing | **Epic:** 3.2
-**Updated:** 2026-12-28 09:00
+| Limit | Places over it | Examples |
+| --- | --- | --- |
+| Function up to 50 lines | 20 | `kanbanHtml` 468, `taskListHtml` 435, `taskDetailHtml` 389, `getWebviewHtml` 202, `activate` 123, `buildInstructionContent` 121 |
+| Cyclomatic complexity up to 10 | 21 | `runPress` 22, `serializeTask` 18, `sameTask` 18, `TaskListPanel.handleMessage` 18, the MCP update handler 16, `parseCron` 15 |
+| Blocks nested up to 2 deep | 25 | `KanbanPanel.update` and `TaskListPanel.update`, 4 deep |
+| Up to 4 parameters | 6 | `utcDate` 6, `dispatch`, `registerInitCommand` |
+| No nested ternaries | 4 | `taskFilter.ts`, `runLogFile.ts`, `cron.ts`, `paneView.ts` |
 
-**Decision for 3.2 (TASK-103, phase G): option 1 together with option 3.** A separate Vitest project, with the SDK's client instead of the hand-rolled one.
+Copied blocks are few and short: the message cases both VS Code panels share, the sort menu in `kanbanHtml` and `taskListHtml`, the task fields of create and update in `mcp/src/server.ts`, and the options of `filterAndPaginate` and `groupTasks`. Logic that repeats in different words has to be found by reading.
 
-`scripts/smoke-test-mcp-server.js` is ~475 lines of plain CJS: a hand-rolled `expect()` (line 29), a hand-rolled `log()` for progress, and a 110-line `McpClient` implementing JSON-RPC over stdout (lines 39–110). Raised in review of PR #11: should it be TypeScript, or component-style tests instead of a script?
+### Steps, in order
+1. **One way to hold a state (was TASK-110).** `TaskStore` reads Done and Rejected only on demand, which saves 3.4 ms on a 340 KB `DONE.md` and costs a second state for every state file (`deferredUnloadedStates`, `deferredSectionCounts`, display counts) in the store, the VS Code panels and the Claude pane. Drop it. The public names `isDeferredStateName`, `ensureStateLoaded` and `isStateDeferredUnloaded` stay as thin leftovers until the next major version. `include_completed` of `taskplanner_board_visual` keeps its meaning.
+2. **Split by responsibility (was TASK-111).** `src/core/store/taskStore.ts`: archiving comes out first, then reading and changing. `mcp/src/server.ts`: one module per tool, with the shared schemas and answers beside them. Every change still goes through `TaskStore.change`, so nothing writes outside the lock.
+3. **VS Code webviews in real files (was TASK-109).** Scripts and styles leave the template strings, one page at a time, `sharedUi.ts` first, as `views/mcp-app` already does. Keep the nonce-only CSP and the state that survives a re-render. The extension still ships as one bundle.
+4. **Claude pane state (was TASK-112).** One state object in a pure module without `$` instead of 28 module variables in `register.ts`, with its transitions tested in Vitest. Keep the form the plugin directory's validator needs (`views/claude/CLAUDE.md`); the kit test passes unchanged.
+5. **Everything still over the limits, and the repeated logic.**
+6. **The limits become ESLint errors** in `npm run lint`.
 
-**The existing framework can run it.** Vitest has no trouble with a file that spawns children. The constraint is not the framework: the test packs the package, installs the tarball into an empty temp directory and starts processes — 30–60 seconds, and it requires `npm run build` to have run first. The unit suite is 209 tests in well under a second and runs on every commit; putting this in the same run would slow every commit and make unit tests depend on whether the project is built.
+### Techniques
+- **Long function:** Extract Function until each one does one thing at one level of detail.
+- **Nested conditions:** guard clauses, Decompose Conditional, a named predicate instead of a compound `if`.
+- **Many `if`s or cases over one value:** a lookup table or a discriminated union. Panel messages become typed unions, so the `msg.x as string` casts go away.
+- **Duplication:** one named function inside core or inside a harness. Copies between harnesses stay; that is the repository's rule.
+- **Long parameter list:** a named options object.
+- **Names:** rename what needs reading twice.
 
-So the question is not "Vitest or not" but "which Vitest project", and TypeScript comes free either way: making it TS and moving it to Vitest are the same decision, not two.
+### Rules
+- One refactoring per commit, tests green after each. Code without a test gets one first, checked by breaking the code.
+- No splitting for the number alone: a flat exhaustive `switch` (`runPress`) or a flat comparison (`sameTask`) may stay, with an ESLint exemption on that function.
+- The bundles must not grow noticeably.
 
-### Option 1 — a separate Vitest project
-
-`vitest.config.smoke.ts`, run from `npm run smoke:mcp-server`, excluded from `npm test`. Real `expect()` with proper diffs on failure, named cases instead of `log()` lines, per-case isolation. TypeScript follows from the move rather than being the goal.
-
-### Option 2 — leave it a Node script
-
-All ten files in `scripts/` are plain CJS Node scripts, and this one validates the build, so it should not depend on the build. Converting only this one is inconsistent. If this is the answer, reply on the review thread and close it.
-
-### Option 3 — independent of the above: drop the hand-rolled client
-
-Replace `McpClient` with `Client` + `StdioClientTransport` from `@modelcontextprotocol/sdk`, already in `devDependencies`. That is the single biggest simplification available here, roughly 110 lines deleted.
-
-The package is ESM-only (`"type": "module"`), which is exactly why today's CJS script does not use it. Under Vitest the constraint disappears, so Option 3 is easiest alongside Option 1 — though a CJS script could also reach it through a dynamic `import()`.
-
-### What must not be lost in any move
-
-- **The `bin` check** (lines 343–348): `npm publish` silently drops a `bin` path starting with `./` while `npm pack` keeps it, so the tarball under test passes while the published package ships with no `bin`. This was a real incident; it is the reason the check exists.
-- **`childEnv()`** (lines 112–118): strips `TASKPLANNER_WORKSPACE_ROOT`, `CURSOR_WORKSPACE_ROOT`, `VSCODE_WORKSPACE_ROOT`, `PWD` and `INIT_CWD` so that a passing run proves the variable under test is what located `.tasks/`. Without it a green run proves nothing.
-- Running against the **packed and installed tarball**, not the working tree.
+**Done when** no webview script lives in a string, the store has one way to hold a state, the limits are ESLint errors and lint passes, every exemption is listed in the done-summary with its reason, and the release gate passes.
 
 ---
