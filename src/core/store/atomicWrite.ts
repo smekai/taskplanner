@@ -24,16 +24,16 @@ export function tempPathFor(filePath: string): string {
 }
 
 // WHY: Windows refuses to rename or delete a file while another handle holds it open (a second writer, an editor, antivirus); it clears within milliseconds.
-export function retryWhileBusy<T>(action: () => T): T {
-  for (const delay of BUSY_RETRY_DELAYS_MS) {
-    try {
-      return action();
-    } catch (error) {
-      if (!isBusyError(error)) throw error;
-      pause(delay);
-    }
+export function retryWhileBusy<T>(action: () => T, delays = BUSY_RETRY_DELAYS_MS): T {
+  const [delay, ...laterDelays] = delays;
+  if (delay === undefined) return action();
+  try {
+    return action();
+  } catch (error) {
+    if (!isBusyError(error)) throw error;
   }
-  return action();
+  pause(delay);
+  return retryWhileBusy(action, laterDelays);
 }
 
 export function renameWithRetry(

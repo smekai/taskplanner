@@ -86,7 +86,6 @@ describe('TaskStore.archiveCompleted', () => {
   const writeDone = (body: string) => {
     fs.writeFileSync(path.join(tmpDir, 'DONE.md'), body);
     store.reload();
-    store.ensureStateLoaded('Done');
   };
 
   const writeWorkLog = (entries: string) =>
@@ -196,7 +195,6 @@ describe('TaskStore.archiveCompleted', () => {
     fileStore.commitWrites = realCommitWrites;
 
     store.reload();
-    store.ensureStateLoaded('Done');
     store.archiveCompleted(NOW);
 
     const archived = fs.readFileSync(path.join(tmpDir, 'archive', 'DONE-2026.md'), 'utf-8');
@@ -255,7 +253,6 @@ describe('TaskStore.archiveCompleted', () => {
       '# Done\n\n## T-009: Ancient\n**Priority:** P2\n\nno date here\n\n---\n',
     );
     store.reload();
-    store.ensureStateLoaded('Done');
 
     expect(store.archiveCompleted(NOW).files).toEqual(['DONE-undated.md']);
     expect(fs.readFileSync(path.join(tmpDir, 'archive', 'DONE-undated.md'), 'utf-8')).toContain(

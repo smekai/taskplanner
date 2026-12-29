@@ -105,6 +105,25 @@ describe('VS Code panels', () => {
     });
   });
 
+  // The list used to read Done only when its group was opened, and said "No tasks" here.
+  it('shows the tasks of Done when the list is filtered by that state', () => {
+    // Arrange
+    board.taskStore.moveTask('TASK-001', 'Done');
+    const page = fakeWebview();
+    const provider = new TaskListViewProvider(
+      openBoard(tasksDir).taskStore,
+      board.configManager,
+      () => true,
+    );
+    provider.resolveWebviewView(page.view as never, {} as never, {} as never);
+
+    // Act
+    page.send({ type: 'applyFilter', filter: { status: 'Done', groupBy: 'status' } });
+
+    // Assert
+    expect(page.view.webview.html).toContain('data-task-id="TASK-001"');
+  });
+
   describe('the kanban board', () => {
     let page: FakeWebview;
 

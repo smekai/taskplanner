@@ -30,6 +30,13 @@ const DAY_OF_WEEK: FieldSpec = {
   names: ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'],
 };
 
+const FIELD_SPECS = [MINUTE, HOUR, DAY_OF_MONTH, MONTH, DAY_OF_WEEK];
+
+interface Bounds {
+  from: number;
+  to: number;
+}
+
 const MACROS: Record<string, string> = {
   '@yearly': '0 0 1 1 *',
   '@annually': '0 0 1 1 *',
@@ -43,6 +50,7 @@ const MACROS: Record<string, string> = {
 // WHY: some schedules fire rarely (29 February skips 2100; a `*/n` day field ANDed with a weekday can skip decades), so the search spans the 28-year calendar cycle.
 const SEARCH_DAYS = 366 * 29;
 const MS_PER_MINUTE = 60_000;
+const MS_PER_HOUR = 3_600_000;
 const MS_PER_DAY = 86_400_000;
 
 function valueOf(token: string, spec: FieldSpec): number | undefined {
@@ -54,49 +62,49 @@ function valueOf(token: string, spec: FieldSpec): number | undefined {
   return index >= 0 ? index + (spec === MONTH ? 1 : 0) : undefined;
 }
 
-function parseField(field: string, spec: FieldSpec): boolean[] | undefined {
+function boundsOf(range: string, isOpenEnded: boolean, spec: FieldSpec): Bounds | undefined {
+  if (range === '*') return { from: spec.min, to: spec.max };
+  const [low = '', high, ...extra] = range.split('-');
+  const from = valueOf(low, spec);
+  if (from === undefined || extra.length > 0) return undefined;
+  if (high === undefined) return { from, to: isOpenEnded ? spec.max : from };
+  const to = valueOf(high, spec);
+  return to === undefined || from > to ? undefined : { from, to };
+}
+
+function valuesOf(item: string, spec: FieldSpec): number[] | undefined {
+  const [, range, stepText] = /^([^/]+)(?:\/(\d+))?$/.exec(item) ?? [];
+  const step = Number(stepText ?? 1);
+  if (range === undefined || step < 1) return undefined;
+  const bounds = boundsOf(range, stepText !== undefined, spec);
+  if (!bounds) return undefined;
+  const values: number[] = [];
+  for (let value = bounds.from; value <= bounds.to; value += step) values.push(value);
+  return values;
+}
+
+function parseField(field: string | undefined, spec: FieldSpec): boolean[] | undefined {
   const allowed = new Array<boolean>(spec.max + 1).fill(false);
-  for (const item of field.split(',')) {
-    const match = /^([^/]+)(?:\/(\d+))?$/.exec(item);
-    if (!match) return undefined;
-    const [, range, stepText] = match;
-    if (range === undefined) return undefined;
-    const step = stepText === undefined ? 1 : Number(stepText);
-    if (step < 1) return undefined;
-
-    let from: number | undefined;
-    let to: number | undefined;
-    if (range === '*') {
-      from = spec.min;
-      to = spec.max;
-    } else {
-      const [low = '', high, ...extra] = range.split('-');
-      if (extra.length > 0) return undefined;
-      from = valueOf(low, spec);
-      to = high !== undefined ? valueOf(high, spec) : stepText ? spec.max : from;
-    }
-    if (from === undefined || to === undefined || from > to) return undefined;
-
-    for (let value = from; value <= to; value += step) allowed[value] = true;
+  for (const item of (field ?? '').split(',')) {
+    const values = valuesOf(item, spec);
+    if (!values) return undefined;
+    for (const value of values) allowed[value] = true;
   }
   return allowed;
 }
 
 export function parseCron(expression: string | undefined): CronSchedule | undefined {
   const trimmed = expression?.trim() ?? '';
-  const source = MACROS[trimmed.toLowerCase()] ?? trimmed;
-  const [minuteField, hourField, dayField, monthField, weekdayField, ...extra] =
-    source.split(/\s+/);
-  if (weekdayField === undefined || extra.length > 0) return undefined;
+  const fields = (MACROS[trimmed.toLowerCase()] ?? trimmed).split(/\s+/);
+  if (fields.length !== FIELD_SPECS.length) return undefined;
 
-  const minutes = parseField(minuteField ?? '', MINUTE);
-  const hours = parseField(hourField ?? '', HOUR);
-  const daysOfMonth = parseField(dayField ?? '', DAY_OF_MONTH);
-  const months = parseField(monthField ?? '', MONTH);
-  const daysOfWeek = parseField(weekdayField, DAY_OF_WEEK);
+  const [minutes, hours, daysOfMonth, months, daysOfWeek] = FIELD_SPECS.map((spec, index) =>
+    parseField(fields[index], spec),
+  );
   if (!minutes || !hours || !daysOfMonth || !months || !daysOfWeek) return undefined;
 
   if (daysOfWeek[7]) daysOfWeek[0] = true;
+  const [, , dayField, , weekdayField] = fields;
   return {
     minutes,
     hours,
@@ -104,7 +112,7 @@ export function parseCron(expression: string | undefined): CronSchedule | undefi
     months,
     daysOfWeek,
     dayOfMonthRestricted: !dayField?.startsWith('*'),
-    dayOfWeekRestricted: !weekdayField.startsWith('*'),
+    dayOfWeekRestricted: !weekdayField?.startsWith('*'),
   };
 }
 
@@ -128,25 +136,32 @@ function lastAllowedAtOrBelow(allowed: boolean[], limit: number): number | undef
   return undefined;
 }
 
+function lastFireOfDay(
+  { hours, minutes }: CronSchedule,
+  latestHour: number,
+  latestMinute: number,
+): number | undefined {
+  const minuteNow = lastAllowedAtOrBelow(minutes, latestMinute);
+  if (hours[latestHour] && minuteNow !== undefined) {
+    return latestHour * MS_PER_HOUR + minuteNow * MS_PER_MINUTE;
+  }
+  const hour = lastAllowedAtOrBelow(hours, latestHour - 1);
+  const minute = lastAllowedAtOrBelow(minutes, 59);
+  if (hour === undefined || minute === undefined) return undefined;
+  return hour * MS_PER_HOUR + minute * MS_PER_MINUTE;
+}
+
 export function previousFire(schedule: CronSchedule, now: Date): Date | undefined {
-  const flooredNow = Math.floor(now.getTime() / MS_PER_MINUTE) * MS_PER_MINUTE;
-  const startOfToday = Math.floor(flooredNow / MS_PER_DAY) * MS_PER_DAY;
+  const startOfToday = Math.floor(now.getTime() / MS_PER_DAY) * MS_PER_DAY;
 
   for (let back = 0; back <= SEARCH_DAYS; back++) {
     const dayStart = startOfToday - back * MS_PER_DAY;
     if (!dayMatches(schedule, new Date(dayStart))) continue;
-
-    const today = back === 0;
-    const limit = new Date(flooredNow);
-    let hour = lastAllowedAtOrBelow(schedule.hours, today ? limit.getUTCHours() : 23);
-    while (hour !== undefined) {
-      const minuteLimit = today && hour === limit.getUTCHours() ? limit.getUTCMinutes() : 59;
-      const minute = lastAllowedAtOrBelow(schedule.minutes, minuteLimit);
-      if (minute !== undefined) {
-        return new Date(dayStart + hour * 3_600_000 + minute * MS_PER_MINUTE);
-      }
-      hour = lastAllowedAtOrBelow(schedule.hours, hour - 1);
-    }
+    const fire =
+      back === 0
+        ? lastFireOfDay(schedule, now.getUTCHours(), now.getUTCMinutes())
+        : lastFireOfDay(schedule, 23, 59);
+    if (fire !== undefined) return new Date(dayStart + fire);
   }
   return undefined;
 }

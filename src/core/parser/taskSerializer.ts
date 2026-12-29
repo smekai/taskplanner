@@ -64,44 +64,59 @@ function attributeLineOrThrow(rawKey: string, rawValue: string): string {
   return `**${key}:** ${value}`;
 }
 
-export function serializeTask(task: Task): string {
-  const lines: string[] = [`## ${oneLine(task.id)}: ${oneLine(task.title)}`];
+function optionalLine(name: string, value: string | undefined): string[] {
+  return value ? [`**${name}:** ${oneLine(value)}`] : [];
+}
 
-  const group: string[] = [`**Priority:** ${task.priority}`];
-  if (task.tags.length > 0) group.push(`**Tags:** ${task.tags.map(oneLine).join(', ')}`);
-  if (task.epic) group.push(`**Epic:** ${oneLine(task.epic)}`);
-  if (task.assignee) group.push(`**Assignee:** ${oneLine(task.assignee)}`);
-  lines.push(group.join(GROUP_JOIN));
+function headingGroup(task: Task): string {
+  return [
+    `**Priority:** ${task.priority}`,
+    ...(task.tags.length > 0 ? [`**Tags:** ${task.tags.map(oneLine).join(', ')}`] : []),
+    ...optionalLine('Epic', task.epic),
+    ...optionalLine('Assignee', task.assignee),
+  ].join(GROUP_JOIN);
+}
 
-  if (task.updatedAt) lines.push(`**Updated:** ${oneLine(task.updatedAt)}`);
-  if (task.waitingUntil) lines.push(`**Waiting until:** ${oneLine(task.waitingUntil)}`);
-  const repeats = oneLine(task.repeats ?? '');
-  const lastRun = oneLine(task.lastRun ?? '');
-  const keepsRunHistory = repeats.length > 0 || lastRun.length > 0;
-  if (repeats) lines.push(`**Repeats:** ${repeats}`);
-  if (lastRun) lines.push(`**Last run:** ${lastRun}`);
-  for (const [key, value] of Object.entries(task.attributes ?? {})) {
-    lines.push(attributeLineOrThrow(key, value));
+function descriptionLines(task: Task, keepsRunHistory: boolean): string[] {
+  if (!task.description.trim()) return [];
+  const description = bodyOrThrow('description', task.description, keepsRunHistory);
+  if (task.plan?.trim() && containsPlanHeading(description)) {
+    throw new Error(
+      'Task description contains a "### Plan" heading, but the task already has a plan; put the text into the plan, or rename the heading before serializing.',
+    );
   }
+  return ['', description];
+}
 
-  if (task.description.trim()) {
-    const description = bodyOrThrow('description', task.description, keepsRunHistory);
-    if (task.plan?.trim() && containsPlanHeading(description)) {
-      throw new Error(
-        'Task description contains a "### Plan" heading, but the task already has a plan; put the text into the plan, or rename the heading before serializing.',
-      );
-    }
-    lines.push('', description);
-  }
-  if (task.plan?.trim()) {
-    lines.push('', '### Plan', '', bodyOrThrow('plan', task.plan, keepsRunHistory));
-  }
+function planLines(task: Task, keepsRunHistory: boolean): string[] {
+  if (!task.plan?.trim()) return [];
+  return ['', '### Plan', '', bodyOrThrow('plan', task.plan, keepsRunHistory)];
+}
+
+function runSectionLines(task: Task, keepsRunHistory: boolean): string[] {
   const runs = runLinesOrThrow(task.runs, keepsRunHistory);
-  if (runs.length > 0) {
-    lines.push('', '### Runs', '', ...runs.map((run) => `- ${run}`));
-  }
+  return runs.length > 0 ? ['', '### Runs', '', ...runs.map((run) => `- ${run}`)] : [];
+}
 
-  return lines.join('\n');
+export function serializeTask(task: Task): string {
+  const schedule = [
+    ...optionalLine('Repeats', task.repeats?.trim()),
+    ...optionalLine('Last run', task.lastRun?.trim()),
+  ];
+  const keepsRunHistory = schedule.length > 0;
+  return [
+    `## ${oneLine(task.id)}: ${oneLine(task.title)}`,
+    headingGroup(task),
+    ...optionalLine('Updated', task.updatedAt),
+    ...optionalLine('Waiting until', task.waitingUntil),
+    ...schedule,
+    ...Object.entries(task.attributes ?? {}).map(([key, value]) =>
+      attributeLineOrThrow(key, value),
+    ),
+    ...descriptionLines(task, keepsRunHistory),
+    ...planLines(task, keepsRunHistory),
+    ...runSectionLines(task, keepsRunHistory),
+  ].join('\n');
 }
 
 export function serializeStateFile(stateName: string, tasks: Task[]): string {
@@ -128,8 +143,8 @@ function afterBlankLine(content: string, lineEnding: string): string {
   return content.endsWith(lineEnding) ? content + lineEnding : content + lineEnding + lineEnding;
 }
 
-function sameTags(a: string[], b: string[]): boolean {
-  return a.length === b.length && a.every((tag, index) => tag === b[index]);
+function sameLines(a: string[] = [], b: string[] = []): boolean {
+  return a.length === b.length && a.every((line, index) => line === b[index]);
 }
 
 function sameAttributes(a: Record<string, string> = {}, b: Record<string, string> = {}): boolean {
@@ -137,23 +152,25 @@ function sameAttributes(a: Record<string, string> = {}, b: Record<string, string
   return keys.length === Object.keys(b).length && keys.every((key) => a[key] === b[key]);
 }
 
+const IS_SAME_FIELD: Record<keyof Task, (a: Task, b: Task) => boolean> = {
+  id: (a, b) => a.id === b.id,
+  title: (a, b) => a.title === b.title,
+  description: (a, b) => a.description === b.description,
+  priority: (a, b) => a.priority === b.priority,
+  epic: (a, b) => a.epic === b.epic,
+  assignee: (a, b) => a.assignee === b.assignee,
+  updatedAt: (a, b) => a.updatedAt === b.updatedAt,
+  waitingUntil: (a, b) => a.waitingUntil === b.waitingUntil,
+  repeats: (a, b) => a.repeats === b.repeats,
+  lastRun: (a, b) => a.lastRun === b.lastRun,
+  plan: (a, b) => (a.plan ?? '') === (b.plan ?? ''),
+  tags: (a, b) => sameLines(a.tags, b.tags),
+  runs: (a, b) => sameLines(a.runs, b.runs),
+  attributes: (a, b) => sameAttributes(a.attributes, b.attributes),
+};
+
 export function sameTask(a: Task, b: Task): boolean {
-  return (
-    a.id === b.id &&
-    a.title === b.title &&
-    a.description === b.description &&
-    a.priority === b.priority &&
-    a.epic === b.epic &&
-    a.assignee === b.assignee &&
-    a.updatedAt === b.updatedAt &&
-    a.waitingUntil === b.waitingUntil &&
-    a.repeats === b.repeats &&
-    a.lastRun === b.lastRun &&
-    (a.plan ?? '') === (b.plan ?? '') &&
-    sameTags(a.tags, b.tags) &&
-    sameTags(a.runs ?? [], b.runs ?? []) &&
-    sameAttributes(a.attributes, b.attributes)
-  );
+  return Object.values(IS_SAME_FIELD).every((isSame) => isSame(a, b));
 }
 
 interface OriginalSection {

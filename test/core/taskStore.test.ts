@@ -121,6 +121,22 @@ describe('TaskStore', () => {
     expect(reordered[1].id).toBe('TASK-002');
   });
 
+  it.each([
+    ['up', 'the first task', 'TASK-002'],
+    ['down', 'the last task', 'TASK-001'],
+  ] as const)('does not move %s %s', (direction, _which, taskId) => {
+    // Arrange
+    taskStore.createTask(plainTask('Older'), 'Backlog');
+    taskStore.createTask(plainTask('Newer'), 'Backlog');
+
+    // Act
+    const isMoved = taskStore.reorderTask(taskId, direction);
+
+    // Assert
+    expect(isMoved).toBe(false);
+    expect(allTitles()).toEqual(['Newer', 'Older']);
+  });
+
   it('notifies listeners on change', () => {
     let changeCount = 0;
     taskStore.onDidChange(() => changeCount++);
@@ -203,8 +219,7 @@ describe('TaskStore', () => {
     expect(order).toEqual(['TASK-001', 'TASK-002']);
   });
 
-  it('getMaxTaskIdNumber walks loaded states and deferred raw content', () => {
-    // Seed Done (deferred) with a high id; seed Backlog with a lower one.
+  it('getMaxTaskIdNumber finds the highest ID in any state', () => {
     fs.writeFileSync(
       path.join(tmpDir, 'DONE.md'),
       `# Done\n\n## TASK-050: Archived\n**Priority:** P3\n\n---\n`,
@@ -217,10 +232,7 @@ describe('TaskStore', () => {
     );
     taskStore.reload();
 
-    expect(taskStore.isStateDeferredUnloaded('Done')).toBe(true);
     expect(taskStore.getMaxTaskIdNumber()).toBe(50);
-    // Must not force a parse of Done.
-    expect(taskStore.isStateDeferredUnloaded('Done')).toBe(true);
   });
 
   it('createTask reconciles nextId past higher IDs already on disk', () => {

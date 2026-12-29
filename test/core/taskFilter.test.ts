@@ -311,6 +311,21 @@ describe('groupBy vocabulary', () => {
     expect(groups.map((group) => [group.label, group.tasks.length])).toEqual([['2026-11-25', 2]]);
   });
 
+  it('shows a group whole when asked, and still caps the others', () => {
+    const tasks = new Map([
+      ['Backlog', makeTasks(3, 'B')],
+      ['Done', makeTasks(3, 'D')],
+    ]);
+
+    const groups = groupTasks(tasks, states, 'status', { limit: 2, shownWhole: new Set(['Done']) });
+
+    expect(groups).toMatchObject([
+      { label: 'Backlog', tasks: [{}, {}], hasMore: true },
+      { label: 'In Progress' },
+      { label: 'Done', tasks: [{}, {}, {}], hasMore: false },
+    ]);
+  });
+
   it.each(GROUP_BY_VALUES)('groups by %s without falling through', (value) => {
     const tasks = new Map<string, Task[]>([['Backlog', [makeTask('TASK-001', 'One')]]]);
 

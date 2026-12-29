@@ -114,19 +114,16 @@ describe('library consumer surface', () => {
       expect(known.has('TASK-900')).toBe(true);
     });
 
-    // Whether an id is spent is a heading question, so it reads Done as text rather than
-    // pulling every task in it into memory to look at the ids it already had.
-    it('answers for a deferred state without loading it', () => {
-      const { taskStore } = openBoard(tasksDir, { initialize: true });
+    // Whether an id is spent is a heading question, so it needs no parsed state.
+    it('answers on a board opened without reading its states', () => {
+      openBoard(tasksDir, { initialize: true });
       fs.writeFileSync(
         path.join(tasksDir, 'DONE.md'),
         '# Done\n\n## TASK-500: Finished\n**Priority:** P1\n\n---\n',
       );
-      taskStore.reload();
-      expect(taskStore.isStateDeferredUnloaded('Done')).toBe(true);
+      const { taskStore } = openBoard(tasksDir, { loadAllStates: false });
 
       expect(taskStore.knownTaskIds().has('TASK-500')).toBe(true);
-      expect(taskStore.isStateDeferredUnloaded('Done')).toBe(true);
     });
   });
 

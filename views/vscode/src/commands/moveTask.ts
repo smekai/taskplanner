@@ -15,7 +15,6 @@ export function registerMoveTaskCommand(
       if (typeof item === 'string') {
         taskId = item;
       } else {
-        taskStore.ensureAllDeferredStatesLoaded();
         const allTasks = taskStore.getAllTasks();
         const picks: vscode.QuickPickItem[] = [];
         for (const [stateName, tasks] of allTasks) {

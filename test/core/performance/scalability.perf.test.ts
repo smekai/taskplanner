@@ -1,4 +1,9 @@
-import { describe, it, expect } from 'vitest';
+import * as fs from 'fs';
+import * as os from 'os';
+import * as path from 'path';
+import { afterEach, beforeEach, describe, it, expect } from 'vitest';
+import { planArchive } from '../../../src/core/store/archive.js';
+import { openBoard } from '../../../src/core/store/openBoard.js';
 import { parseTasks } from '../../../src/core/parser/taskParser.js';
 import { serializeStateFile } from '../../../src/core/parser/taskSerializer.js';
 import { groupTasks, filterAndPaginate } from '../../../src/core/filter/taskFilter.js';
@@ -29,6 +34,16 @@ const sampleStates: TaskState[] = [
 ];
 
 describe('scalability (timing smoke)', () => {
+  let tasksDir: string;
+
+  beforeEach(() => {
+    tasksDir = fs.mkdtempSync(path.join(os.tmpdir(), 'taskplanner-scale-'));
+  });
+
+  afterEach(() => {
+    fs.rmSync(tasksDir, { recursive: true, force: true, maxRetries: 5 });
+  });
+
   it('parses 500 tasks within a generous bound', () => {
     const raw = buildStateMarkdown('Done', 500);
     const t0 = performance.now();
@@ -58,31 +73,46 @@ describe('scalability (timing smoke)', () => {
       ['Done', []],
       ['Rejected', []],
     ]);
-    const displayCounts = new Map([
-      ['Backlog', n],
-      ['Next', 0],
-      ['In Progress', 0],
-      ['Done', 0],
-      ['Rejected', 0],
-    ]);
 
     const t0 = performance.now();
-    const groups = groupTasks(tasksByState, sampleStates, 'status', {
-      limit: 50,
-      stateDisplayCounts: displayCounts,
-    });
+    const groups = groupTasks(tasksByState, sampleStates, 'status', { limit: 50 });
     const gMs = performance.now() - t0;
     expect(groups.length).toBeGreaterThan(0);
     expect(gMs).toBeLessThan(15_000);
 
     const t1 = performance.now();
-    const view = filterAndPaginate(tasksByState, sampleStates, {
-      limit: 50,
-      stateDisplayCounts: displayCounts,
-    });
+    const view = filterAndPaginate(tasksByState, sampleStates, { limit: 50 });
     const fMs = performance.now() - t1;
     expect(view.states.length).toBeGreaterThan(0);
     expect(fMs).toBeLessThan(15_000);
+  });
+
+  // Passing every ID to Math.max as an argument overflows the stack at about 120,000 of them.
+  it('changes a task beside a Done state with more tasks than a call can have arguments', () => {
+    // Arrange
+    const { taskStore } = openBoard(tasksDir, { initialize: true });
+    taskStore.createTask(numberedTasks(1)[0]!, 'Backlog');
+    const done = Array.from({ length: 150_000 }, (_, index) => `## TASK-${index + 2}: D\n\n---\n`);
+    fs.writeFileSync(path.join(tasksDir, 'DONE.md'), `# Done\n\n${done.join('')}`);
+
+    // Act
+    const updated = taskStore.updateTask('TASK-001', { title: 'Changed' });
+
+    // Assert
+    expect(updated?.title).toBe('Changed');
+  });
+
+  it('plans the archive of many tasks from one year in linear time', () => {
+    const tasks = numberedTasks(100_000).map((task) => ({
+      ...task,
+      updatedAt: '2025-01-01 10:00',
+    }));
+    const start = performance.now();
+
+    const { byFile } = planArchive(tasks, 30, new Date('2026-12-01T00:00:00Z'));
+
+    expect(byFile.get('DONE-2025.md')).toHaveLength(100_000);
+    expect(performance.now() - start).toBeLessThan(5_000);
   });
 });
 

@@ -62,26 +62,58 @@ export function isArchivable(task: Task, afterDays: number, now = new Date()): b
   return isDateArchivable(task.updatedAt, afterDays, now);
 }
 
-export function planArchive(
-  tasks: Task[],
+export interface ArchivePlan<T> {
+  keep: T[];
+  byFile: Map<string, T[]>;
+}
+
+interface Datable<T> {
+  kind: ArchiveKind;
+  dateOf: (item: T) => string | undefined;
+}
+
+function planByDate<T>(
+  items: T[],
+  { kind, dateOf }: Datable<T>,
   afterDays: number,
-  now = new Date(),
-): { keep: Task[]; byFile: Map<string, Task[]> } {
-  const keep: Task[] = [];
-  const byFile = new Map<string, Task[]>();
-
-  for (const task of tasks) {
-    if (!isArchivable(task, afterDays, now)) {
-      keep.push(task);
-      continue;
-    }
-    const fileName = archiveFileName(TASK_ARCHIVE, task.updatedAt);
-    const bucket = byFile.get(fileName) ?? [];
-    bucket.push(task);
-    byFile.set(fileName, bucket);
+  now: Date,
+): ArchivePlan<T> {
+  const plan: ArchivePlan<T> = { keep: [], byFile: new Map() };
+  for (const item of items) {
+    const date = dateOf(item);
+    const isMoving = isDateArchivable(date, afterDays, now);
+    listFor(plan, isMoving ? archiveFileName(kind, date) : null).push(item);
   }
+  return plan;
+}
 
-  return { keep, byFile };
+function listFor<T>({ keep, byFile }: ArchivePlan<T>, fileName: string | null): T[] {
+  if (fileName === null) return keep;
+  const moving = byFile.get(fileName) ?? [];
+  byFile.set(fileName, moving);
+  return moving;
+}
+
+export function planArchive(tasks: Task[], afterDays: number, now = new Date()): ArchivePlan<Task> {
+  return planByDate(
+    tasks,
+    { kind: TASK_ARCHIVE, dateOf: ({ updatedAt }) => updatedAt },
+    afterDays,
+    now,
+  );
+}
+
+export function planWorkLogArchive(
+  entries: WorkLogEntry[],
+  afterDays: number,
+  now: Date,
+): ArchivePlan<WorkLogEntry> {
+  return planByDate(
+    entries,
+    { kind: WORK_LOG_ARCHIVE, dateOf: ({ date }) => date },
+    afterDays,
+    now,
+  );
 }
 
 export interface WorkLogEntry {

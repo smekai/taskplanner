@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { serializeTask, serializeStateFile } from '../../src/core/parser/taskSerializer.js';
+import { sameTask, serializeTask, serializeStateFile } from '../../src/core/parser/taskSerializer.js';
 import { Task, Priority } from '../../src/core/model/task.js';
 
 describe('serializeTask', () => {
@@ -123,5 +123,39 @@ describe('serializeStateFile', () => {
     expect(result).toContain('## TASK-001: First');
     expect(result).toContain('## TASK-002: Second');
     expect(result).toContain('---');
+  });
+});
+
+// A field this misses is a change that never reaches the file.
+describe('sameTask', () => {
+  const task: Task = {
+    id: 'TASK-001',
+    title: 'Title',
+    description: 'Text.',
+    priority: Priority.P1,
+    tags: ['a', 'b'],
+  };
+
+  it('treats a task without optional fields as equal to its copy', () => {
+    expect(sameTask(task, { ...task, plan: '', runs: [], attributes: {} })).toBe(true);
+  });
+
+  it.each<[string, Partial<Task>]>([
+    ['id', { id: 'TASK-002' }],
+    ['title', { title: 'Other' }],
+    ['description', { description: 'Other.' }],
+    ['priority', { priority: Priority.P2 }],
+    ['tags', { tags: ['b', 'a'] }],
+    ['epic', { epic: '3.2' }],
+    ['assignee', { assignee: 'ann' }],
+    ['updated time', { updatedAt: '2026-01-01 10:00' }],
+    ['waiting date', { waitingUntil: '2026-01-01' }],
+    ['schedule', { repeats: '@daily' }],
+    ['last run', { lastRun: '2026-01-01 10:00' }],
+    ['plan', { plan: '- do it' }],
+    ['runs', { runs: ['2026-01-01 10:00'] }],
+    ['attributes', { attributes: { Custom: 'x' } }],
+  ])('sees a change of the %s', (_field, change) => {
+    expect(sameTask(task, { ...task, ...change })).toBe(false);
   });
 });

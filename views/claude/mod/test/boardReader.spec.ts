@@ -10,11 +10,9 @@ import {
 import { DEFAULT_STATES } from '../../../../src/core/model/state.js';
 
 const COLLAPSED = {
-  loadCompleted: false,
   expandedStates: new Set<string>(),
   now: new Date('2026-11-25T10:30:00Z'),
 };
-const WITH_COMPLETED = { ...COLLAPSED, loadCompleted: true };
 
 function section(id: string, title: string, priority: string, extra = ''): string {
   return `## ${id}: ${title}\n**Priority:** ${priority}${extra}\n\nAbout ${title}.\n\n---\n`;
@@ -57,23 +55,18 @@ describe('readConfigStates', () => {
 });
 
 describe('buildBoard', () => {
-  it('sorts open states by priority and counts deferred states without parsing them', () => {
+  it('sorts open states by priority', () => {
     const { snapshot, tasks } = buildBoard(DEFAULT_STATES, FILES, COLLAPSED, '/work');
     const backlog = snapshot.states.find((state) => state.name === 'Backlog');
     expect(backlog?.tasks.map((task) => task.id)).toEqual(['TASK-002', 'TASK-003']);
-    const done = snapshot.states.find((state) => state.name === 'Done');
-    expect(done).toMatchObject({ tasks: [], totalCount: 2 });
-    expect(snapshot.deferredStates).toEqual(['Done', 'Rejected']);
-    expect(tasks.has('TASK-001')).toBe(false);
     expect(findTask(tasks, 'TASK-004')?.state).toBe('In Progress');
     expect(snapshot.workspaceRoot).toBe('/work');
   });
 
-  it('parses deferred states when asked', () => {
-    const { snapshot, tasks } = buildBoard(DEFAULT_STATES, FILES, WITH_COMPLETED, null);
+  it('keeps completed states in the order of their file', () => {
+    const { snapshot, tasks } = buildBoard(DEFAULT_STATES, FILES, COLLAPSED, null);
     const done = snapshot.states.find((state) => state.name === 'Done');
     expect(done?.tasks.map((task) => task.id)).toEqual(['TASK-001', 'TASK-000']);
-    expect(snapshot.deferredStates).toEqual([]);
     expect(findTask(tasks, 'TASK-001')?.state).toBe('Done');
   });
 
@@ -123,7 +116,7 @@ ${section('TASK-009', 'Just finished', 'P3')}${section('TASK-001', 'Long ago', '
     const { snapshot } = buildBoard(
       DEFAULT_STATES,
       new Map([['DONE.md', done]]),
-      WITH_COMPLETED,
+      COLLAPSED,
       null,
     );
     const ids = snapshot.states.find((state) => state.name === 'Done')?.tasks.map((t) => t.id);
@@ -168,11 +161,11 @@ describe('due counts', () => {
     expect(snapshot.dueCounts).toEqual({ Recurring: 1 });
   });
 
-  it('leave out a recurring task that was moved to Done, even with Done loaded', () => {
+  it('leave out a recurring task that was moved to Done', () => {
     const states = [{ name: 'Done', fileName: 'DONE.md', order: 0 }];
     const done = `# Done\n\n${section('TASK-998', 'Stopped watch', 'P2', '\n**Repeats:** @daily')}`;
 
-    const { snapshot } = buildBoard(states, new Map([['DONE.md', done]]), WITH_COMPLETED, null);
+    const { snapshot } = buildBoard(states, new Map([['DONE.md', done]]), COLLAPSED, null);
 
     expect(snapshot.dueCounts).toEqual({ Done: 0 });
   });

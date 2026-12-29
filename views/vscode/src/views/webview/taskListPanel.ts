@@ -2,7 +2,6 @@ import * as vscode from 'vscode';
 import { TaskStore } from '../../../../../src/core/store/taskStore.js';
 import { ConfigManager } from '../../../../../src/core/config/configManager.js';
 import { groupTasks, TaskListSortBy } from '../../../../../src/core/filter/taskFilter.js';
-import { isDeferredStateName } from '../../../../../src/core/store/taskStore.js';
 import { Task, Priority } from '../../../../../src/core/model/task.js';
 import { isValidCron } from '../../../../../src/core/util/cron.js';
 import { TaskFilter } from '../../../../../src/core/model/messages.js';
@@ -196,14 +195,12 @@ export class TaskListViewProvider implements vscode.WebviewViewProvider {
   }
 
   private showAllOf(groupLabel: string): void {
-    if (isDeferredStateName(groupLabel)) this.taskStore.ensureStateLoaded(groupLabel);
     this.showAllForGroup.add(groupLabel);
   }
 
   private toggleGroup(label: string): void {
     if (this.toggledGroups.delete(label)) return;
     this.toggledGroups.add(label);
-    if (isDeferredStateName(label)) this.taskStore.ensureStateLoaded(label);
   }
 
   private syncParseWarningDismissState(): void {
@@ -242,40 +239,13 @@ export class TaskListViewProvider implements vscode.WebviewViewProvider {
     const config = this.configManager.get();
     const states = config.states;
     const groupBy = this.filter.groupBy ?? 'status';
-    const needAllTasks =
-      groupBy !== 'status' ||
-      this.sortBy === 'file' ||
-      Boolean(this.filter.query?.trim()) ||
-      Boolean(this.filter.tag);
-    if (needAllTasks) {
-      this.taskStore.ensureAllDeferredStatesLoaded();
-    }
     const allTasks = this.taskStore.getAllTasks();
-    const displayCounts = this.taskStore.getStateDisplayCounts();
 
     const groups = groupTasks(allTasks, states, groupBy, {
       filter: this.filter,
       sortBy: this.sortBy,
-      stateDisplayCounts: displayCounts,
+      shownWhole: this.showAllForGroup,
     });
-
-    if (this.showAllForGroup.size > 0) {
-      const unlimitedGroups = groupTasks(allTasks, states, groupBy, {
-        filter: this.filter,
-        limit: null,
-        sortBy: this.sortBy,
-        stateDisplayCounts: displayCounts,
-      });
-      for (const group of groups) {
-        if (this.showAllForGroup.has(group.label)) {
-          const full = unlimitedGroups.find((g) => g.label === group.label);
-          if (full) {
-            group.tasks = full.tasks;
-            group.hasMore = false;
-          }
-        }
-      }
-    }
 
     this.view.webview.html = taskListHtml({
       webview: this.view.webview,

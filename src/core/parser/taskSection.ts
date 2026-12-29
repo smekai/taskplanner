@@ -117,21 +117,25 @@ function keepsRunHistory(collected: Collected): boolean {
   return collected.fields.repeats !== undefined || collected.fields.lastRun !== undefined;
 }
 
+function bodyStartedBy(line: string, collected: Collected): Body | undefined {
+  if (isPlanHeadingLine(line)) return 'plan';
+  return isRunsHeadingLine(line) && keepsRunHistory(collected) ? 'runs' : undefined;
+}
+
+function linesKept(body: Body, line: string): string[] {
+  if (body !== 'runs') return [line];
+  const entry = runEntryOf(line);
+  return entry === undefined ? [] : [entry];
+}
+
 function readBody(lines: string[], collected: Collected): void {
   const [first, ...rest] = lines;
   let body: Body = 'description';
   for (const line of first?.trim() === '' ? rest : lines) {
     if (isSectionSeparatorLine(line)) return;
-    if (isPlanHeadingLine(line)) {
-      body = 'plan';
-    } else if (isRunsHeadingLine(line) && keepsRunHistory(collected)) {
-      body = 'runs';
-    } else if (body === 'runs') {
-      const entry = runEntryOf(line);
-      if (entry !== undefined) collected.runs.push(entry);
-    } else {
-      collected[body].push(line);
-    }
+    const started = bodyStartedBy(line, collected);
+    if (started) body = started;
+    else collected[body].push(...linesKept(body, line));
   }
 }
 

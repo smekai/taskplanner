@@ -5,6 +5,15 @@ const ZONED_ISO_RE =
 const MS_PER_DAY = 86_400_000;
 const MS_PER_MINUTE = 60_000;
 
+type WallClock = [
+  year: number,
+  month: number,
+  day: number,
+  hour: number,
+  minute: number,
+  second: number,
+];
+
 export function parseTimestamp(value: string | undefined): Date | null {
   const text = value?.trim() ?? '';
   const zoned = ZONED_ISO_RE.exec(text);
@@ -14,7 +23,7 @@ export function parseTimestamp(value: string | undefined): Date | null {
   const [year = 0, month = 0, day = 0, hour = 0, minute = 0] = match
     .slice(1)
     .map((part) => Number(part ?? 0));
-  return utcDate(year, month, day, hour, minute, 0);
+  return utcDate([year, month, day, hour, minute, 0]);
 }
 
 function parseZonedIso(match: RegExpExecArray): Date | null {
@@ -29,30 +38,25 @@ function parseZonedIso(match: RegExpExecArray): Date | null {
     offsetHours = 0,
     offsetMinutes = 0,
   ] = match.slice(1).map((part) => Number(part ?? 0));
-  const wallClock = utcDate(year, month, day, hour, minute, second);
+  const wallClock = utcDate([year, month, day, hour, minute, second]);
   if (!wallClock) return null;
   const offsetSign = match[7] === '-' ? -1 : 1;
   const offset = offsetSign * (offsetHours * 60 + offsetMinutes);
   return new Date(wallClock.getTime() - offset * MS_PER_MINUTE);
 }
 
-function utcDate(
-  year: number,
-  month: number,
-  day: number,
-  hour: number,
-  minute: number,
-  second: number,
-): Date | null {
-  const date = new Date(Date.UTC(year, month - 1, day, hour, minute, second));
-  const survivesRoundTrip =
-    date.getUTCFullYear() === year &&
-    date.getUTCMonth() === month - 1 &&
-    date.getUTCDate() === day &&
-    date.getUTCHours() === hour &&
-    date.getUTCMinutes() === minute &&
-    date.getUTCSeconds() === second;
-  return survivesRoundTrip ? date : null;
+function utcDate(parts: WallClock): Date | null {
+  const [year, month, ...rest] = parts;
+  const date = new Date(Date.UTC(year, month - 1, ...rest));
+  const readBack = [
+    date.getUTCFullYear(),
+    date.getUTCMonth() + 1,
+    date.getUTCDate(),
+    date.getUTCHours(),
+    date.getUTCMinutes(),
+    date.getUTCSeconds(),
+  ];
+  return readBack.every((value, index) => value === parts[index]) ? date : null;
 }
 
 export function currentTimestamp(now = new Date()): string {

@@ -451,12 +451,3 @@ describe('writing from the pane', () => {
     expect(byKey(tree, 'edit')).toBeUndefined();
   });
 });
-
-describe('deferred states', () => {
-  it('says a counted but unread state is loading instead of empty', () => {
-    const deferred = { ...BOARD, deferredStates: ['Done'] };
-    const tree = renderPane(el, model({ board: deferred, tab: 'Done' }));
-    expect(texts(tree)).toContain('Loading Done…');
-    expect(texts(tree)).not.toContain('No tasks in Done.');
-  });
-});
