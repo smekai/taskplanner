@@ -15,6 +15,26 @@ import {
 import { READ_ONLY_ANNOTATIONS, WORKSPACE_ROOT_INPUT } from '../inputs.js';
 import type { OpenWorkspaceBoard } from '../workspaceBoard.js';
 
+const INPUT = {
+  workspace_root: WORKSPACE_ROOT_INPUT,
+  state: z
+    .string()
+    .optional()
+    .describe(
+      'State name to filter by (e.g. "Backlog", "Next", "In Progress", "Done", "Rejected"). Omit for all states.',
+    ),
+  query: z
+    .string()
+    .optional()
+    .describe('Text to look for in the ID, title, assignee, tags or updated date'),
+  due: z
+    .boolean()
+    .optional()
+    .describe(
+      'If true, only recurring tasks whose schedule has fired since their last run (the ones to do now)',
+    ),
+};
+
 interface ListedState {
   name: string;
   tasks: Task[];
@@ -34,25 +54,7 @@ export function registerListTool(server: McpServer, openBoard: OpenWorkspaceBoar
     'taskplanner_list',
     {
       description: 'List tasks for a specific state or all states, with optional text query filter',
-      inputSchema: {
-        workspace_root: WORKSPACE_ROOT_INPUT,
-        state: z
-          .string()
-          .optional()
-          .describe(
-            'State name to filter by (e.g. "Backlog", "Next", "In Progress", "Done", "Rejected"). Omit for all states.',
-          ),
-        query: z
-          .string()
-          .optional()
-          .describe('Text to look for in the ID, title, assignee, tags or updated date'),
-        due: z
-          .boolean()
-          .optional()
-          .describe(
-            'If true, only recurring tasks whose schedule has fired since their last run (the ones to do now)',
-          ),
-      },
+      inputSchema: INPUT,
       annotations: READ_ONLY_ANNOTATIONS,
     },
     async ({ workspace_root, state, query, due = false }) => {
@@ -61,7 +63,7 @@ export function registerListTool(server: McpServer, openBoard: OpenWorkspaceBoar
       const wanted = states.filter(
         ({ name }) => !state || name.toLowerCase() === state.toLowerCase(),
       );
-      if (wanted.length === 0) {
+      if (state && wanted.length === 0) {
         const validNames = states.map(({ name }) => name).join(', ');
         return refusal(`Unknown state "${state}". Valid states: ${validNames}`);
       }
