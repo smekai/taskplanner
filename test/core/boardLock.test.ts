@@ -140,6 +140,24 @@ describe('withBoardLock', () => {
     }
   }
 
+  // The other process claims the lock after this one saw it free and before it could link its own.
+  it('never overwrites a lock that another process has just taken', () => {
+    // Arrange
+    const theirs = JSON.stringify({ pid: process.ppid, host: THIS_HOST, token: 'theirs' });
+    const link = () => {
+      fs.writeFileSync(lockPath, theirs);
+      throw Object.assign(new Error('EEXIST'), { code: 'EEXIST' });
+    };
+
+    // Act
+    const attempt = () =>
+      withBoardLock(tasksDir, () => undefined, { timeoutMs: SHORT_WAIT_MS, link });
+
+    // Assert
+    expect(attempt).toThrow(/Another TaskPlanner process/);
+    expect(fs.readFileSync(lockPath, 'utf8')).toBe(theirs);
+  });
+
   it('leaves a lock that is no longer its own', () => {
     withBoardLock(tasksDir, () => {
       fs.writeFileSync(lockPath, JSON.stringify({ pid: 1, host: 'x', token: 'someone else' }));

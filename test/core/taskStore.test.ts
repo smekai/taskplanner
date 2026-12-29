@@ -121,6 +121,22 @@ describe('TaskStore', () => {
     expect(reordered[1].id).toBe('TASK-002');
   });
 
+  it.each([
+    ['up', 'the first task', 'TASK-002'],
+    ['down', 'the last task', 'TASK-001'],
+  ] as const)('does not move %s %s', (direction, _which, taskId) => {
+    // Arrange
+    taskStore.createTask(plainTask('Older'), 'Backlog');
+    taskStore.createTask(plainTask('Newer'), 'Backlog');
+
+    // Act
+    const isMoved = taskStore.reorderTask(taskId, direction);
+
+    // Assert
+    expect(isMoved).toBe(false);
+    expect(allTitles()).toEqual(['Newer', 'Older']);
+  });
+
   it('notifies listeners on change', () => {
     let changeCount = 0;
     taskStore.onDidChange(() => changeCount++);
