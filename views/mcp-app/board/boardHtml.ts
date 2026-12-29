@@ -45,29 +45,12 @@ export function errorBanner(message: string, role = ''): string {
   return `<div class="error-banner"${role ? ` role="${role}"` : ''}>${escapeHtml(message)}</div>`;
 }
 
-function priorityBadge(priority: string): string {
-  const known = PRIORITIES.find((name) => name === priority.toLowerCase()) ?? LOWEST_PRIORITY;
-  return `<span class="priority ${known}">${escapeHtml(priority)}</span>`;
-}
-
 function scheduleBadge({ repeats, due }: TaskViewItem): string {
   if (!repeats) return '';
   const title = escapeHtml(`Repeats ${repeats} (UTC)`);
   return due
     ? `<span class="schedule due" title="${title}">due</span>`
     : `<span class="schedule" title="${title}">🔁 ${escapeHtml(repeats)}</span>`;
-}
-
-function assigneeBadge(assignee: string | undefined): string {
-  return assignee ? `<span class="assignee">@${escapeHtml(assignee)}</span>` : '';
-}
-
-function tagBadges(tags: readonly string[]): string {
-  return tags.map((tag) => `<span class="tag">${escapeHtml(tag)}</span>`).join('');
-}
-
-function idBadge(id: string): string {
-  return `<span class="card-id">${escapeHtml(id)}</span>`;
 }
 
 function card(task: TaskViewItem, stateName: string): string {
@@ -77,11 +60,14 @@ function card(task: TaskViewItem, stateName: string): string {
          data-state="${escapeHtml(stateName)}">
       <div class="card-title">${escapeHtml(task.title)}</div>
       <div class="card-meta">
-        ${idBadge(task.id)}
-        ${priorityBadge(task.priority)}
+        ${`<span class="card-id">${escapeHtml(task.id)}</span>`}
+        ${`<span class="priority ${PRIORITIES.find((name) => name === task.priority.toLowerCase()) ?? LOWEST_PRIORITY}">${escapeHtml(task.priority)}</span>`}
         ${scheduleBadge(task)}
-        ${assigneeBadge(task.assignee)}
-        ${tagBadges(task.tags.slice(0, MAX_CARD_TAGS))}
+        ${task.assignee ? `<span class="assignee">@${escapeHtml(task.assignee)}</span>` : ''}
+        ${task.tags
+          .slice(0, MAX_CARD_TAGS)
+          .map((tag) => `<span class="tag">${escapeHtml(tag)}</span>`)
+          .join('')}
       </div>
     </div>`;
 }
@@ -135,15 +121,24 @@ export function failedDrawer(message: string): string {
   return `${CLOSE_BUTTON}${errorBanner(message)}`;
 }
 
+function drawerMeta(taskId: string, task: TaskViewItem | undefined): string {
+  const badges = [`<span class="card-id">${escapeHtml(taskId)}</span>`];
+  if (task?.priority) {
+    const known =
+      PRIORITIES.find((name) => name === task.priority.toLowerCase()) ?? LOWEST_PRIORITY;
+    badges.push(`<span class="priority ${known}">${escapeHtml(task.priority)}</span>`);
+  }
+  if (task?.assignee) badges.push(`<span class="assignee">@${escapeHtml(task.assignee)}</span>`);
+  for (const tag of task?.tags ?? []) badges.push(`<span class="tag">${escapeHtml(tag)}</span>`);
+  return badges.join('');
+}
+
 export function taskDrawer(taskId: string, task: TaskViewItem | undefined, text: string): string {
   return `
       ${CLOSE_BUTTON}
       <h2 class="drawer-title">${escapeHtml(task?.title ?? taskId)}</h2>
       <div class="drawer-meta">
-        ${idBadge(taskId)}
-        ${task?.priority ? priorityBadge(task.priority) : ''}
-        ${assigneeBadge(task?.assignee)}
-        ${tagBadges(task?.tags ?? [])}
+        ${drawerMeta(taskId, task)}
       </div>
       <div class="drawer-section-title">Details</div>
       <div class="drawer-body">${escapeHtml(text || '(no details)')}</div>`;

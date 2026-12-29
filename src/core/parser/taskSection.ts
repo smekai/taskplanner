@@ -1,8 +1,9 @@
-import { Task, Priority } from '../model/task.js';
-import { ParseIssue } from '../model/parseResult.js';
+import type { Task } from '../model/task.js';
+import { Priority } from '../model/task.js';
+import type { ParseIssue } from '../model/parseResult.js';
 import { isValidCron } from '../util/cron.js';
+import type { BuiltInField } from './grammar.js';
 import {
-  BuiltInField,
   LINE_BREAK,
   PRIORITY_VALUES,
   attributeOf,
@@ -113,19 +114,12 @@ function readMetadata(
   return { bodyFrom: lines.length, fieldLines };
 }
 
-function keepsRunHistory(collected: Collected): boolean {
-  return collected.fields.repeats !== undefined || collected.fields.lastRun !== undefined;
-}
-
 function bodyStartedBy(line: string, collected: Collected): Body | undefined {
   if (isPlanHeadingLine(line)) return 'plan';
-  return isRunsHeadingLine(line) && keepsRunHistory(collected) ? 'runs' : undefined;
-}
-
-function linesKept(body: Body, line: string): string[] {
-  if (body !== 'runs') return [line];
-  const entry = runEntryOf(line);
-  return entry === undefined ? [] : [entry];
+  return isRunsHeadingLine(line) &&
+    (collected.fields.repeats !== undefined || collected.fields.lastRun !== undefined)
+    ? 'runs'
+    : undefined;
 }
 
 function readBody(lines: string[], collected: Collected): void {
@@ -135,7 +129,11 @@ function readBody(lines: string[], collected: Collected): void {
     if (isSectionSeparatorLine(line)) return;
     const started = bodyStartedBy(line, collected);
     if (started) body = started;
-    else collected[body].push(...linesKept(body, line));
+    else if (body !== 'runs') collected[body].push(line);
+    else {
+      const entry = runEntryOf(line);
+      if (entry !== undefined) collected[body].push(entry);
+    }
   }
 }
 
@@ -169,23 +167,36 @@ export function parseTaskSection(raw: string, startLine: number): SectionParse {
   const { fields } = collected;
   const warnings = scheduleWarning(fields.repeats, fieldLines.repeats);
 
+  const task = taskFromSection(heading, collected, fieldLines, { errors, warnings });
+  return { task, errors, warnings };
+}
+
+function taskFromSection(
+  heading: { id: string; title: string },
+  collected: Collected,
+  fieldLines: FieldLines,
+  issues: { errors: ParseIssue[]; warnings: ParseIssue[] },
+): Task {
+  const { fields } = collected;
   const plan = collected.plan.join('\n').trim();
-  const task: Task = {
+  return {
     id: heading.id,
     title: heading.title,
     description: collected.description.join('\n').trim(),
-    priority: priorityOf(fields.priority, fieldLines.priority, errors, warnings),
+    priority: priorityOf(fields.priority, fieldLines.priority, issues.errors, issues.warnings),
     tags: tagsOf(fields.tags),
-    epic: fields.epic,
-    assignee: fields.assignee,
-    updatedAt: fields.updatedAt,
-    waitingUntil: fields.waitingUntil,
-    ...(fields.repeats !== undefined ? { repeats: fields.repeats } : {}),
-    ...(fields.lastRun !== undefined ? { lastRun: fields.lastRun } : {}),
+    ...optionalText('epic', fields.epic),
+    ...optionalText('assignee', fields.assignee),
+    ...optionalText('updatedAt', fields.updatedAt),
+    ...optionalText('waitingUntil', fields.waitingUntil),
+    ...optionalText('repeats', fields.repeats),
+    ...optionalText('lastRun', fields.lastRun),
     ...(plan ? { plan } : {}),
     ...(collected.runs.length > 0 ? { runs: collected.runs } : {}),
     ...(Object.keys(collected.attributes).length > 0 ? { attributes: collected.attributes } : {}),
   };
+}
 
-  return { task, errors, warnings };
+function optionalText(key: string, value: string | undefined): Record<string, string> {
+  return value === undefined ? {} : { [key]: value };
 }

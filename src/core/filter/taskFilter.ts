@@ -1,7 +1,7 @@
-import { Task } from '../model/task.js';
-import { TaskState } from '../model/state.js';
+import type { Task } from '../model/task.js';
+import type { TaskState } from '../model/state.js';
 import { STATE_NAMES, isDueWork } from '../model/state.js';
-import {
+import type {
   TaskFilter,
   TaskViewData,
   TaskViewItem,
@@ -17,11 +17,11 @@ function taskToViewItem(task: Task, stateName: string, now: Date): TaskViewItem 
     title: task.title,
     priority: task.priority,
     tags: [...task.tags],
-    epic: task.epic,
-    assignee: task.assignee,
-    updatedAt: task.updatedAt,
-    repeats: task.repeats,
-    lastRun: task.lastRun,
+    ...(task.epic === undefined ? {} : { epic: task.epic }),
+    ...(task.assignee === undefined ? {} : { assignee: task.assignee }),
+    ...(task.updatedAt === undefined ? {} : { updatedAt: task.updatedAt }),
+    ...(task.repeats === undefined ? {} : { repeats: task.repeats }),
+    ...(task.lastRun === undefined ? {} : { lastRun: task.lastRun }),
     due: isDueWork(task, stateName, now),
     description: task.description,
   };
@@ -40,10 +40,6 @@ export function matchesQuery(task: Task, query: string): boolean {
 
 const PRIORITY_ORDER: Record<string, number> = { P0: 0, P1: 1, P2: 2, P3: 3, P4: 4 };
 
-function priorityRank({ priority }: Task): number {
-  return PRIORITY_ORDER[priority] ?? 9;
-}
-
 function compareById(a: Task, b: Task): number {
   return a.id.localeCompare(b.id);
 }
@@ -51,7 +47,8 @@ function compareById(a: Task, b: Task): number {
 export type TaskListSortBy = 'priority' | 'name' | 'id' | 'file';
 
 const COMPARE_BY: Record<TaskListSortBy, (a: Task, b: Task) => number> = {
-  priority: (a, b) => priorityRank(a) - priorityRank(b) || compareById(a, b),
+  priority: (a, b) =>
+    (PRIORITY_ORDER[a.priority] ?? 9) - (PRIORITY_ORDER[b.priority] ?? 9) || compareById(a, b),
   name: (a, b) => a.title.localeCompare(b.title) || compareById(a, b),
   id: compareById,
   file: () => 0,
@@ -93,10 +90,6 @@ function pageOf(name: string, entries: StateEntry[], options: TaskViewOptions): 
   };
 }
 
-function statesIn(states: TaskState[], filter: TaskFilter | undefined): TaskState[] {
-  return states.filter((state) => !filter?.status || filter.status === state.name);
-}
-
 function entriesIn(
   tasksByState: Map<string, Task[]>,
   { name }: TaskState,
@@ -115,11 +108,13 @@ export function filterAndPaginate(
 ): TaskViewData {
   const { filter } = options;
   return {
-    states: statesIn(states, filter).map((state) => ({
-      name: state.name,
-      ...pageOf(state.name, entriesIn(tasksByState, state, filter), options),
-    })),
-    filter,
+    states: states
+      .filter((state) => !filter?.status || filter.status === state.name)
+      .map((state) => ({
+        name: state.name,
+        ...pageOf(state.name, entriesIn(tasksByState, state, filter), options),
+      })),
+    ...(filter === undefined ? {} : { filter }),
   };
 }
 
@@ -169,9 +164,9 @@ export function groupTasks(
       collapsed: COLLAPSED_STATES.has(name),
     }));
   }
-  const entries = statesIn(states, filter).flatMap((state) =>
-    entriesIn(tasksByState, state, filter),
-  );
+  const entries = states
+    .filter((state) => !filter?.status || filter.status === state.name)
+    .flatMap((state) => entriesIn(tasksByState, state, filter));
   return groupEntries(entries, GROUP_KEY[groupBy]).map(([label, group]) => ({
     label,
     ...pageOf(label, group, options),

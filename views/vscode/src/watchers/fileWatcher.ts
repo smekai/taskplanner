@@ -2,7 +2,7 @@ import * as vscode from 'vscode';
 import { RUN_LOG_FILE } from '../../../../src/core/parser/runLog.js';
 import { checkAndPromptDuplicateConflicts } from '../commands/resolveConflicts.js';
 import { getTaskDirectory } from '../config/extensionConfig.js';
-import { Project } from '../project/project.js';
+import type { Project } from '../project/project.js';
 
 const RELOAD_DELAY_MS = 300;
 

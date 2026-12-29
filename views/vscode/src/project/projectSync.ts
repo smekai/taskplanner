@@ -9,8 +9,8 @@ import {
   CODEX_CONFIG_FILE,
   addCodexMcpServer,
 } from '../ai/aiInstructions.js';
-import { TaskPlannerConfig } from '../../../../src/core/model/config.js';
-import { ConfigManager } from '../../../../src/core/config/configManager.js';
+import type { TaskPlannerConfig } from '../../../../src/core/model/config.js';
+import type { ConfigManager } from '../../../../src/core/config/configManager.js';
 
 export type VersionSyncStatus =
   'installed-newer' | 'equal' | 'installed-older' | 'legacy' | 'invalid-installed';
@@ -82,7 +82,10 @@ export function synchronizeTaskPlannerProject(
   if (comparison.status === 'invalid-installed') {
     throw new Error(`Invalid installed TaskPlanner version: ${String(installedValue)}`);
   }
-  if (isUpToDate(comparison.status, options)) {
+  if (
+    comparison.status === 'installed-older' ||
+    (comparison.status === 'equal' && !options.force)
+  ) {
     return { ...comparison, synchronized: false, updatedFiles: [] };
   }
 
@@ -91,31 +94,20 @@ export function synchronizeTaskPlannerProject(
     ...(options.syncInstructions === false ? [] : syncInstructionFiles(workspaceRoot, config)),
     ...(config.readmeAttribution ? syncReadme(workspaceRoot) : []),
   ];
-  configManager.change({ taskplannerVersion: comparison.installedVersion });
+  if (comparison.installedVersion) {
+    configManager.change({ taskplannerVersion: comparison.installedVersion });
+  }
   return { ...comparison, synchronized: true, updatedFiles };
-}
-
-function isUpToDate(status: VersionSyncStatus, { force }: ProjectSyncOptions): boolean {
-  return status === 'installed-older' || (status === 'equal' && !force);
-}
-
-function readOrEmpty(filePath: string): string {
-  return fs.existsSync(filePath) ? fs.readFileSync(filePath, 'utf-8') : '';
-}
-
-function rewrite(filePath: string, update: (existing: string) => string): void {
-  const existing = readOrEmpty(filePath);
-  const updated = update(existing);
-  if (updated !== existing) fs.writeFileSync(filePath, updated, 'utf-8');
 }
 
 function syncInstructionFiles(workspaceRoot: string, config: TaskPlannerConfig): string[] {
   const { agentsMd, claudeMd, cursorRules } = generateAiInstructions(config);
   const sections = { 'AGENTS.md': agentsMd, 'CLAUDE.md': claudeMd, '.cursorrules': cursorRules };
   for (const [fileName, section] of Object.entries(sections)) {
-    rewrite(path.join(workspaceRoot, fileName), (existing) =>
-      upsertMarkedSection(existing, section),
-    );
+    const filePath = path.join(workspaceRoot, fileName);
+    const existing = fs.existsSync(filePath) ? fs.readFileSync(filePath, 'utf-8') : '';
+    const updated = upsertMarkedSection(existing, section);
+    if (updated !== existing) fs.writeFileSync(filePath, updated, 'utf-8');
   }
   return Object.keys(sections);
 }
@@ -123,7 +115,9 @@ function syncInstructionFiles(workspaceRoot: string, config: TaskPlannerConfig):
 function syncReadme(workspaceRoot: string): string[] {
   const readmePath = path.join(workspaceRoot, 'README.md');
   if (!fs.existsSync(readmePath)) return [];
-  rewrite(readmePath, upsertReadmeAttribution);
+  const existing = fs.readFileSync(readmePath, 'utf-8');
+  const updated = upsertReadmeAttribution(existing);
+  if (updated !== existing) fs.writeFileSync(readmePath, updated, 'utf-8');
   return ['README.md'];
 }
 
@@ -141,7 +135,7 @@ function writeConfig(
   filePath: string,
   addServer: (existingContent: string) => string | null,
 ): McpConfigWriteResult {
-  const existing = readOrEmpty(filePath);
+  const existing = fs.existsSync(filePath) ? fs.readFileSync(filePath, 'utf-8') : '';
   const updated = addServer(existing);
   if (updated === null) return 'refused';
   if (updated === existing) return 'unchanged';

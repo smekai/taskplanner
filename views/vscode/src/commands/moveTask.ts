@@ -1,8 +1,9 @@
 import * as vscode from 'vscode';
 import { placementRefusal } from '../../../../src/core/model/state.js';
-import { FoundTask } from '../../../../src/core/store/boardContents.js';
-import { TaskStore } from '../../../../src/core/store/taskStore.js';
-import { Project } from '../project/project.js';
+import type { FoundTask } from '../../../../src/core/store/boardContents.js';
+import type { TaskStore } from '../../../../src/core/store/taskStore.js';
+import { errorMessage } from '../../../../src/core/util/errors.js';
+import type { Project } from '../project/project.js';
 
 export function registerMoveTaskCommand(context: vscode.ExtensionContext, project: Project): void {
   context.subscriptions.push(
@@ -22,7 +23,7 @@ async function pickTaskId(taskStore: TaskStore): Promise<string | undefined> {
     })),
   );
   if (picks.length === 0) {
-    vscode.window.showInformationMessage('No tasks to move.');
+    void vscode.window.showInformationMessage('No tasks to move.');
     return undefined;
   }
   const picked = await vscode.window.showQuickPick(picks, { placeHolder: 'Select task to move' });
@@ -32,16 +33,18 @@ async function pickTaskId(taskStore: TaskStore): Promise<string | undefined> {
 async function moveTask(taskId: string, { taskStore }: Project): Promise<void> {
   const found = taskStore.findTask(taskId);
   if (!found) {
-    vscode.window.showErrorMessage(`Task ${taskId} not found.`);
+    void vscode.window.showErrorMessage(`Task ${taskId} not found.`);
     return;
   }
   const target = await pickTargetState(found, taskStore);
   if (!target) return;
   try {
     if (!taskStore.moveTask(taskId, target)) throw new Error('it is no longer there.');
-    vscode.window.showInformationMessage(`Moved ${taskId} from ${found.stateName} to ${target}`);
+    void vscode.window.showInformationMessage(
+      `Moved ${taskId} from ${found.stateName} to ${target}`,
+    );
   } catch (error) {
-    vscode.window.showErrorMessage(`Failed to move ${taskId}: ${(error as Error).message}`);
+    void vscode.window.showErrorMessage(`Failed to move ${taskId}: ${errorMessage(error)}`);
   }
 }
 

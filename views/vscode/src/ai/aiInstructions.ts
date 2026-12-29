@@ -1,5 +1,5 @@
 import { parse, TomlError } from 'smol-toml';
-import { TaskPlannerConfig } from '../../../../src/core/model/config.js';
+import type { TaskPlannerConfig } from '../../../../src/core/model/config.js';
 
 const MARKER_START = '<!-- TASKPLANNER:START -->';
 const MARKER_END = '<!-- TASKPLANNER:END -->';
@@ -246,21 +246,27 @@ export function upsertMcpServerConfig(existingContent: string): string | null {
   const root = parseJsonObject(existingContent);
   if (!root) return null;
   const taskplanner = { command: 'npx', args: ['-y', MCP_SERVER_PACKAGE] };
-  const servers = isRecord(root.mcpServers) ? root.mcpServers : {};
+  const servers =
+    typeof root['mcpServers'] === 'object' &&
+    root['mcpServers'] !== null &&
+    !Array.isArray(root['mcpServers'])
+      ? root['mcpServers']
+      : {};
   const updated = { ...root, mcpServers: { ...servers, taskplanner } };
   return `${JSON.stringify(updated, null, 2)}\n`;
 }
 
-function definesTaskPlannerServer(codexConfig: string): boolean {
-  const servers = parse(codexConfig, { integersAsBigInt: 'asNeeded' }).mcp_servers;
-  return typeof servers === 'object' && Object.hasOwn(servers, 'taskplanner');
-}
-
 export function addCodexMcpServer(existingContent: string): string | null {
   try {
-    if (definesTaskPlannerServer(existingContent)) return existingContent;
+    const existingServers = parse(existingContent, { integersAsBigInt: 'asNeeded' })['mcp_servers'];
+    if (typeof existingServers === 'object' && Object.hasOwn(existingServers, 'taskplanner')) {
+      return existingContent;
+    }
     const extended = appendTaskPlannerTable(existingContent);
-    return definesTaskPlannerServer(extended) ? extended : null;
+    const extendedServers = parse(extended, { integersAsBigInt: 'asNeeded' })['mcp_servers'];
+    return typeof extendedServers === 'object' && Object.hasOwn(extendedServers, 'taskplanner')
+      ? extended
+      : null;
   } catch (error) {
     if (error instanceof TomlError) return null;
     throw error;

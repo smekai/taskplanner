@@ -3,7 +3,9 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { parseTasks } from '../../src/core/parser/taskParser.js';
 import { serializeBoard, serializeTask } from '../../src/core/parser/taskSerializer.js';
-import { Task, Priority } from '../../src/core/model/task.js';
+import type { Task } from '../../src/core/model/task.js';
+import { Priority } from '../../src/core/model/task.js';
+import { present } from '../present.js';
 
 function task(overrides: Partial<Task> = {}): Task {
   return {
@@ -125,7 +127,7 @@ describe('a serialized task cannot smuggle in a second one', () => {
     const parsed = roundTripped({ description: 'Body.\n## TASK-999:\nMore.' });
 
     expect(parsed).toHaveLength(1);
-    expect(parsed[0].description).toContain('## TASK-999:');
+    expect(present(parsed[0]).description).toContain('## TASK-999:');
   });
 
   it('leaves a line that merely starts with a dash alone', () => {
@@ -139,7 +141,7 @@ describe('attributes', () => {
   it('an unrecognised field survives a round trip', () => {
     const parsed = roundTripped({ attributes: { Source: 'milestone m1 / feature f1' } });
 
-    expect(parsed[0].attributes).toEqual({ Source: 'milestone m1 / feature f1' });
+    expect(present(parsed[0]).attributes).toEqual({ Source: 'milestone m1 / feature f1' });
   });
 
   it('is read from the grouped line as well as its own', () => {
@@ -147,8 +149,8 @@ describe('attributes', () => {
       '## TASK-001: T\n**Priority:** P1 | **Source:** agent\n\n---\n',
     ).tasks;
 
-    expect(grouped[0].attributes).toEqual({ Source: 'agent' });
-    expect(grouped[0].priority).toBe(Priority.P1);
+    expect(present(grouped[0]).attributes).toEqual({ Source: 'agent' });
+    expect(present(grouped[0]).priority).toBe(Priority.P1);
   });
 
   it('does not become the first line of the description', () => {
@@ -156,15 +158,15 @@ describe('attributes', () => {
       '## TASK-001: T\n**Priority:** P1\n**Source:** agent\n\nReal body.\n\n---\n',
     ).tasks;
 
-    expect(parsed[0].description).toBe('Real body.');
-    expect(parsed[0].attributes).toEqual({ Source: 'agent' });
+    expect(present(parsed[0]).description).toBe('Real body.');
+    expect(present(parsed[0]).attributes).toEqual({ Source: 'agent' });
   });
 
   // A bare pipe used to truncate the value, because every pipe was a field separator.
   it('keeps a bare pipe in its value', () => {
     const parsed = roundTripped({ attributes: { Source: 'a | b' } });
 
-    expect(parsed[0].attributes).toEqual({ Source: 'a | b' });
+    expect(present(parsed[0]).attributes).toEqual({ Source: 'a | b' });
   });
 
   it.each([
@@ -197,7 +199,7 @@ describe('priority diagnostics', () => {
   it('accepts a lower-case priority with no diagnostics', () => {
     const { tasks, errors, warnings } = priorityOf('**Priority:** p0');
 
-    expect(tasks[0].priority).toBe(Priority.P0);
+    expect(present(tasks[0]).priority).toBe(Priority.P0);
     expect(errors).toHaveLength(0);
     expect(warnings).toHaveLength(0);
   });
@@ -209,14 +211,14 @@ describe('priority diagnostics', () => {
 
     expect(tasks).toHaveLength(1);
     expect(errors).toHaveLength(1);
-    expect(errors[0].message).toContain('Critical');
-    expect(errors[0].line).toBe(2);
+    expect(present(errors[0]).message).toContain('Critical');
+    expect(present(errors[0]).line).toBe(2);
   });
 
   it('reports a missing line as a warning, not an error', () => {
     const { tasks, errors, warnings } = parseTasks('## TASK-001: T\n\nBody.\n\n---\n');
 
-    expect(tasks[0].priority).toBe(Priority.P4);
+    expect(present(tasks[0]).priority).toBe(Priority.P4);
     expect(errors).toHaveLength(0);
     expect(warnings).toHaveLength(1);
   });
@@ -252,7 +254,7 @@ describe('recurring fields', () => {
   ].join('\n');
 
   it('reads the schedule, the last run and the run history', () => {
-    const [parsed] = parseTasks(RECURRING).tasks;
+    const parsed = present(parseTasks(RECURRING).tasks[0]);
 
     expect(parsed.repeats).toBe('0 7 * * *');
     expect(parsed.lastRun).toBe('2026-11-25 07:12');
@@ -278,13 +280,15 @@ describe('recurring fields', () => {
       runs: ['2026-11-25 07:12 — ok', '2026-11-24 07:05 — late'],
     });
 
-    expect(roundTripped(fresh)[0]).toEqual(expect.objectContaining(fresh));
+    expect(present(roundTripped(fresh)[0])).toEqual(expect.objectContaining(fresh));
   });
 
   it('reads a run history without a plan, right after the description', () => {
-    const [parsed] = parseTasks(
-      '## TASK-001: T\n**Priority:** P1\n**Repeats:** @daily\n\nBody.\n\n### Runs\n\n- one\n\n---\n',
-    ).tasks;
+    const parsed = present(
+      parseTasks(
+        '## TASK-001: T\n**Priority:** P1\n**Repeats:** @daily\n\nBody.\n\n### Runs\n\n- one\n\n---\n',
+      ).tasks[0],
+    );
 
     expect(parsed.description).toBe('Body.');
     expect(parsed.runs).toEqual(['one']);
@@ -292,12 +296,14 @@ describe('recurring fields', () => {
 
   it('a changed run history rewrites only that task', () => {
     const { tasks, segments } = parseTasks(RECURRING);
-    const changed = [{ ...tasks[0], runs: ['2026-11-26 07:01 — ok', ...(tasks[0].runs ?? [])] }];
+    const changed = [
+      { ...present(tasks[0]), runs: ['2026-11-26 07:01 — ok', ...(present(tasks[0]).runs ?? [])] },
+    ];
 
     const written = serializeBoard(segments, changed);
 
     expect(written).toContain('### Runs\n\n- 2026-11-26 07:01 — ok\n- 2026-11-25 07:12');
-    expect(parseTasks(written).tasks[0].runs).toHaveLength(3);
+    expect(present(parseTasks(written).tasks[0]).runs).toHaveLength(3);
   });
 
   // In a recurring task the heading would come back as run history and its text would be lost.
@@ -322,7 +328,7 @@ describe('a schedule that is not cron', () => {
     const { warnings } = parseTasks(board('every morning'));
 
     expect(warnings).toEqual([expect.objectContaining({ line: 3 })]);
-    expect(warnings[0].message).toContain('"every morning"');
+    expect(present(warnings[0]).message).toContain('"every morning"');
   });
 
   it('is not reported when the schedule is valid', () => {
@@ -339,14 +345,14 @@ describe('run history after the schedule is removed', () => {
   };
 
   it('reads back as run history, not as description text', () => {
-    const [parsed] = roundTripped({ ...PAUSED, description: 'Check the stores.' });
+    const parsed = present(roundTripped({ ...PAUSED, description: 'Check the stores.' })[0]);
 
     expect(parsed.runs).toEqual(PAUSED.runs);
     expect(parsed.description).toBe('Check the stores.');
   });
 
   it('lets the schedule be set again', () => {
-    const [paused] = roundTripped(PAUSED);
+    const paused = present(roundTripped(PAUSED)[0]);
 
     expect(() => serializeTask({ ...paused, repeats: '0 7 * * *' })).not.toThrow();
   });
@@ -381,7 +387,7 @@ describe('### Runs in a task that does not repeat', () => {
   ].join('\n');
 
   it('stays part of the description', () => {
-    const [parsed] = parseTasks(EXISTING).tasks;
+    const parsed = present(parseTasks(EXISTING).tasks[0]);
 
     expect(parsed.runs).toBeUndefined();
     expect(parsed.description).toBe(
@@ -392,7 +398,7 @@ describe('### Runs in a task that does not repeat', () => {
   it('survives an edit to another field unchanged', () => {
     const { tasks, segments } = parseTasks(EXISTING);
 
-    const written = serializeBoard(segments, [{ ...tasks[0], priority: Priority.P1 }]);
+    const written = serializeBoard(segments, [{ ...present(tasks[0]), priority: Priority.P1 }]);
 
     expect(written).toBe(EXISTING.replace('**Priority:** P2', '**Priority:** P1'));
   });

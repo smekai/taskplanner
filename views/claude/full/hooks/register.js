@@ -8,25 +8,34 @@ function parseTimestamp(value) {
   if (zoned) return parseZonedIso(zoned);
   const match = TIMESTAMP_RE.exec(text);
   if (!match) return null;
-  const [year = 0, month = 0, day = 0, hour = 0, minute = 0] = match.slice(1).map((part) => Number(part ?? 0));
-  return utcDate([year, month, day, hour, minute, 0]);
+  const captures = match.slice(1);
+  const parts = captures.map((part) => Number(part ?? 0));
+  return utcDate([
+    captureAt(parts, 0),
+    captureAt(parts, 1),
+    captureAt(parts, 2),
+    captureAt(parts, 3),
+    captureAt(parts, 4),
+    0
+  ]);
+}
+function captureAt(parts, index) {
+  return parts[index] ?? 0;
 }
 function parseZonedIso(match) {
-  const [
-    year = 0,
-    month = 0,
-    day = 0,
-    hour = 0,
-    minute = 0,
-    second = 0,
-    ,
-    offsetHours = 0,
-    offsetMinutes = 0
-  ] = match.slice(1).map((part) => Number(part ?? 0));
-  const wallClock = utcDate([year, month, day, hour, minute, second]);
+  const captures = match.slice(1);
+  const parts = captures.map((part) => Number(part ?? 0));
+  const wallClock = utcDate([
+    captureAt(parts, 0),
+    captureAt(parts, 1),
+    captureAt(parts, 2),
+    captureAt(parts, 3),
+    captureAt(parts, 4),
+    captureAt(parts, 5)
+  ]);
   if (!wallClock) return null;
   const offsetSign = match[7] === "-" ? -1 : 1;
-  const offset = offsetSign * (offsetHours * 60 + offsetMinutes);
+  const offset = offsetSign * (captureAt(parts, 7) * 60 + captureAt(parts, 8));
   return new Date(wallClock.getTime() - offset * MS_PER_MINUTE);
 }
 function utcDate(parts) {
@@ -114,24 +123,29 @@ function parseField(field, spec) {
   }
   return allowed;
 }
-function parseCron(expression) {
-  const trimmed = expression?.trim() ?? "";
-  const fields = (MACROS[trimmed.toLowerCase()] ?? trimmed).split(/\s+/);
-  if (fields.length !== FIELD_SPECS.length) return void 0;
+function parsedFields(fields) {
   const [minutes, hours, daysOfMonth, months, daysOfWeek] = FIELD_SPECS.map(
     (spec, index) => parseField(fields[index], spec)
   );
   if (!minutes || !hours || !daysOfMonth || !months || !daysOfWeek) return void 0;
+  return [minutes, hours, daysOfMonth, months, daysOfWeek];
+}
+function parseCron(expression) {
+  const trimmed = expression?.trim() ?? "";
+  const fields = (MACROS[trimmed.toLowerCase()] ?? trimmed).split(/\s+/);
+  if (fields.length !== FIELD_SPECS.length) return void 0;
+  const parsed = parsedFields(fields);
+  if (!parsed) return void 0;
+  const [minutes, hours, daysOfMonth, months, daysOfWeek] = parsed;
   if (daysOfWeek[7]) daysOfWeek[0] = true;
-  const [, , dayField, , weekdayField] = fields;
   return {
     minutes,
     hours,
     daysOfMonth,
     months,
     daysOfWeek,
-    dayOfMonthRestricted: !dayField?.startsWith("*"),
-    dayOfWeekRestricted: !weekdayField?.startsWith("*")
+    dayOfMonthRestricted: !fields[2]?.startsWith("*"),
+    dayOfWeekRestricted: !fields[4]?.startsWith("*")
   };
 }
 function isValidCron(expression) {
@@ -233,6 +247,7 @@ var NEXT_STATE = STATE_NAMES.next;
 var BACKLOG_STATE = STATE_NAMES.backlog;
 var COMPLETED_STATES = COMPLETED_STATE_NAMES;
 var BOARD_FILE_PATTERN = /^(.+\.md|config\.json)$/;
+var MISSING_BOARD_TEXT = "No .tasks/ board in this folder or above it.";
 var DEFAULT_TAB_ORDER = [IN_PROGRESS_STATE, NEXT_STATE, BACKLOG_STATE];
 var TASKPLANNER_WRITE_TOOL = /__taskplanner_(create|move|update|record_run)$/;
 var TASK_ID_IN_TEXT = /\b([A-Z][A-Z0-9]*-\d+)\b/;
@@ -252,12 +267,6 @@ function stringField(record, key) {
   const value = record[key];
   return typeof value === "string" ? value.trim() : "";
 }
-function tagsOf(task) {
-  return Array.isArray(task.tags) ? task.tags.filter((tag) => typeof tag === "string") : [];
-}
-function runsOf(task) {
-  return Array.isArray(task.runs) ? task.runs.filter((run) => typeof run === "string") : [];
-}
 function taskBody(task) {
   const sections = [];
   const description = stringField(task, "description");
@@ -266,7 +275,7 @@ function taskBody(task) {
   if (plan) sections.push(`### Plan
 
 ${plan}`);
-  const runs = runsOf(task);
+  const runs = Array.isArray(task["runs"]) ? task["runs"].filter((run) => typeof run === "string") : [];
   if (runs.length > 0) sections.push(`### Runs
 
 ${runs.map((run) => `- ${run}`).join("\n")}`);
@@ -277,7 +286,7 @@ function taskMarkdown(task) {
     `**Priority:** ${stringField(task, "priority")}`,
     `**State:** ${stringField(task, "state")}`
   ];
-  const tags = tagsOf(task);
+  const tags = Array.isArray(task["tags"]) ? task["tags"].filter((tag) => typeof tag === "string") : [];
   if (tags.length > 0) meta.push(`**Tags:** ${tags.join(", ")}`);
   for (const [key, label] of [
     ["epic", "Epic"],
@@ -379,7 +388,7 @@ function moveTargetForKey(board, task, key) {
 function shouldRefreshAfterTool(tool, input) {
   if (TASKPLANNER_WRITE_TOOL.test(tool)) return true;
   if (!FILE_EDIT_TOOLS.has(tool)) return false;
-  const target = input.file_path ?? input.notebook_path;
+  const target = input["file_path"] ?? input["notebook_path"];
   return typeof target === "string" && TASKS_DIR_SEGMENT.test(target);
 }
 var TEXT_SCALE_VERSION = [2, 1, 299];
@@ -426,13 +435,20 @@ function startDraft(board) {
   const state2 = states.includes(BACKLOG_STATE) ? BACKLOG_STATE : states[0] ?? BACKLOG_STATE;
   return { title: "", priority: DEFAULT_NEW_PRIORITY, state: state2 };
 }
+function taskIdIn(value) {
+  if (!value || typeof value !== "object") return null;
+  if (!("task" in value)) return null;
+  const task = value.task;
+  if (!task || typeof task !== "object" || !("id" in task)) return null;
+  return typeof task.id === "string" ? task.id : null;
+}
 function createdTaskId(result) {
-  const structured = result.structuredContent;
-  if (typeof structured?.task?.id === "string") return structured.task.id;
+  const structuredId = taskIdIn(result.structuredContent);
+  if (structuredId) return structuredId;
   const text = resultText(result);
   try {
-    const parsed = JSON.parse(text);
-    if (typeof parsed.task?.id === "string") return parsed.task.id;
+    const parsedId = taskIdIn(JSON.parse(text));
+    if (parsedId) return parsedId;
   } catch {
     return TASK_ID_IN_TEXT.exec(text)?.[1] ?? null;
   }
@@ -489,10 +505,16 @@ function errorMessage(error) {
 }
 
 // src/core/config/configStates.ts
+function hasText(value, key) {
+  if (!(key in value)) return false;
+  const text = Reflect.get(value, key);
+  if (typeof text !== "string") return false;
+  return text.length > 0;
+}
 function isUsableState(value) {
   if (!value || typeof value !== "object") return false;
-  const state2 = value;
-  return typeof state2.name === "string" && state2.name.length > 0 && typeof state2.fileName === "string" && state2.fileName.length > 0 && typeof state2.order === "number" && Number.isFinite(state2.order);
+  if (!hasText(value, "name") || !hasText(value, "fileName")) return false;
+  return "order" in value && typeof value.order === "number" && Number.isFinite(value.order);
 }
 function normalizeStates(value, report) {
   if (!Array.isArray(value)) {
@@ -505,7 +527,10 @@ function normalizeStates(value, report) {
       normalized.push({ name: entry.name, fileName: entry.fileName, order: entry.order });
       continue;
     }
-    const name = typeof entry === "string" ? entry : entry?.name;
+    let name;
+    if (typeof entry === "string") name = entry;
+    else if (!entry || typeof entry !== "object" || !("name" in entry)) name = void 0;
+    else name = entry.name;
     const known = DEFAULT_STATES.find((s) => s.name === name);
     if (known) {
       report(`State "${known.name}" was malformed in config.json; restored from the defaults.`);
@@ -532,11 +557,11 @@ function taskToViewItem(task, stateName, now) {
     title: task.title,
     priority: task.priority,
     tags: [...task.tags],
-    epic: task.epic,
-    assignee: task.assignee,
-    updatedAt: task.updatedAt,
-    repeats: task.repeats,
-    lastRun: task.lastRun,
+    ...task.epic === void 0 ? {} : { epic: task.epic },
+    ...task.assignee === void 0 ? {} : { assignee: task.assignee },
+    ...task.updatedAt === void 0 ? {} : { updatedAt: task.updatedAt },
+    ...task.repeats === void 0 ? {} : { repeats: task.repeats },
+    ...task.lastRun === void 0 ? {} : { lastRun: task.lastRun },
     due: isDueWork(task, stateName, now),
     description: task.description
   };
@@ -546,14 +571,11 @@ function matchesQuery(task, query) {
   return task.id.toLowerCase().includes(q) || task.title.toLowerCase().includes(q) || (task.assignee?.toLowerCase().includes(q) ?? false) || (task.updatedAt?.toLowerCase().includes(q) ?? false) || task.tags.some((tag) => tag.toLowerCase().includes(q));
 }
 var PRIORITY_ORDER = { P0: 0, P1: 1, P2: 2, P3: 3, P4: 4 };
-function priorityRank({ priority }) {
-  return PRIORITY_ORDER[priority] ?? 9;
-}
 function compareById(a, b) {
   return a.id.localeCompare(b.id);
 }
 var COMPARE_BY = {
-  priority: (a, b) => priorityRank(a) - priorityRank(b) || compareById(a, b),
+  priority: (a, b) => (PRIORITY_ORDER[a.priority] ?? 9) - (PRIORITY_ORDER[b.priority] ?? 9) || compareById(a, b),
   name: (a, b) => a.title.localeCompare(b.title) || compareById(a, b),
   id: compareById,
   file: () => 0
@@ -573,20 +595,17 @@ function pageOf(name, entries, options) {
     hasMore: shown.length < sorted.length
   };
 }
-function statesIn(states, filter) {
-  return states.filter((state2) => !filter?.status || filter.status === state2.name);
-}
 function entriesIn(tasksByState, { name }, { query, tag } = {}) {
   return (tasksByState.get(name) ?? []).filter((task) => !query || matchesQuery(task, query)).filter((task) => !tag || task.tags.includes(tag)).map((task) => ({ task, stateName: name }));
 }
 function filterAndPaginate(tasksByState, states, options = {}) {
   const { filter } = options;
   return {
-    states: statesIn(states, filter).map((state2) => ({
+    states: states.filter((state2) => !filter?.status || filter.status === state2.name).map((state2) => ({
       name: state2.name,
       ...pageOf(state2.name, entriesIn(tasksByState, state2, filter), options)
     })),
-    filter
+    ...filter === void 0 ? {} : { filter }
   };
 }
 var COLLAPSED_STATES = /* @__PURE__ */ new Set([
@@ -615,16 +634,13 @@ function groupByTask(entries) {
   }
   return log;
 }
-function runEntryOrNull(line) {
-  const [, task, run] = line.match(LOG_LINE_RE) ?? [];
-  return task && run ? entryFromRunLine(task, run) : null;
-}
 function parseRunLog(text) {
   const entries = [];
   const brokenLines = [];
   for (const [index, line] of withoutBom(text).split(/\r?\n/).entries()) {
     if (!line.trim() || line.startsWith("#")) continue;
-    const entry = runEntryOrNull(line);
+    const [, task, run] = line.match(LOG_LINE_RE) ?? [];
+    const entry = task && run ? entryFromRunLine(task, run) : null;
     if (entry) entries.push(entry);
     else brokenLines.push(index + 1);
   }
@@ -651,9 +667,6 @@ function markdownRuns(task) {
   if (!lastRun || entries.some(({ at }) => at === lastRun)) return entries;
   return [...entries, entryFromRunLine(task.id, lastRun)];
 }
-function timeOf(entry) {
-  return parseTimestamp(entry.at)?.getTime() ?? 0;
-}
 function runsMissingFrom(log, entries) {
   return entries.filter(
     (entry) => !log.get(entry.task)?.some((logged) => runLineOf(logged) === runLineOf(entry))
@@ -662,10 +675,11 @@ function runsMissingFrom(log, entries) {
 function withLoggedRuns(task, log) {
   const logged = log.get(task.id);
   if (!logged) return task;
-  const newestFirst = [...runsMissingFrom(log, markdownRuns(task)), ...logged].sort((a, b) => timeOf(a) - timeOf(b)).slice(-MAX_RUNS).reverse();
+  const newestFirst = [...runsMissingFrom(log, markdownRuns(task)), ...logged].sort((a, b) => (parseTimestamp(a.at)?.getTime() ?? 0) - (parseTimestamp(b.at)?.getTime() ?? 0)).slice(-MAX_RUNS).reverse();
+  const lastRun = newestFirst.find((entry) => entry.at)?.at;
   return {
     ...task,
-    lastRun: newestFirst.find((entry) => entry.at)?.at,
+    ...lastRun === void 0 ? {} : { lastRun },
     runs: newestFirst.map(runLineOf)
   };
 }
@@ -699,6 +713,9 @@ var BUILT_IN_FIELD_RES = {
   repeats: /^\*\*Repeats:\*\*\s*(.+)/,
   lastRun: /^\*\*Last run:\*\*\s*(.+)/
 };
+function isBuiltInField(field) {
+  return field in BUILT_IN_FIELD_RES;
+}
 function taskHeadingOf(line) {
   const [, id, title] = line.match(TASK_HEADING_RE) ?? [];
   return id !== void 0 && title !== void 0 ? { id, title: title.trim() } : void 0;
@@ -725,7 +742,7 @@ function runEntryOf(line) {
 function builtInFieldOf(segment) {
   for (const [field, pattern] of Object.entries(BUILT_IN_FIELD_RES)) {
     const [, value] = segment.match(pattern) ?? [];
-    if (value !== void 0) return { field, value: value.trim() };
+    if (value !== void 0 && isBuiltInField(field)) return { field, value: value.trim() };
   }
   return void 0;
 }
@@ -767,30 +784,38 @@ function sectionEnd(spans, from) {
   }
   return spans.length;
 }
+function textSection(content, spans, from, to) {
+  return {
+    kind: "text",
+    raw: content.slice(spans[from]?.start ?? content.length, spans[to - 1]?.end ?? content.length),
+    line: from + 1
+  };
+}
+function taskSection(content, spans, from, to) {
+  return {
+    kind: "task",
+    raw: content.slice(spans[from]?.start ?? content.length, spans[to - 1]?.end ?? content.length),
+    line: from + 1
+  };
+}
 function splitSections(content) {
   const spans = lineSpans(content);
   const sections = [];
-  const sliceOf = (from, to) => content.slice(spans[from]?.start ?? content.length, spans[to - 1]?.end ?? content.length);
   let at = 0;
   let textFrom = 0;
-  const flushText = (to) => {
-    if (to > textFrom) {
-      sections.push({ kind: "text", raw: sliceOf(textFrom, to), line: textFrom + 1 });
-    }
-  };
   while (at < spans.length) {
     const id = taskHeadingIdOf(spans[at]?.text ?? "");
     if (id === void 0) {
       at++;
       continue;
     }
-    flushText(at);
+    if (at > textFrom) sections.push(textSection(content, spans, textFrom, at));
     const end = sectionEnd(spans, at);
-    sections.push({ kind: "task", id, raw: sliceOf(at, end), line: at + 1 });
+    sections.push({ ...taskSection(content, spans, at, end), id });
     at = end;
     textFrom = end;
   }
-  flushText(spans.length);
+  if (spans.length > textFrom) sections.push(textSection(content, spans, textFrom, spans.length));
   return sections;
 }
 
@@ -817,7 +842,7 @@ function readFieldOrFieldGroup(collected, line) {
   }
   return matched;
 }
-function tagsOf2(raw) {
+function tagsOf(raw) {
   if (raw === void 0) return [];
   return raw.split(",").map((tag) => tag.trim()).filter(Boolean);
 }
@@ -849,17 +874,9 @@ function readMetadata(lines, collected, startLine) {
   }
   return { bodyFrom: lines.length, fieldLines };
 }
-function keepsRunHistory(collected) {
-  return collected.fields.repeats !== void 0 || collected.fields.lastRun !== void 0;
-}
 function bodyStartedBy(line, collected) {
   if (isPlanHeadingLine(line)) return "plan";
-  return isRunsHeadingLine(line) && keepsRunHistory(collected) ? "runs" : void 0;
-}
-function linesKept(body, line) {
-  if (body !== "runs") return [line];
-  const entry = runEntryOf(line);
-  return entry === void 0 ? [] : [entry];
+  return isRunsHeadingLine(line) && (collected.fields.repeats !== void 0 || collected.fields.lastRun !== void 0) ? "runs" : void 0;
 }
 function readBody(lines, collected) {
   const [first, ...rest] = lines;
@@ -868,7 +885,11 @@ function readBody(lines, collected) {
     if (isSectionSeparatorLine(line)) return;
     const started = bodyStartedBy(line, collected);
     if (started) body = started;
-    else collected[body].push(...linesKept(body, line));
+    else if (body !== "runs") collected[body].push(line);
+    else {
+      const entry = runEntryOf(line);
+      if (entry !== void 0) collected[body].push(entry);
+    }
   }
 }
 function scheduleWarning(repeats, line) {
@@ -898,24 +919,31 @@ function parseTaskSection(raw, startLine) {
   readBody(bodyLines.slice(bodyFrom), collected);
   const { fields } = collected;
   const warnings = scheduleWarning(fields.repeats, fieldLines.repeats);
+  const task = taskFromSection(heading, collected, fieldLines, { errors, warnings });
+  return { task, errors, warnings };
+}
+function taskFromSection(heading, collected, fieldLines, issues) {
+  const { fields } = collected;
   const plan = collected.plan.join("\n").trim();
-  const task = {
+  return {
     id: heading.id,
     title: heading.title,
     description: collected.description.join("\n").trim(),
-    priority: priorityOf(fields.priority, fieldLines.priority, errors, warnings),
-    tags: tagsOf2(fields.tags),
-    epic: fields.epic,
-    assignee: fields.assignee,
-    updatedAt: fields.updatedAt,
-    waitingUntil: fields.waitingUntil,
-    ...fields.repeats !== void 0 ? { repeats: fields.repeats } : {},
-    ...fields.lastRun !== void 0 ? { lastRun: fields.lastRun } : {},
+    priority: priorityOf(fields.priority, fieldLines.priority, issues.errors, issues.warnings),
+    tags: tagsOf(fields.tags),
+    ...optionalText("epic", fields.epic),
+    ...optionalText("assignee", fields.assignee),
+    ...optionalText("updatedAt", fields.updatedAt),
+    ...optionalText("waitingUntil", fields.waitingUntil),
+    ...optionalText("repeats", fields.repeats),
+    ...optionalText("lastRun", fields.lastRun),
     ...plan ? { plan } : {},
     ...collected.runs.length > 0 ? { runs: collected.runs } : {},
     ...Object.keys(collected.attributes).length > 0 ? { attributes: collected.attributes } : {}
   };
-  return { task, errors, warnings };
+}
+function optionalText(key, value) {
+  return value === void 0 ? {} : { [key]: value };
 }
 
 // src/core/parser/taskParser.ts
@@ -960,23 +988,15 @@ function parseTasks(rawContent) {
 // views/claude/mod/src/boardReader.ts
 var BOARD_TASK_LIMIT = 50;
 var FOCUS_ORDER = [IN_PROGRESS_STATE, NEXT_STATE, BACKLOG_STATE];
-function withoutBom2(text) {
-  return text.charCodeAt(0) === 65279 ? text.slice(1) : text;
-}
 function readConfigStates(configText) {
   let parsed;
   try {
-    parsed = JSON.parse(withoutBom2(configText));
+    parsed = JSON.parse(configText.charCodeAt(0) === 65279 ? configText.slice(1) : configText);
   } catch {
     throw new Error(".tasks/config.json is not valid JSON.");
   }
-  const states = parsed?.states;
+  const states = !parsed || typeof parsed !== "object" || !("states" in parsed) ? void 0 : parsed.states;
   return states === void 0 ? [...DEFAULT_STATES] : normalizeStates(states, () => void 0);
-}
-function indexTask(index, entry) {
-  const copies = index.get(entry.task.id);
-  if (copies) copies.push(entry);
-  else index.set(entry.task.id, [entry]);
 }
 function buildBoard(states, fileTexts, options, workspaceRoot) {
   const tasksByState = /* @__PURE__ */ new Map();
@@ -989,7 +1009,12 @@ function buildBoard(states, fileTexts, options, workspaceRoot) {
     const stateTasks = parsed.tasks.map((task) => withLoggedRuns(task, log));
     issueCount += parsed.errors.length;
     tasksByState.set(state2.name, stateTasks);
-    for (const task of stateTasks) indexTask(tasks, { task, state: state2.name });
+    for (const task of stateTasks) {
+      const entry = { task, state: state2.name };
+      const copies = tasks.get(entry.task.id);
+      if (copies) copies.push(entry);
+      else tasks.set(entry.task.id, [entry]);
+    }
   }
   const viewStates = states.flatMap(
     (state2) => filterAndPaginate(tasksByState, [state2], {
@@ -1034,7 +1059,7 @@ function taskDetailOf({ task, state: state2 }) {
     state: state2,
     priority: task.priority,
     tags: [...task.tags],
-    repeats: task.repeats,
+    ...task.repeats === void 0 ? {} : { repeats: task.repeats },
     text: taskMarkdown(record),
     body: taskBody(record)
   };
@@ -1065,18 +1090,18 @@ var INITIAL_STATE = {
   notice: null,
   setUp: { folder: null, isDismissed: false, isConfirmingDismiss: false, failure: null }
 };
-function withoutBoard(state2) {
-  return { ...state2, ...NO_BOARD, detail: null, awaitedDetail: null };
-}
 function boardLocated(state2, boardRoot, searchedFrom) {
   const isSameBoard = boardRoot === state2.boardRoot;
-  const kept = isSameBoard ? state2 : { ...withoutBoard(state2), shownWhole: /* @__PURE__ */ new Set() };
+  const kept = isSameBoard ? state2 : {
+    ...{ ...state2, ...NO_BOARD, detail: null, awaitedDetail: null },
+    shownWhole: /* @__PURE__ */ new Set()
+  };
   return { ...kept, boardRoot, searchedFrom };
 }
 function boardMissing(state2, folder, isDismissed) {
   const isSameFolder = folder === state2.setUp.folder;
   return {
-    ...withoutBoard(state2),
+    ...{ ...state2, ...NO_BOARD, detail: null, awaitedDetail: null },
     isMissingBoard: true,
     setUp: isSameFolder ? state2.setUp : { ...INITIAL_STATE.setUp, folder, isDismissed }
   };
@@ -1188,12 +1213,9 @@ function textStyle(style, role) {
       return { size: "caption", weight: "semibold" };
     case "id":
       return { size: "caption", mono: true, dimColor: true };
-    default:
+    case "caption":
       return { size: "caption", dimColor: true };
   }
-}
-function digitHotkey(index) {
-  return index < MAX_DIGIT_HOTKEYS ? { hotkey: String(index + 1) } : {};
 }
 function chrome(style) {
   return style.isRich ? {} : { plain: true };
@@ -1205,19 +1227,8 @@ function priorityChip(style, priority) {
     children: [priority]
   });
 }
-function scheduleChip(style, task) {
-  return task.due ? style.el.Text({ ...textStyle(style, "chip"), color: "warning", children: ["due"] }) : caption(style, `\u{1F501} ${task.repeats} UTC`);
-}
-function tabLabel(board, state2) {
-  const due = board.dueCounts[state2.name] ?? 0;
-  const label = `${state2.name} ${state2.totalCount}`;
-  return due > 0 ? `${label} \xB7 ${due} due` : label;
-}
 function caption(style, text) {
   return style.el.Text({ ...textStyle(style, "caption"), wrap: "wrap", children: [text] });
-}
-function countsLine(board) {
-  return board.states.map((state2) => `${state2.totalCount} ${state2.name.toLowerCase()}`).join(" \xB7 ");
 }
 function canWrite(model) {
   return model.surface !== "mobile" && model.board !== null && !model.isMissingBoard;
@@ -1247,7 +1258,7 @@ function headerButtons(style, model) {
 }
 function headerSummary({ isLoading, board }) {
   if (isLoading) return "Refreshing\u2026";
-  return board ? countsLine(board) : "Markdown tasks in .tasks/";
+  return board ? board.states.map((state2) => `${state2.totalCount} ${state2.name.toLowerCase()}`).join(" \xB7 ") : "Markdown tasks in .tasks/";
 }
 function header(style, model) {
   const buttons = headerButtons(style, model);
@@ -1293,17 +1304,19 @@ function tabs(style, board, active) {
     columnGap: style.isRich ? 1 : 2,
     rowGap: style.isRich ? 1 : 0,
     marginTop: 1,
-    children: board.states.map(
-      (state2, index) => style.el.Button({
+    children: board.states.map((state2, index) => {
+      const due = board.dueCounts[state2.name] ?? 0;
+      const text = `${state2.name} ${state2.totalCount}`;
+      return style.el.Button({
         key: tabKey(board, state2.name),
-        label: tabLabel(board, state2),
-        ...digitHotkey(index),
+        label: due > 0 ? `${text} \xB7 ${due} due` : text,
+        ...index < MAX_DIGIT_HOTKEYS ? { hotkey: String(index + 1) } : {},
         ...chrome(style),
         ...style.isRich ? { variant: state2.name === active ? "primary" : "secondary" } : {},
         dimColor: state2.name !== active,
         onPress: ignore
-      })
-    )
+      });
+    })
   });
 }
 function plainRow(style, task, columns) {
@@ -1320,7 +1333,10 @@ function card(style, task) {
     style.el.Text({ ...textStyle(style, "id"), children: [task.id] }),
     priorityChip(style, task.priority)
   ];
-  if (task.repeats) meta.push(scheduleChip(style, task));
+  if (task.repeats)
+    meta.push(
+      task.due ? style.el.Text({ ...textStyle(style, "chip"), color: "warning", children: ["due"] }) : caption(style, `\u{1F501} ${task.repeats} UTC`)
+    );
   if (task.tags.length > 0) meta.push(caption(style, task.tags.join(", ")));
   if (task.assignee) meta.push(caption(style, `@${task.assignee}`));
   return style.el.Box({
@@ -1397,7 +1413,7 @@ function moveButtons(style, board, detail) {
     (target, index) => style.el.Button({
       key: moveKey(board, target),
       label: target,
-      ...digitHotkey(index),
+      ...index < MAX_DIGIT_HOTKEYS ? { hotkey: String(index + 1) } : {},
       ...chrome(style),
       onPress: ignore
     })
@@ -1469,7 +1485,7 @@ function detailView(style, board, detail, canAct) {
 function bodyOf(style, model) {
   if (model.isMissingBoard) {
     return [
-      style.el.Text({ children: ["No .tasks/ board in this folder or above it."] }),
+      style.el.Text({ children: [MISSING_BOARD_TEXT] }),
       caption(style, "Claude can create one here and add the TaskPlanner instructions."),
       style.el.Button({
         key: "set-up",
@@ -1604,7 +1620,6 @@ var PANE_TITLE = "TaskPlanner";
 var SERVER_KEY = "taskplanner";
 var POLL_INTERVAL_MS = 5e3;
 var SCHEDULE_CHECK_INTERVAL_MS = 6e4;
-var MISSING_BOARD_TEXT = "No .tasks/ board in this folder or above it.";
 var session = {
   serverName: null,
   setUpBandTool: null,
@@ -1626,30 +1641,22 @@ async function connectServer($) {
   session.serverName = connection.server;
   return connection.server;
 }
-async function hasBoardAt($, dir) {
-  return $.fs.exists(joinPath(dir, ".tasks", "config.json"));
-}
-async function findBoardRoot($, starts) {
-  for (const dir of starts.flatMap(ancestorDirs)) {
-    if (await hasBoardAt($, dir)) return dir;
-  }
-  return null;
-}
 async function locateBoard($) {
   const starts = [await $.session.cwd(), await $.session.root()];
   const searchedFrom = starts.join("|");
   const { boardRoot } = state;
-  if (searchedFrom === state.searchedFrom && boardRoot && await hasBoardAt($, boardRoot)) {
+  if (searchedFrom === state.searchedFrom && boardRoot && await $.fs.exists(joinPath(boardRoot, ".tasks", "config.json"))) {
     return boardRoot;
   }
-  const found = await findBoardRoot($, starts);
+  let found = null;
+  for (const dir of starts.flatMap(ancestorDirs)) {
+    if (await $.fs.exists(joinPath(dir, ".tasks", "config.json"))) {
+      found = dir;
+      break;
+    }
+  }
   state = boardLocated(state, found, searchedFrom);
   return found;
-}
-async function serverAndRoot($) {
-  const server = await connectServer($);
-  const known = state.board?.workspaceRoot ?? state.boardRoot;
-  return { server, workspace_root: known ?? await $.session.root() };
 }
 async function readTextOrEmpty($, path) {
   try {
@@ -1658,16 +1665,15 @@ async function readTextOrEmpty($, path) {
     return "";
   }
 }
-async function statOf($, tasksDir, name) {
-  const { size, mtimeMs } = await $.fs.stat(joinPath(tasksDir, name));
-  return { name, size, mtimeMs };
-}
 async function readSignature($, tasksDir) {
   const entries = await $.fs.list(tasksDir);
   const names = entries.filter(({ kind, name }) => kind === "file" && BOARD_FILE_PATTERN.test(name)).map(({ name }) => name);
   if (await $.fs.exists(joinPath(tasksDir, RUN_LOG_FILE))) names.push(RUN_LOG_FILE);
   const files = [];
-  for (const name of names) files.push(await statOf($, tasksDir, name));
+  for (const name of names) {
+    const { size, mtimeMs } = await $.fs.stat(joinPath(tasksDir, name));
+    files.push({ name, size, mtimeMs });
+  }
   return boardSignature(files);
 }
 async function isSetUpDismissedAt($, folder) {
@@ -1692,10 +1698,10 @@ async function setSetUpHidden($, isHidden) {
   return folder;
 }
 async function answerSetUpBandTool($, e) {
-  if (typeof e.show !== "boolean") return { deny: "`show` must be true or false." };
+  if (typeof e["show"] !== "boolean") return { deny: "`show` must be true or false." };
   try {
-    const folder = await setSetUpHidden($, !e.show);
-    return { result: setUpBandToolText(e.show, folder, !state.isMissingBoard) };
+    const folder = await setSetUpHidden($, !e["show"]);
+    return { result: setUpBandToolText(e["show"], folder, !state.isMissingBoard) };
   } catch (error) {
     return { deny: errorMessage(error) };
   }
@@ -1725,12 +1731,20 @@ async function loadOrFail($) {
     state = failed(state, errorMessage(error));
   }
 }
+function refreshWasRequested() {
+  const requested = session.needsRefresh;
+  if (!requested) return false;
+  if (session.refresh !== null) return true;
+  return true;
+}
 async function runRefresh($) {
   show($, { ...state, isLoading: true });
-  do {
+  session.needsRefresh = false;
+  await loadOrFail($);
+  while (refreshWasRequested()) {
     session.needsRefresh = false;
     await loadOrFail($);
-  } while (session.needsRefresh);
+  }
   session.refresh = null;
   show($, { ...state, isLoading: false });
 }
@@ -1768,41 +1782,25 @@ async function refreshDueFlags($) {
   const all = [...tasks.values()].flat().map(({ task }) => task);
   if (input && scheduleFiredSince(all, builtAt, now)) show($, boardRead(state, input, now));
 }
-function startScheduleChecks($) {
+async function resumeAfterLoad($) {
+  const panes = await $.ui.panes();
+  if (panes.some((pane) => pane.id === PANE_ID)) {
+    session.pollTimer ??= $.clock.every(POLL_INTERVAL_MS, () => {
+      void syncIfChanged($);
+    });
+  }
   session.scheduleTimer ??= $.clock.every(SCHEDULE_CHECK_INTERVAL_MS, () => {
     void refreshDueFlags($);
   });
-}
-function startPolling($) {
-  session.pollTimer ??= $.clock.every(POLL_INTERVAL_MS, () => {
-    void syncIfChanged($);
-  });
-}
-function stopPolling() {
-  session.pollTimer?.cancel();
-  session.pollTimer = null;
-}
-async function openPane($) {
-  await $.ui.open({ id: PANE_ID, title: PANE_TITLE, focus: true, closeOnEscape: true });
-  startPolling($);
-  await refreshBoard($);
-}
-async function resumeAfterLoad($) {
-  const panes = await $.ui.panes();
-  if (panes.some((pane) => pane.id === PANE_ID)) startPolling($);
-  startScheduleChecks($);
   await syncIfChanged($);
-}
-async function showAll($) {
-  if (!state.tab) return;
-  state = shownInFull(state, state.tab);
-  await refreshBoard($);
 }
 async function moveOpenTask($, target) {
   if (!state.detail) return;
   const { id } = state.detail;
   try {
-    const { server, workspace_root } = await serverAndRoot($);
+    const server = await connectServer($);
+    const known = state.board?.workspaceRoot ?? state.boardRoot;
+    const workspace_root = known ?? await $.session.root();
     const result = await $.mcp.call(server, "taskplanner_move", {
       workspace_root,
       task_id: id,
@@ -1825,7 +1823,9 @@ async function createTask($) {
     return;
   }
   try {
-    const { server, workspace_root } = await serverAndRoot($);
+    const server = await connectServer($);
+    const known = state.board?.workspaceRoot ?? state.boardRoot;
+    const workspace_root = known ?? await $.session.root();
     const result = await $.mcp.call(server, "taskplanner_create", {
       workspace_root,
       title,
@@ -1856,7 +1856,11 @@ async function boardDigest($) {
 async function runBoardCommand($) {
   const surfaces = await $.session.surfaces();
   if (surfaces.length === 0) return { text: await boardDigest($) };
-  await openPane($);
+  await $.ui.open({ id: PANE_ID, title: PANE_TITLE, focus: true, closeOnEscape: true });
+  session.pollTimer ??= $.clock.every(POLL_INTERVAL_MS, () => {
+    void syncIfChanged($);
+  });
+  await refreshBoard($);
   return {};
 }
 async function startSession($) {
@@ -1878,16 +1882,6 @@ function paneModel({ props, surface }) {
     surface,
     hasTextScale: session.hasTextScale
   };
-}
-async function startTask($, task) {
-  if (task) await $.prompt.submit({ text: startPrompt(task), asUser: true });
-}
-async function startFocusTask($) {
-  const focus = focusTask(state.focusCandidates);
-  await startTask($, focus && taskDetailOf(focus));
-}
-async function submitSetUp($) {
-  await $.prompt.submit({ text: SETUP_PROMPT, asUser: true });
 }
 async function confirmSetUpDismiss($) {
   try {
@@ -1921,6 +1915,18 @@ async function onSessionStart($, e, next) {
 function onRenderPane($, e) {
   return renderPane($.ui.resolve(e), paneModel(e));
 }
+async function pressShowAll($) {
+  if (!state.tab) return;
+  const tab = state.tab;
+  state = shownInFull(state, tab);
+  await refreshBoard($);
+}
+async function pressStartFocus($) {
+  const focus = focusTask(state.focusCandidates);
+  if (!focus) return;
+  const task = taskDetailOf(focus);
+  await $.prompt.submit({ text: startPrompt(task), asUser: true });
+}
 async function runPress($, action) {
   switch (action.kind) {
     case "tab":
@@ -1930,11 +1936,13 @@ async function runPress($, action) {
     case "move":
       return moveOpenTask($, action.target);
     case "showAll":
-      return void showAll($);
+      return pressShowAll($);
     case "back":
       return show($, taskClosed(state));
     case "start":
-      return void startTask($, state.detail);
+      if (state.detail)
+        return void $.prompt.submit({ text: startPrompt(state.detail), asUser: true });
+      return;
     case "edit":
       return void editOpenTask($);
     case "refresh":
@@ -1946,11 +1954,15 @@ async function runPress($, action) {
     case "create":
       return createTask($);
     case "setUp":
-      return void submitSetUp($);
+      return void $.prompt.submit({ text: SETUP_PROMPT, asUser: true });
     case "openPane":
-      return void openPane($);
+      await $.ui.open({ id: PANE_ID, title: PANE_TITLE, focus: true, closeOnEscape: true });
+      session.pollTimer ??= $.clock.every(POLL_INTERVAL_MS, () => {
+        void syncIfChanged($);
+      });
+      return void refreshBoard($);
     case "startFocus":
-      return void startFocusTask($);
+      return pressStartFocus($);
     case "askDismiss":
       return show($, dismissAsked(state));
     case "confirmDismiss":
@@ -1958,11 +1970,8 @@ async function runPress($, action) {
     case "cancelDismiss":
       return show($, dismissCancelled(state));
     default:
-      return assertNever(action);
+      throw new Error(`Unhandled press: ${JSON.stringify(action)}`);
   }
-}
-function assertNever(value) {
-  throw new Error(`Unhandled press: ${JSON.stringify(value)}`);
 }
 async function onPress($, e, next) {
   if (!isOwnPlugin(e.plugin)) return next(e);
@@ -1995,7 +2004,8 @@ async function onPaneClose($, e, next) {
   const result = await next(e);
   if (e.id === PANE_ID) {
     state = paneClosed(state);
-    stopPolling();
+    session.pollTimer?.cancel();
+    session.pollTimer = null;
   }
   return result;
 }

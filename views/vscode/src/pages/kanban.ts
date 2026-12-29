@@ -35,7 +35,7 @@ function setCollapsed(next: Set<string>): void {
 }
 
 function showCollapsed(column: HTMLElement): void {
-  const isCollapsed = collapsed.has(column.dataset.columnKey ?? '');
+  const isCollapsed = collapsed.has(column.dataset['columnKey'] ?? '');
   column.classList.toggle('collapsed', isCollapsed);
   const indicator = column.querySelector('.column-collapse-indicator');
   indicator?.setAttribute('aria-expanded', String(!isCollapsed));
@@ -50,13 +50,13 @@ function layOut(): void {
     return;
   }
   if (collapsed.size === 0) {
-    setCollapsed(collapsedAtFirst(columns.map((column) => column.dataset.columnKey ?? '')));
+    setCollapsed(collapsedAtFirst(columns.map((column) => column.dataset['columnKey'] ?? '')));
   }
   columns.forEach(showCollapsed);
 }
 
 function toggleColumn(event: MouseEvent): void {
-  const key = closest(event.target, COMPACT_HEADER)?.dataset.columnKey;
+  const key = closest(event.target, COMPACT_HEADER)?.dataset['columnKey'];
   if (!key || closest(event.target, '[data-action="addTask"]')) return;
   setCollapsed(withToggled(collapsed, key));
   columns.forEach(showCollapsed);
@@ -85,7 +85,7 @@ search.addEventListener(
 startCardDrag({
   cardSelector: '.kanban-card',
   onDrop: ({ taskId, zone }) =>
-    post<KanbanMessage>({ type: 'moveTask', taskId, targetState: zone.dataset.stateName ?? '' }),
+    post<KanbanMessage>({ type: 'moveTask', taskId, targetState: zone.dataset['stateName'] ?? '' }),
 });
 
 onAction({

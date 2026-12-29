@@ -1,5 +1,5 @@
-import { Task } from '../model/task.js';
-import { BoardSegment } from '../model/parseResult.js';
+import type { Task } from '../model/task.js';
+import type { BoardSegment } from '../model/parseResult.js';
 import {
   containsPlanHeading,
   containsRunsHeading,
@@ -88,16 +88,6 @@ function descriptionLines(task: Task, keepsRunHistory: boolean): string[] {
   return ['', description];
 }
 
-function planLines(task: Task, keepsRunHistory: boolean): string[] {
-  if (!task.plan?.trim()) return [];
-  return ['', '### Plan', '', bodyOrThrow('plan', task.plan, keepsRunHistory)];
-}
-
-function runSectionLines(task: Task, keepsRunHistory: boolean): string[] {
-  const runs = runLinesOrThrow(task.runs, keepsRunHistory);
-  return runs.length > 0 ? ['', '### Runs', '', ...runs.map((run) => `- ${run}`)] : [];
-}
-
 export function serializeTask(task: Task): string {
   const schedule = [
     ...optionalLine('Repeats', task.repeats?.trim()),
@@ -114,8 +104,17 @@ export function serializeTask(task: Task): string {
       attributeLineOrThrow(key, value),
     ),
     ...descriptionLines(task, keepsRunHistory),
-    ...planLines(task, keepsRunHistory),
-    ...runSectionLines(task, keepsRunHistory),
+    ...(task.plan?.trim()
+      ? ['', '### Plan', '', bodyOrThrow('plan', task.plan, keepsRunHistory)]
+      : []),
+    ...(runLinesOrThrow(task.runs, keepsRunHistory).length > 0
+      ? [
+          '',
+          '### Runs',
+          '',
+          ...runLinesOrThrow(task.runs, keepsRunHistory).map((run) => `- ${run}`),
+        ]
+      : []),
   ].join('\n');
 }
 
@@ -127,29 +126,6 @@ export function serializeStateFile(stateName: string, tasks: Task[]): string {
     lines.push(serializeTask(task), '', '---', '');
   }
   return lines.join('\n');
-}
-
-function lineEndingOf(content: string): '\r\n' | '\n' {
-  return content.includes('\r\n') ? '\r\n' : '\n';
-}
-
-function freshSection(task: Task, lineEnding: string): string {
-  const body = serializeTask(task).replace(/\n/g, lineEnding);
-  return `${body}${lineEnding}${lineEnding}---${lineEnding}`;
-}
-
-function afterBlankLine(content: string, lineEnding: string): string {
-  if (content.length === 0 || content.endsWith(lineEnding + lineEnding)) return content;
-  return content.endsWith(lineEnding) ? content + lineEnding : content + lineEnding + lineEnding;
-}
-
-function sameLines(a: string[] = [], b: string[] = []): boolean {
-  return a.length === b.length && a.every((line, index) => line === b[index]);
-}
-
-function sameAttributes(a: Record<string, string> = {}, b: Record<string, string> = {}): boolean {
-  const keys = Object.keys(a);
-  return keys.length === Object.keys(b).length && keys.every((key) => a[key] === b[key]);
 }
 
 const IS_SAME_FIELD: Record<keyof Task, (a: Task, b: Task) => boolean> = {
@@ -164,9 +140,21 @@ const IS_SAME_FIELD: Record<keyof Task, (a: Task, b: Task) => boolean> = {
   repeats: (a, b) => a.repeats === b.repeats,
   lastRun: (a, b) => a.lastRun === b.lastRun,
   plan: (a, b) => (a.plan ?? '') === (b.plan ?? ''),
-  tags: (a, b) => sameLines(a.tags, b.tags),
-  runs: (a, b) => sameLines(a.runs, b.runs),
-  attributes: (a, b) => sameAttributes(a.attributes, b.attributes),
+  tags: (a, b) =>
+    a.tags.length === b.tags.length && a.tags.every((line, index) => line === b.tags[index]),
+  runs: (a, b) => {
+    const left = a.runs ?? [];
+    const right = b.runs ?? [];
+    return left.length === right.length && left.every((line, index) => line === right[index]);
+  },
+  attributes: (a, b) => {
+    const left = a.attributes ?? {};
+    const right = b.attributes ?? {};
+    const keys = Object.keys(left);
+    return (
+      keys.length === Object.keys(right).length && keys.every((key) => left[key] === right[key])
+    );
+  },
 };
 
 export function sameTask(a: Task, b: Task): boolean {
@@ -196,18 +184,26 @@ function originalSections(
   return originals;
 }
 
+function appendSection(out: string, task: Task, lineEnding: string): string {
+  let next = out;
+  if (next.length > 0 && !next.endsWith(lineEnding + lineEnding)) {
+    next += next.endsWith(lineEnding) ? lineEnding : lineEnding + lineEnding;
+  }
+  const body = serializeTask(task).replace(/\n/g, lineEnding);
+  return `${next}${body}${lineEnding}${lineEnding}---${lineEnding}`;
+}
+
 export function serializeBoard(segments: BoardSegment[], tasks: Task[]): string {
   const whole = segments.map((segment) => segment.raw).join('');
-  const lineEnding = lineEndingOf(whole);
+  const lineEnding = whole.includes('\r\n') ? '\r\n' : '\n';
   const taskIndexes = segments.flatMap((segment, i) => (segment.kind === 'task' ? [i] : []));
   const firstTaskAt = taskIndexes[0];
   const lastTaskAt = taskIndexes[taskIndexes.length - 1];
 
   if (firstTaskAt === undefined || lastTaskAt === undefined) {
-    return tasks.reduce(
-      (acc, task) => afterBlankLine(acc, lineEnding) + freshSection(task, lineEnding),
-      whole,
-    );
+    let out = whole;
+    for (const task of tasks) out = appendSection(out, task, lineEnding);
+    return out;
   }
 
   const join = (from: number, to: number) =>
@@ -221,11 +217,15 @@ export function serializeBoard(segments: BoardSegment[], tasks: Task[]): string 
   for (const task of tasks) {
     const original = originals.get(task.id);
     if (!original) {
-      out = afterBlankLine(out, lineEnding) + freshSection(task, lineEnding);
+      out = appendSection(out, task, lineEnding);
       continue;
     }
     out += original.leading;
-    out += sameTask(original.task, task) ? original.raw : freshSection(task, lineEnding);
+    if (sameTask(original.task, task)) out += original.raw;
+    else {
+      const body = serializeTask(task).replace(/\n/g, lineEnding);
+      out += `${body}${lineEnding}${lineEnding}---${lineEnding}`;
+    }
   }
   return out + join(lastTaskAt + 1, segments.length);
 }

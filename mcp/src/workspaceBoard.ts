@@ -1,7 +1,8 @@
 import * as path from 'path';
 import { fileURLToPath } from 'url';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
-import { OpenedBoard, openBoard } from '../../src/core/store/openBoard.js';
+import type { OpenedBoard } from '../../src/core/store/openBoard.js';
+import { openBoard } from '../../src/core/store/openBoard.js';
 import { fallbackRoots, findTasksDirFor, findTasksDirInAnyOf } from './boardLocation.js';
 
 export interface WorkspaceBoard extends OpenedBoard {

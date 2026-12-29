@@ -1,5 +1,5 @@
 import * as vscode from 'vscode';
-import { ConfigManager } from '../../../../src/core/config/configManager.js';
+import type { ConfigManager } from '../../../../src/core/config/configManager.js';
 import {
   type McpConfigWriteResult,
   writeCodexMcpConfig,
@@ -22,14 +22,14 @@ const REFUSED_REASONS = {
 
 function report(fileName: keyof typeof REFUSED_REASONS, result: McpConfigWriteResult): boolean {
   if (result === 'refused') {
-    vscode.window.showWarningMessage(`${fileName} ${REFUSED_REASONS[fileName]}`);
+    void vscode.window.showWarningMessage(`${fileName} ${REFUSED_REASONS[fileName]}`);
     return false;
   }
   const message =
     result === 'written'
       ? `Added the taskplanner server to ${fileName}.`
       : `${fileName} already had the taskplanner server.`;
-  vscode.window.showInformationMessage(message);
+  void vscode.window.showInformationMessage(message);
   return true;
 }
 

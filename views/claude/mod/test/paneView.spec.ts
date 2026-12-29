@@ -1,14 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { ElementNode, Elements } from '../src/modApi.js';
 import type { BoardSnapshot } from '../src/boardModel.js';
-import {
-  PaneModel,
-  renderBand,
-  renderDueBand,
-  renderPane,
-  renderSetUpBand,
-  slug,
-} from '../src/paneView.js';
+import type { PaneModel } from '../src/paneView.js';
+import { renderBand, renderDueBand, renderPane, renderSetUpBand, slug } from '../src/paneView.js';
 import { Priority } from '../../../../src/core/model/task.js';
 
 function element(type: string) {
@@ -34,7 +28,7 @@ function walk(node: unknown): ElementNode[] {
 }
 
 function byKey(tree: ElementNode, key: string): ElementNode | undefined {
-  return walk(tree).find((node) => node.props.key === key);
+  return walk(tree).find((node) => node.props['key'] === key);
 }
 
 function texts(tree: ElementNode): string[] {
@@ -106,19 +100,19 @@ describe('renderPane list view', () => {
     const tabs = ['backlog', 'next', 'in-progress', 'done'].map((name) =>
       byKey(tree, `tab-${name}`),
     );
-    expect(tabs.map((tab) => tab?.props.label)).toEqual([
+    expect(tabs.map((tab) => tab?.props['label'])).toEqual([
       'Backlog 4',
       'Next 0',
       'In Progress 1',
       'Done 7',
     ]);
-    expect(tabs.map((tab) => tab?.props.hotkey)).toEqual(['1', '2', '3', '4']);
-    expect(tabs.map((tab) => tab?.props.dimColor)).toEqual([true, true, false, true]);
+    expect(tabs.map((tab) => tab?.props['hotkey'])).toEqual(['1', '2', '3', '4']);
+    expect(tabs.map((tab) => tab?.props['dimColor'])).toEqual([true, true, false, true]);
   });
 
   it('lists the active tab tasks, each with the key its press is routed by', () => {
     const tree = renderPane(el, model());
-    expect(byKey(tree, 'task-TASK-001')?.props.label).toBe('TASK-001 P1 First');
+    expect(byKey(tree, 'task-TASK-001')?.props['label']).toBe('TASK-001 P1 First');
     expect(byKey(tree, 'task-TASK-001')).toBeDefined();
     expect(byKey(tree, 'tab-backlog')).toBeDefined();
     expect(byKey(tree, 'refresh')).toBeDefined();
@@ -126,11 +120,11 @@ describe('renderPane list view', () => {
 
   it('truncates long rows to the pane width and counts hidden tasks', () => {
     const tree = renderPane(el, model({ tab: 'Backlog' }));
-    const label = byKey(tree, 'task-TASK-002')?.props.label as string;
+    const label = byKey(tree, 'task-TASK-002')?.props['label'] as string;
     expect(label).toHaveLength(30);
     expect(label?.endsWith('…')).toBe(true);
     expect(texts(tree)).toContain('Showing 1 of 4.');
-    expect(byKey(tree, 'show-all')?.props.label).toBe('Show all 4');
+    expect(byKey(tree, 'show-all')?.props['label']).toBe('Show all 4');
   });
 
   it('says when a state is empty, and shows loading and errors with a retry', () => {
@@ -211,13 +205,13 @@ describe('a recurring state in the pane', () => {
   it('counts the due tasks in the tab label', () => {
     const tree = renderPane(el, recurringModel());
 
-    expect(byKey(tree, 'tab-recurring')?.props.label).toBe('Recurring 2 · 1 due');
+    expect(byKey(tree, 'tab-recurring')?.props['label']).toBe('Recurring 2 · 1 due');
   });
 
   it('marks a due task in a terminal row', () => {
     const tree = renderPane(el, recurringModel({ columns: 80 }));
 
-    expect(byKey(tree, 'task-TASK-010')?.props.label).toBe('TASK-010 P1 due Daily watch');
+    expect(byKey(tree, 'task-TASK-010')?.props['label']).toBe('TASK-010 P1 due Daily watch');
   });
 
   it('shows a due chip on the card of a due task', () => {
@@ -237,9 +231,9 @@ describe('renderPane detail view', () => {
   it('offers a move to every other state and renders the task markdown', () => {
     const tree = renderPane(el, model({ detail }));
     expect(byKey(tree, 'move-in-progress')).toBeUndefined();
-    expect(byKey(tree, 'move-done')?.props.label).toBe('Done');
+    expect(byKey(tree, 'move-done')?.props['label']).toBe('Done');
     expect(texts(tree)).toContain('Move to another state (now In Progress):');
-    expect(byKey(tree, 'task-markdown')?.props.text).toBe('## TASK-001: First');
+    expect(byKey(tree, 'task-markdown')?.props['text']).toBe('## TASK-001: First');
     expect(byKey(tree, 'move-next')).toBeDefined();
     expect(byKey(tree, 'start')).toBeDefined();
     expect(byKey(tree, 'back')).toBeDefined();
@@ -258,7 +252,7 @@ describe('renderPane on the desktop surface', () => {
 
   it('heads the pane with a title and the counts per state', () => {
     const tree = renderPane(el, desktop());
-    const title = walk(tree).find((node) => node.props.size === 'title');
+    const title = walk(tree).find((node) => node.props['size'] === 'title');
     expect(title?.children).toEqual(['TaskPlanner']);
     expect(texts(tree)).toContain('4 backlog · 0 next · 1 in progress · 7 done');
   });
@@ -267,27 +261,27 @@ describe('renderPane on the desktop surface', () => {
     const tree = renderPane(el, desktop({ tab: 'Backlog' }));
     const card = byKey(tree, 'card-TASK-002');
     expect(card?.props).toMatchObject({ borderStyle: 'round', paddingX: 1 });
-    expect(byKey(tree, 'task-TASK-002')?.props.label).toBe(
+    expect(byKey(tree, 'task-TASK-002')?.props['label']).toBe(
       'A very long backlog task title that cannot fit',
     );
     const chip = walk(card).find((node) => node.type === 'Text' && node.children?.[0] === 'P2');
-    expect(chip?.props.color).toBe('suggestion');
+    expect(chip?.props['color']).toBe('suggestion');
   });
 
   it('marks the active tab as the primary button', () => {
     const tree = renderPane(el, desktop());
-    expect(byKey(tree, 'tab-in-progress')?.props.variant).toBe('primary');
-    expect(byKey(tree, 'tab-backlog')?.props.variant).toBe('secondary');
-    expect(byKey(tree, 'tab-backlog')?.props.plain).toBeUndefined();
+    expect(byKey(tree, 'tab-in-progress')?.props['variant']).toBe('primary');
+    expect(byKey(tree, 'tab-backlog')?.props['variant']).toBe('secondary');
+    expect(byKey(tree, 'tab-backlog')?.props['plain']).toBeUndefined();
   });
 
   it('shows the detail with a heading, chips, a primary start and only the body', () => {
     const tree = renderPane(el, desktop({ detail }));
-    const heading = walk(tree).find((node) => node.props.size === 'heading');
+    const heading = walk(tree).find((node) => node.props['size'] === 'heading');
     expect(heading?.children).toEqual(['First']);
     expect(texts(tree)).toEqual(expect.arrayContaining(['TASK-001', 'P1', 'In Progress', 'ui']));
-    expect(byKey(tree, 'start')?.props.variant).toBe('primary');
-    expect(byKey(tree, 'task-markdown')?.props.text).toBe('About first.');
+    expect(byKey(tree, 'start')?.props['variant']).toBe('primary');
+    expect(byKey(tree, 'task-markdown')?.props['text']).toBe('About first.');
   });
 
   it('keeps cards but drops type scale on engines that do not draw it', () => {
@@ -382,7 +376,7 @@ describe('renderBand', () => {
 
   it('asks before hiding the setup band for good', () => {
     const tree = renderSetUpBand({ el, columns: 80, below }, idle);
-    expect(byKey(tree, 'taskplanner-set-up-dismiss')?.props.role).toBe('dismiss');
+    expect(byKey(tree, 'taskplanner-set-up-dismiss')?.props['role']).toBe('dismiss');
     expect(byKey(tree, 'taskplanner-set-up-dismiss')).toBeDefined();
   });
 
@@ -430,10 +424,10 @@ describe('writing from the pane', () => {
       autoFocus: true,
     });
     const priority = byKey(tree, 'new-priority')?.props;
-    expect(priority?.value).toBe('P2');
+    expect(priority?.['value']).toBe('P2');
     const values = (options: unknown) => (options as { value: string }[]).map((o) => o.value);
-    expect(values(priority?.options)).toEqual(['P0', 'P1', 'P2', 'P3', 'P4']);
-    expect(values(byKey(tree, 'new-state')?.props.options)).toEqual([
+    expect(values(priority?.['options'])).toEqual(['P0', 'P1', 'P2', 'P3', 'P4']);
+    expect(values(byKey(tree, 'new-state')?.props['options'])).toEqual([
       'Backlog',
       'Next',
       'In Progress',

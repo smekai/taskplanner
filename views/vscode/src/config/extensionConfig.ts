@@ -1,6 +1,7 @@
 import * as vscode from 'vscode';
-import { TaskListSortBy } from '../../../../src/core/filter/taskFilter.js';
-import { GROUP_BY_VALUES, GroupBy } from '../../../../src/core/model/messages.js';
+import type { TaskListSortBy } from '../../../../src/core/filter/taskFilter.js';
+import type { GroupBy } from '../../../../src/core/model/messages.js';
+import { GROUP_BY_VALUES } from '../../../../src/core/model/messages.js';
 
 export { GROUP_BY_VALUES } from '../../../../src/core/model/messages.js';
 export type { GroupBy } from '../../../../src/core/model/messages.js';

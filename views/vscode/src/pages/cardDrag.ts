@@ -17,10 +17,6 @@ export interface CardDragOptions {
   onEnd?: () => void;
 }
 
-function clearHighlights(): void {
-  all(`${ZONE}.drag-over`).forEach((zone) => zone.classList.remove('drag-over'));
-}
-
 export function startCardDrag(options: CardDragOptions): void {
   const { cardSelector, onOver, onOutside, onDrop, onEnd } = options;
   let dragged: { taskId: string; sourceState: string | undefined } | null = null;
@@ -28,8 +24,8 @@ export function startCardDrag(options: CardDragOptions): void {
   document.addEventListener('dragstart', (event) => {
     const card = closest(event.target, cardSelector);
     if (!card || !event.dataTransfer) return;
-    const taskId = card.dataset.taskId ?? '';
-    dragged = { taskId, sourceState: closest(card, ZONE)?.dataset.stateName };
+    const taskId = card.dataset['taskId'] ?? '';
+    dragged = { taskId, sourceState: closest(card, ZONE)?.dataset['stateName'] };
     card.classList.add('dragging');
     event.dataTransfer.effectAllowed = 'move';
     event.dataTransfer.setData('text/plain', taskId);
@@ -37,7 +33,7 @@ export function startCardDrag(options: CardDragOptions): void {
 
   document.addEventListener('dragend', (event) => {
     closest(event.target, cardSelector)?.classList.remove('dragging');
-    clearHighlights();
+    all(`${ZONE}.drag-over`).forEach((zone) => zone.classList.remove('drag-over'));
     dragged = null;
     onEnd?.();
   });
@@ -45,7 +41,7 @@ export function startCardDrag(options: CardDragOptions): void {
   document.addEventListener('dragover', (event) => {
     if (!dragged) return;
     const zone = closest(event.target, ZONE);
-    clearHighlights();
+    all(`${ZONE}.drag-over`).forEach((zone) => zone.classList.remove('drag-over'));
     if (!zone) {
       onOutside?.();
       return;

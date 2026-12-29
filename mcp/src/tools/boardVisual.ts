@@ -29,7 +29,7 @@ export function registerBoardPage(server: McpServer): void {
       mimeType: MCP_APP_MIME_TYPE,
       description: 'Interactive kanban board for TaskPlanner tasks.',
     },
-    async () => ({
+    () => ({
       contents: [{ uri: BOARD_RESOURCE_URI, mimeType: MCP_APP_MIME_TYPE, text: readBoardHtml() }],
     }),
   );
@@ -70,8 +70,8 @@ export function registerBoardVisualTool(server: McpServer, openBoard: OpenWorksp
     async ({ workspace_root, query, include_completed, limit }) => {
       const { taskStore, configManager, workspaceRoot } = await openBoard(workspace_root);
       const board = buildBoardViewModel(taskStore, configManager, {
-        searchQuery: query,
-        limit,
+        ...(query === undefined ? {} : { searchQuery: query }),
+        ...(limit === undefined ? {} : { limit }),
         countCompletedOnly: !include_completed,
       });
       const totals = board.states.map(({ name, totalCount }) => `${name}: ${totalCount}`);

@@ -6,6 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+- Agent instructions no longer point at folders that were removed, and `npm run check` typechecks, lints and tests before a change is called done (TASK-114).
 - Done and Rejected are read together with the other states. A section there that cannot be read is reported at once, and filtering the VS Code task list by Done shows its tasks instead of "No tasks" (TASK-113).
 - Every pull request now installs the packed npm package on Linux and tests the MCP server in it, so a broken package is caught before a release (TASK-062).
 - Several agents, VS Code and an editor can change one board at the same time. Before, a change could undo one made a moment earlier, and under heavy use `config.json` could fall back to the defaults, with another ID prefix. TaskPlanner now takes a short lock (`.tasks/.write-lock`) and checks that nobody edited the file in between. Update every place you run TaskPlanner in: an older version does not know the lock (TASK-107).

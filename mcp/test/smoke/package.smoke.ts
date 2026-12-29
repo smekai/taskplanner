@@ -2,6 +2,7 @@ import * as fs from 'fs';
 import { createRequire } from 'module';
 import * as path from 'path';
 import { describe, expect, inject, it, onTestFinished } from 'vitest';
+import type * as coreLibrary from '../../../src/core/index.js';
 import { npmCommand } from './npm.js';
 import { PACKAGE, call, createBoard, resolveInstalled, startServer } from './server.js';
 
@@ -89,6 +90,8 @@ function declaredBin(): string | undefined {
   return manifest.bin?.[BIN];
 }
 
-function installedLibrary(): typeof import('../../../src/core/index.js') {
+type TaskPlannerLibrary = typeof coreLibrary;
+
+function installedLibrary(): TaskPlannerLibrary {
   return createRequire(__filename)(resolveInstalled(PACKAGE));
 }

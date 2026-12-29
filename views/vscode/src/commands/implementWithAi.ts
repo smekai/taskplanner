@@ -1,7 +1,7 @@
 import * as vscode from 'vscode';
 import { composeImplementationPrompt, startsWithPlanning } from '../ai/promptComposer.js';
 import { sendPrompt } from '../ai/sendPrompt.js';
-import { Project } from '../project/project.js';
+import type { Project } from '../project/project.js';
 import { currentAiTool } from './aiProvider.js';
 
 export function registerImplementWithAiCommand(
@@ -22,7 +22,7 @@ async function implementWithAi(
 ): Promise<void> {
   const found = taskStore.findTask(taskId);
   if (!found) {
-    vscode.window.showErrorMessage(`Task ${taskId} not found.`);
+    void vscode.window.showErrorMessage(`Task ${taskId} not found.`);
     return;
   }
   const { task, stateName } = found;

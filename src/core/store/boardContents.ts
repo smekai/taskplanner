@@ -1,8 +1,9 @@
-import { ParseIssue, BoardSegment, ParseResult } from '../model/parseResult.js';
-import { TaskState } from '../model/state.js';
-import { Task } from '../model/task.js';
-import { RUN_LOG_FILE, RunLog, withLoggedRuns } from '../parser/runLog.js';
-import { FileStore } from './fileStore.js';
+import type { ParseIssue, BoardSegment, ParseResult } from '../model/parseResult.js';
+import type { TaskState } from '../model/state.js';
+import type { Task } from '../model/task.js';
+import type { RunLog } from '../parser/runLog.js';
+import { RUN_LOG_FILE, withLoggedRuns } from '../parser/runLog.js';
+import type { FileStore } from './fileStore.js';
 
 export interface FoundTask {
   task: Task;
@@ -84,12 +85,17 @@ export class BoardContents {
     return withLoggedRuns(task, this.runLog);
   }
 
-  issues<K extends keyof FileIssues>(kind: K): ({ fileName: string } & Record<K, ParseIssue[]>)[] {
+  issues<K extends keyof FileIssues>(
+    kind: K,
+  ): Array<
+    { fileName: string; errors: ParseIssue[] } | { fileName: string; warnings: ParseIssue[] }
+  > {
     return [...this.issuesByFile]
       .filter(([, issues]) => issues[kind].length > 0)
-      .map(
-        ([fileName, issues]) =>
-          ({ fileName, [kind]: issues[kind] }) as { fileName: string } & Record<K, ParseIssue[]>,
+      .map(([fileName, issues]) =>
+        kind === 'errors'
+          ? { fileName, errors: issues[kind] }
+          : { fileName, warnings: issues[kind] },
       );
   }
 

@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DUE_CHECK_INTERVAL_MS, watchDueFlags } from '../src/views/webview/dueClock.js';
-import { Priority, Task } from '../../../src/core/model/task.js';
+import type { Task } from '../../../src/core/model/task.js';
+import { Priority } from '../../../src/core/model/task.js';
 
 const hourly: Task = {
   id: 'TASK-001',

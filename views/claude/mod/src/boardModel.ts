@@ -12,6 +12,7 @@ export const NEXT_STATE = STATE_NAMES.next;
 export const BACKLOG_STATE = STATE_NAMES.backlog;
 export const COMPLETED_STATES = COMPLETED_STATE_NAMES;
 export const BOARD_FILE_PATTERN = /^(.+\.md|config\.json)$/;
+export const MISSING_BOARD_TEXT = 'No .tasks/ board in this folder or above it.';
 
 const DEFAULT_TAB_ORDER = [IN_PROGRESS_STATE, NEXT_STATE, BACKLOG_STATE];
 const TASKPLANNER_WRITE_TOOL = /__taskplanner_(create|move|update|record_run)$/;
@@ -77,25 +78,15 @@ function stringField(record: Record<string, unknown>, key: string): string {
   return typeof value === 'string' ? value.trim() : '';
 }
 
-function tagsOf(task: Record<string, unknown>): string[] {
-  return Array.isArray(task.tags)
-    ? task.tags.filter((tag): tag is string => typeof tag === 'string')
-    : [];
-}
-
-function runsOf(task: Record<string, unknown>): string[] {
-  return Array.isArray(task.runs)
-    ? task.runs.filter((run): run is string => typeof run === 'string')
-    : [];
-}
-
 export function taskBody(task: Record<string, unknown>): string {
   const sections: string[] = [];
   const description = stringField(task, 'description');
   if (description) sections.push(description);
   const plan = stringField(task, 'plan');
   if (plan) sections.push(`### Plan\n\n${plan}`);
-  const runs = runsOf(task);
+  const runs = Array.isArray(task['runs'])
+    ? task['runs'].filter((run): run is string => typeof run === 'string')
+    : [];
   if (runs.length > 0) sections.push(`### Runs\n\n${runs.map((run) => `- ${run}`).join('\n')}`);
   return sections.join('\n\n');
 }
@@ -105,7 +96,9 @@ export function taskMarkdown(task: Record<string, unknown>): string {
     `**Priority:** ${stringField(task, 'priority')}`,
     `**State:** ${stringField(task, 'state')}`,
   ];
-  const tags = tagsOf(task);
+  const tags = Array.isArray(task['tags'])
+    ? task['tags'].filter((tag): tag is string => typeof tag === 'string')
+    : [];
   if (tags.length > 0) meta.push(`**Tags:** ${tags.join(', ')}`);
   for (const [key, label] of [
     ['epic', 'Epic'],
@@ -248,7 +241,7 @@ export function moveTargetForKey(board: BoardSnapshot, task: OpenTask, key: stri
 export function shouldRefreshAfterTool(tool: string, input: Record<string, unknown>): boolean {
   if (TASKPLANNER_WRITE_TOOL.test(tool)) return true;
   if (!FILE_EDIT_TOOLS.has(tool)) return false;
-  const target = input.file_path ?? input.notebook_path;
+  const target = input['file_path'] ?? input['notebook_path'];
   return typeof target === 'string' && TASKS_DIR_SEGMENT.test(target);
 }
 
@@ -303,13 +296,21 @@ export function startDraft(board: BoardSnapshot | null): TaskDraft {
   return { title: '', priority: DEFAULT_NEW_PRIORITY, state };
 }
 
+function taskIdIn(value: unknown): string | null {
+  if (!value || typeof value !== 'object') return null;
+  if (!('task' in value)) return null;
+  const task = value.task;
+  if (!task || typeof task !== 'object' || !('id' in task)) return null;
+  return typeof task.id === 'string' ? task.id : null;
+}
+
 export function createdTaskId(result: McpToolResult): string | null {
-  const structured = result.structuredContent as { task?: { id?: unknown } } | undefined;
-  if (typeof structured?.task?.id === 'string') return structured.task.id;
+  const structuredId = taskIdIn(result.structuredContent);
+  if (structuredId) return structuredId;
   const text = resultText(result);
   try {
-    const parsed = JSON.parse(text) as { task?: { id?: unknown } };
-    if (typeof parsed.task?.id === 'string') return parsed.task.id;
+    const parsedId = taskIdIn(JSON.parse(text));
+    if (parsedId) return parsedId;
   } catch {
     return TASK_ID_IN_TEXT.exec(text)?.[1] ?? null;
   }

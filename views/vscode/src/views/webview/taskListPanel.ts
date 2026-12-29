@@ -1,17 +1,19 @@
 import * as vscode from 'vscode';
-import { ConfigManager } from '../../../../../src/core/config/configManager.js';
-import { TaskListSortBy, groupTasks } from '../../../../../src/core/filter/taskFilter.js';
-import { GroupBy, TaskFilter } from '../../../../../src/core/model/messages.js';
-import { TaskStore } from '../../../../../src/core/store/taskStore.js';
+import type { ConfigManager } from '../../../../../src/core/config/configManager.js';
+import type { TaskListSortBy } from '../../../../../src/core/filter/taskFilter.js';
+import { groupTasks } from '../../../../../src/core/filter/taskFilter.js';
+import type { GroupBy, TaskFilter } from '../../../../../src/core/model/messages.js';
+import type { TaskStore } from '../../../../../src/core/store/taskStore.js';
 import { getGroupBy, getSortBy, setGroupBy, setSortBy } from '../../config/extensionConfig.js';
 import { watchDueFlags } from './dueClock.js';
 import { dispatchMessage, sharedHandlers } from './messageHandlers.js';
-import {
+import type {
   MessageHandlers,
   TaskDetailMessage,
   TaskDetailReply,
   TaskPanelMessage,
 } from './messages.js';
+import { errorMessage } from '../../../../../src/core/util/errors.js';
 import { ParseWarnings } from './parseWarnings.js';
 import { reportErrors } from './reportErrors.js';
 import { taskDetailHtml } from './taskDetailHtml.js';
@@ -80,7 +82,7 @@ export class TaskListViewProvider implements vscode.WebviewViewProvider {
   private release(): void {
     this.disposables.forEach((disposable) => disposable.dispose());
     this.disposables = [];
-    this.view = undefined;
+    delete this.view;
   }
 
   private messageHandlers(): MessageHandlers<TaskPanelMessage> {
@@ -118,7 +120,7 @@ export class TaskListViewProvider implements vscode.WebviewViewProvider {
       this.applyChanges(taskId, changes);
     } catch (error) {
       this.reply({ type: 'saveSettled', isSaved: false });
-      void this.offerToDiscard(taskId, (error as Error).message);
+      void this.offerToDiscard(taskId, errorMessage(error));
       return;
     }
     if (goBack) this.leaveTask();

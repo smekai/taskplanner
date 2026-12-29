@@ -1,34 +1,33 @@
-import { Task } from '../model/task.js';
-import { STATE_NAMES, TaskState, isCompletedStateName, placementRefusal } from '../model/state.js';
-import { TaskPlannerConfig } from '../model/config.js';
-import { ParseIssue } from '../model/parseResult.js';
-import { ConfigManager } from '../config/configManager.js';
-import { ArchiveResult } from './archive.js';
+import type { Task } from '../model/task.js';
+import type { TaskState } from '../model/state.js';
+import { STATE_NAMES, isCompletedStateName, placementRefusal } from '../model/state.js';
+import type { TaskPlannerConfig } from '../model/config.js';
+import type { ParseIssue } from '../model/parseResult.js';
+import type { ConfigManager } from '../config/configManager.js';
+import type { ArchiveResult } from './archive.js';
 import { archiveTasks, archiveWorkLog } from './boardArchive.js';
-import { BoardContents, FoundTask, StateTasks } from './boardContents.js';
+import type { FoundTask, StateTasks } from './boardContents.js';
+import { BoardContents } from './boardContents.js';
 import { withBoardLock } from './boardLock.js';
-import { BoardChangedError, FileStore, PartlyWrittenError } from './fileStore.js';
+import type { FileStore } from './fileStore.js';
+import { BoardChangedError, PartlyWrittenError } from './fileStore.js';
 import { highestUsedIdNumber, usedTaskIds } from './usedTaskIds.js';
 import { IdGenerator } from '../id/idGenerator.js';
 import { detectDuplicates, resolveConflict } from '../validation/duplicateDetector.js';
 import { sameTask } from '../parser/taskSerializer.js';
-import { RunEntry, hasMarkdownRuns, markdownRuns, withoutMarkdownRuns } from '../parser/runLog.js';
+import type { RunEntry } from '../parser/runLog.js';
+import { hasMarkdownRuns, markdownRuns, withoutMarkdownRuns } from '../parser/runLog.js';
 import { currentTimestamp } from '../util/time.js';
 
 export type TaskStoreListener = () => void;
 
 const CHANGE_ATTEMPTS = 3;
 
-type TaskUpdates = Partial<Omit<Task, 'id'>>;
+type TaskUpdates = { [K in keyof Omit<Task, 'id'>]?: Omit<Task, 'id'>[K] | undefined };
 
 interface LocatedTask {
   task: Task;
   state: TaskState;
-}
-
-function assertCanBeIn(stateName: string, task: { repeats?: string }): void {
-  const refusal = placementRefusal(task, stateName);
-  if (refusal) throw new Error(refusal);
 }
 
 export function isDeferredStateName(stateName: string): boolean {
@@ -44,25 +43,70 @@ function retryWhenChanged<T>(attempt: () => T, attemptsLeft = CHANGE_ATTEMPTS): 
   return retryWhenChanged(attempt, attemptsLeft - 1);
 }
 
-function isSameValue(a: unknown, b: unknown): boolean {
-  if (!Array.isArray(a) || !Array.isArray(b)) return a === b;
-  return a.length === b.length && a.every((item, index) => item === b[index]);
+const FIELD_READERS: Record<string, (task: Task) => unknown> = {
+  title: (task) => task.title,
+  description: (task) => task.description,
+  priority: (task) => task.priority,
+  tags: (task) => task.tags,
+  epic: (task) => task.epic,
+  assignee: (task) => task.assignee,
+  updatedAt: (task) => task.updatedAt,
+  waitingUntil: (task) => task.waitingUntil,
+  repeats: (task) => task.repeats,
+  lastRun: (task) => task.lastRun,
+  plan: (task) => task.plan,
+  runs: (task) => task.runs,
+  attributes: (task) => task.attributes,
+};
+
+function updatedOptional<T>(
+  present: boolean,
+  next: T | undefined,
+  current: T | undefined,
+): T | undefined {
+  return present ? next : current;
 }
 
-function hasChanges(task: Task, updates: TaskUpdates): boolean {
-  return Object.entries(updates).some(
-    ([field, value]) => !isSameValue(task[field as keyof Task], value),
+function taskWithUpdates(task: Task, updates: TaskUpdates, taskId: string, now: Date): Task {
+  const epic = updatedOptional('epic' in updates, updates.epic, task.epic);
+  const assignee = updatedOptional('assignee' in updates, updates.assignee, task.assignee);
+  const waitingUntil = updatedOptional(
+    'waitingUntil' in updates,
+    updates.waitingUntil,
+    task.waitingUntil,
   );
+  const repeats = updatedOptional('repeats' in updates, updates.repeats, task.repeats);
+  const lastRun = updatedOptional('lastRun' in updates, updates.lastRun, task.lastRun);
+  const plan = updatedOptional('plan' in updates, updates.plan, task.plan);
+  const runs = updatedOptional('runs' in updates, updates.runs, task.runs);
+  const attributes = updatedOptional('attributes' in updates, updates.attributes, task.attributes);
+  return {
+    id: taskId,
+    title: updates.title ?? task.title,
+    description: updates.description ?? task.description,
+    priority: updates.priority ?? task.priority,
+    tags: updates.tags ?? task.tags,
+    updatedAt: currentTimestamp(now),
+    ...presentFields({ epic, assignee, waitingUntil, repeats, lastRun, plan, runs, attributes }),
+  };
+}
+
+function presentFields(fields: Record<string, unknown>): Partial<Task> {
+  const present: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(fields)) {
+    if (value !== undefined) present[key] = value;
+  }
+  return present;
 }
 
 export class TaskStore {
-  private board: BoardContents;
-  private listeners: TaskStoreListener[] = [];
-  private idGenerator: IdGenerator;
+  private readonly board: BoardContents;
+  private readonly listeners: TaskStoreListener[] = [];
+  private readonly idGenerator: IdGenerator;
 
   constructor(
-    private configManager: ConfigManager,
-    private fileStore: FileStore,
+    private readonly configManager: ConfigManager,
+    private readonly fileStore: FileStore,
   ) {
     this.board = new BoardContents(fileStore);
     this.idGenerator = new IdGenerator(configManager);
@@ -146,11 +190,11 @@ export class TaskStore {
   }
 
   getWarnings(): { fileName: string; warnings: ParseIssue[] }[] {
-    return this.board.issues('warnings');
+    return this.board.issues('warnings').filter((entry) => 'warnings' in entry);
   }
 
   getErrors(): { fileName: string; errors: ParseIssue[] }[] {
-    return this.board.issues('errors');
+    return this.board.issues('errors').filter((entry) => 'errors' in entry);
   }
 
   getTasksByState(stateName: string): Task[] {
@@ -255,7 +299,8 @@ export class TaskStore {
     return this.change(() => {
       const state = this.findState(stateName);
       if (!state) throw new Error(`Unknown state: ${stateName}`);
-      assertCanBeIn(stateName, task);
+      const createdRefusal = placementRefusal(task, stateName);
+      if (createdRefusal) throw new Error(createdRefusal);
       this.loadForChange(state);
       this.configManager.reconcileNextId(this.getMaxTaskIdNumber() + 1);
       const newTask: Task = {
@@ -302,7 +347,8 @@ export class TaskStore {
   }
 
   private moveBetweenStates(from: LocatedTask, target: TaskState, targetIndex?: number): Task {
-    assertCanBeIn(target.name, from.task);
+    const moveRefusal = placementRefusal(from.task, target.name);
+    if (moveRefusal) throw new Error(moveRefusal);
     this.loadForChange(target);
     const moved: Task = { ...from.task, updatedAt: currentTimestamp() };
     const others = this.tasksWithout({ task: moved, state: target });
@@ -360,9 +406,18 @@ export class TaskStore {
     const found = this.locate(taskId);
     if (!found) return null;
     const { task, state } = found;
-    if (!hasChanges(task, updates)) return this.board.withRuns(task);
+    if (
+      !Object.entries(updates).some(([field, value]) => {
+        const current = FIELD_READERS[field]?.(task);
+        if (!Array.isArray(current) || !Array.isArray(value)) return current !== value;
+        return (
+          current.length !== value.length || current.some((item, index) => item !== value[index])
+        );
+      })
+    )
+      return this.board.withRuns(task);
 
-    const updated: Task = { ...task, ...updates, id: taskId, updatedAt: currentTimestamp(now) };
+    const updated = taskWithUpdates(task, updates, taskId, now);
     const tasks = this.board.tasksIn(state.name).map((t) => (t.id === taskId ? updated : t));
     this.commit({ state, tasks });
     return this.board.withRuns(updated);
@@ -386,16 +441,20 @@ export class TaskStore {
   }
 
   private moveMarkdownRunsToLog(): void {
-    const statesWithRuns = () =>
-      this.loadedStates().filter(({ name }) => this.board.tasksIn(name).some(hasMarkdownRuns));
-    if (statesWithRuns().length === 0) return;
+    if (
+      this.loadedStates().filter(({ name }) => this.board.tasksIn(name).some(hasMarkdownRuns))
+        .length === 0
+    )
+      return;
 
     try {
       this.change(() => {
-        const moves = statesWithRuns().map((state) => ({
-          state,
-          tasks: this.board.tasksIn(state.name),
-        }));
+        const moves = this.loadedStates()
+          .filter(({ name }) => this.board.tasksIn(name).some(hasMarkdownRuns))
+          .map((state) => ({
+            state,
+            tasks: this.board.tasksIn(state.name),
+          }));
         this.fileStore.runLog.addMissing(moves.flatMap(({ tasks }) => tasks.flatMap(markdownRuns)));
         this.write(
           moves.map(({ state, tasks }) => ({ state, tasks: tasks.map(withoutMarkdownRuns) })),

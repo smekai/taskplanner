@@ -1,14 +1,14 @@
 import * as vscode from 'vscode';
-import { ConfigManager } from '../../../../../src/core/config/configManager.js';
-import { TaskListSortBy } from '../../../../../src/core/filter/taskFilter.js';
+import type { ConfigManager } from '../../../../../src/core/config/configManager.js';
+import type { TaskListSortBy } from '../../../../../src/core/filter/taskFilter.js';
 import { COMPLETED_STATE_NAMES } from '../../../../../src/core/model/state.js';
-import { TaskStore } from '../../../../../src/core/store/taskStore.js';
+import type { TaskStore } from '../../../../../src/core/store/taskStore.js';
 import { buildBoardViewModel } from '../../../../../src/core/view/boardViewModel.js';
 import { getSortBy, setSortBy } from '../../config/extensionConfig.js';
 import { watchDueFlags } from './dueClock.js';
 import { kanbanHtml } from './kanbanHtml.js';
 import { dispatchMessage, sharedHandlers } from './messageHandlers.js';
-import { KanbanMessage, MessageHandlers } from './messages.js';
+import type { KanbanMessage, MessageHandlers } from './messages.js';
 import { ParseWarnings } from './parseWarnings.js';
 import { reportErrors } from './reportErrors.js';
 

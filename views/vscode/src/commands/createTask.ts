@@ -1,7 +1,8 @@
 import * as vscode from 'vscode';
 import { STATE_NAMES } from '../../../../src/core/model/state.js';
-import { Priority, Task, isPriority } from '../../../../src/core/model/task.js';
-import { Project } from '../project/project.js';
+import type { Task } from '../../../../src/core/model/task.js';
+import { Priority, isPriority } from '../../../../src/core/model/task.js';
+import type { Project } from '../project/project.js';
 
 type TaskAnswers = Pick<Task, 'title' | 'description' | 'priority' | 'tags' | 'assignee'>;
 
@@ -32,9 +33,9 @@ async function createTask(stateName: string, { taskStore }: Project): Promise<vo
   if (!answers) return;
   try {
     const task = taskStore.createTask(answers, stateName);
-    vscode.window.showInformationMessage(`Created ${task.id}: ${task.title}`);
+    void vscode.window.showInformationMessage(`Created ${task.id}: ${task.title}`);
   } catch (error) {
-    vscode.window.showErrorMessage(`Failed to create task: ${error}`);
+    void vscode.window.showErrorMessage(`Failed to create task: ${error}`);
   }
 }
 
@@ -60,7 +61,7 @@ async function askForTask(priorities: readonly string[]): Promise<TaskAnswers | 
       .split(',')
       .map((tag) => tag.trim())
       .filter(Boolean),
-    assignee: assignee || undefined,
+    ...(assignee ? { assignee } : {}),
   };
 }
 

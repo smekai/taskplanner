@@ -9,6 +9,11 @@
     "rootDir": ".",
     "strict": true,
     "noUncheckedIndexedAccess": true,
+    "noImplicitOverride": true,
+    "noFallthroughCasesInSwitch": true,
+    "noImplicitReturns": true,
+    "exactOptionalPropertyTypes": true,
+    "noPropertyAccessFromIndexSignature": true,
     "esModuleInterop": true,
     "skipLibCheck": true,
     "forceConsistentCasingInFileNames": true,
@@ -17,6 +22,13 @@
     "declarationMap": true,
     "sourceMap": true
   },
-  "include": ["src/**/*.ts", "views/vscode/src/**/*.ts", "mcp/src/**/*.ts", "mcp/test/**/*.ts"],
+  "include": [
+    "src/**/*.ts",
+    "views/vscode/src/**/*.ts",
+    "views/vscode/test/**/*.ts",
+    "mcp/src/**/*.ts",
+    "mcp/test/**/*.ts",
+    "test/**/*.ts"
+  ],
   "exclude": ["node_modules", "dist", "views/vscode/src/pages"]
 }

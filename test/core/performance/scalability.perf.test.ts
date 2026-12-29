@@ -7,8 +7,8 @@ import { openBoard } from '../../../src/core/store/openBoard.js';
 import { parseTasks } from '../../../src/core/parser/taskParser.js';
 import { serializeStateFile } from '../../../src/core/parser/taskSerializer.js';
 import { groupTasks, filterAndPaginate } from '../../../src/core/filter/taskFilter.js';
-import { Task } from '../../../src/core/model/task.js';
-import { TaskState } from '../../../src/core/model/state.js';
+import type { Task } from '../../../src/core/model/task.js';
+import type { TaskState } from '../../../src/core/model/state.js';
 import { Priority } from '../../../src/core/model/task.js';
 
 function buildStateMarkdown(stateName: string, taskCount: number): string {

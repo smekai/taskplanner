@@ -1,7 +1,7 @@
-import { ParseIssue } from '../../src/core/model/parseResult.js';
+import type { ParseIssue } from '../../src/core/model/parseResult.js';
 import { isDueWork } from '../../src/core/model/state.js';
-import { Task } from '../../src/core/model/task.js';
-import { TaskStore } from '../../src/core/store/taskStore.js';
+import type { Task } from '../../src/core/model/task.js';
+import type { TaskStore } from '../../src/core/store/taskStore.js';
 import { isWaiting } from '../../src/core/util/time.js';
 
 const RECENT_RUNS = 7;

@@ -2,7 +2,7 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import { matchesQuery } from '../../../src/core/filter/taskFilter.js';
 import { isDueWork } from '../../../src/core/model/state.js';
-import { Task } from '../../../src/core/model/task.js';
+import type { Task } from '../../../src/core/model/task.js';
 import {
   answer,
   boardIssues,

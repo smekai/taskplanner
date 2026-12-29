@@ -1,6 +1,7 @@
-import { TaskState } from '../model/state.js';
+import type { TaskState } from '../model/state.js';
 import { maxTaskIdNumber, taskIdsIn } from '../parser/taskParser.js';
-import { FileStore } from './fileStore.js';
+import { errorCode, errorMessage } from '../util/errors.js';
+import type { FileStore } from './fileStore.js';
 
 interface TaskFile {
   fileName: string;
@@ -24,10 +25,9 @@ function textForIds({ fileName, read }: TaskFile): string {
   try {
     return read();
   } catch (error) {
-    const { code, message } = error as NodeJS.ErrnoException;
-    if (code === 'EISDIR') return '';
+    if (errorCode(error) === 'EISDIR') return '';
     throw new Error(
-      `${fileName} could not be read (${message}), and an ID it uses must not be given out again. Nothing was changed; try again.`,
+      `${fileName} could not be read (${errorMessage(error)}), and an ID it uses must not be given out again. Nothing was changed; try again.`,
     );
   }
 }

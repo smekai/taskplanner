@@ -12,7 +12,7 @@ import { workspaceBoardOpener } from './workspaceBoard.js';
 
 const server = new McpServer({
   name: 'taskplanner',
-  version: '3.1.53',
+  version: '3.1.54',
 });
 
 const openBoard = workspaceBoardOpener(server);
@@ -32,7 +32,7 @@ async function main() {
   console.error('TaskPlanner MCP server running on stdio');
 }
 
-main().catch((e) => {
-  console.error('TaskPlanner MCP server failed to start:', e);
+main().catch((error: unknown) => {
+  console.error('TaskPlanner MCP server failed to start:', error);
   process.exit(1);
 });

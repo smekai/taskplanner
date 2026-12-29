@@ -1,18 +1,19 @@
-import { TaskState, DEFAULT_STATES } from '../model/state.js';
+import type { TaskState } from '../model/state.js';
+import { DEFAULT_STATES } from '../model/state.js';
 
 export type ConfigReport = (message: string) => void;
 
+function hasText(value: object, key: string): boolean {
+  if (!(key in value)) return false;
+  const text = Reflect.get(value, key);
+  if (typeof text !== 'string') return false;
+  return text.length > 0;
+}
+
 function isUsableState(value: unknown): value is TaskState {
   if (!value || typeof value !== 'object') return false;
-  const state = value as Partial<TaskState>;
-  return (
-    typeof state.name === 'string' &&
-    state.name.length > 0 &&
-    typeof state.fileName === 'string' &&
-    state.fileName.length > 0 &&
-    typeof state.order === 'number' &&
-    Number.isFinite(state.order)
-  );
+  if (!hasText(value, 'name') || !hasText(value, 'fileName')) return false;
+  return 'order' in value && typeof value.order === 'number' && Number.isFinite(value.order);
 }
 
 export function normalizeStates(value: unknown, report: ConfigReport): TaskState[] {
@@ -28,7 +29,10 @@ export function normalizeStates(value: unknown, report: ConfigReport): TaskState
       continue;
     }
 
-    const name = typeof entry === 'string' ? entry : (entry as Partial<TaskState>)?.name;
+    let name: unknown;
+    if (typeof entry === 'string') name = entry;
+    else if (!entry || typeof entry !== 'object' || !('name' in entry)) name = undefined;
+    else name = entry.name;
     const known = DEFAULT_STATES.find((s) => s.name === name);
     if (known) {
       report(`State "${known.name}" was malformed in config.json; restored from the defaults.`);

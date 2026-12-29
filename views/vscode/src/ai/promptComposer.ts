@@ -1,6 +1,6 @@
-import { Task } from '../../../../src/core/model/task.js';
+import type { Task } from '../../../../src/core/model/task.js';
 import { STATE_NAMES } from '../../../../src/core/model/state.js';
-import { TaskPlannerConfig } from '../../../../src/core/model/config.js';
+import type { TaskPlannerConfig } from '../../../../src/core/model/config.js';
 
 const CONVENTIONS =
   'Change the board with the TaskPlanner tools. Without them, follow the TaskPlanner section of AGENTS.md or CLAUDE.md.';

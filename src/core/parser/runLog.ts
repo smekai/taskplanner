@@ -33,17 +33,13 @@ function groupByTask(entries: readonly RunEntry[]): Map<string, RunEntry[]> {
   return log;
 }
 
-function runEntryOrNull(line: string): RunEntry | null {
-  const [, task, run] = line.match(LOG_LINE_RE) ?? [];
-  return task && run ? entryFromRunLine(task, run) : null;
-}
-
 export function parseRunLog(text: string): RunLogParse {
   const entries: RunEntry[] = [];
   const brokenLines: number[] = [];
   for (const [index, line] of withoutBom(text).split(/\r?\n/).entries()) {
     if (!line.trim() || line.startsWith('#')) continue;
-    const entry = runEntryOrNull(line);
+    const [, task, run] = line.match(LOG_LINE_RE) ?? [];
+    const entry = task && run ? entryFromRunLine(task, run) : null;
     if (entry) entries.push(entry);
     else brokenLines.push(index + 1);
   }
@@ -93,10 +89,6 @@ export function withoutMarkdownRuns(task: Task): Task {
   return stripped;
 }
 
-function timeOf(entry: RunEntry): number {
-  return parseTimestamp(entry.at)?.getTime() ?? 0;
-}
-
 export function runsMissingFrom(log: RunLog, entries: readonly RunEntry[]): RunEntry[] {
   return entries.filter(
     (entry) => !log.get(entry.task)?.some((logged) => runLineOf(logged) === runLineOf(entry)),
@@ -107,12 +99,13 @@ export function withLoggedRuns(task: Task, log: RunLog): Task {
   const logged = log.get(task.id);
   if (!logged) return task;
   const newestFirst = [...runsMissingFrom(log, markdownRuns(task)), ...logged]
-    .sort((a, b) => timeOf(a) - timeOf(b))
+    .sort((a, b) => (parseTimestamp(a.at)?.getTime() ?? 0) - (parseTimestamp(b.at)?.getTime() ?? 0))
     .slice(-MAX_RUNS)
     .reverse();
+  const lastRun = newestFirst.find((entry) => entry.at)?.at;
   return {
     ...task,
-    lastRun: newestFirst.find((entry) => entry.at)?.at,
+    ...(lastRun === undefined ? {} : { lastRun }),
     runs: newestFirst.map(runLineOf),
   };
 }

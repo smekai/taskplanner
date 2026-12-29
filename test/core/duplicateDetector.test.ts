@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { Priority, Task } from '../../src/core/model/task.js';
-import { TaskState } from '../../src/core/model/state.js';
+import type { Task } from '../../src/core/model/task.js';
+import { Priority } from '../../src/core/model/task.js';
+import type { TaskState } from '../../src/core/model/state.js';
 import { detectDuplicates, resolveConflict } from '../../src/core/validation/duplicateDetector.js';
+import { present } from '../present.js';
 
 function task(id: string, title: string, updatedAt?: string): Task {
   return {
@@ -10,7 +12,7 @@ function task(id: string, title: string, updatedAt?: string): Task {
     description: '',
     priority: Priority.P2,
     tags: [],
-    updatedAt,
+    ...(updatedAt === undefined ? {} : { updatedAt }),
   };
 }
 
@@ -39,8 +41,8 @@ describe('duplicateDetector', () => {
 
     const conflicts = detectDuplicates(tasksByState);
     expect(conflicts).toHaveLength(1);
-    expect(conflicts[0].taskId).toBe('TASK-001');
-    expect(conflicts[0].occurrences.map((o) => o.stateName)).toEqual(['Backlog', 'Next']);
+    expect(present(conflicts[0]).taskId).toBe('TASK-001');
+    expect(present(conflicts[0]).occurrences.map((o) => o.stateName)).toEqual(['Backlog', 'Next']);
   });
 
   it('detects duplicate IDs in the same state file', () => {
@@ -50,7 +52,7 @@ describe('duplicateDetector', () => {
 
     const conflicts = detectDuplicates(tasksByState);
     expect(conflicts).toHaveLength(1);
-    expect(conflicts[0].occurrences.map((o) => o.index)).toEqual([0, 1]);
+    expect(present(conflicts[0]).occurrences.map((o) => o.index)).toEqual([0, 1]);
   });
 
   it('resolveConflict keeps latest updatedAt', () => {
@@ -59,7 +61,7 @@ describe('duplicateDetector', () => {
       ['Next', [task('TASK-001', 'New', '2026-03-19 09:30')]],
     ]);
 
-    const conflict = detectDuplicates(tasksByState)[0];
+    const conflict = present(detectDuplicates(tasksByState)[0]);
     const resolution = resolveConflict(conflict, states);
 
     expect(resolution.keep.stateName).toBe('Next');
@@ -73,7 +75,7 @@ describe('duplicateDetector', () => {
       ['Backlog', [task('TASK-001', 'New', '2026-11-26T10:00:00Z')]],
     ]);
 
-    const resolution = resolveConflict(detectDuplicates(tasksByState)[0], states);
+    const resolution = resolveConflict(present(detectDuplicates(tasksByState)[0]), states);
 
     expect(resolution.keep.task.title).toBe('New');
   });
@@ -84,7 +86,7 @@ describe('duplicateDetector', () => {
       ['Backlog', [task('TASK-001', 'New', '2026-11-26T09:30:00Z')]],
     ]);
 
-    const resolution = resolveConflict(detectDuplicates(tasksByState)[0], states);
+    const resolution = resolveConflict(present(detectDuplicates(tasksByState)[0]), states);
 
     expect(resolution.keep.task.title).toBe('New');
   });
@@ -95,11 +97,11 @@ describe('duplicateDetector', () => {
       ['In Progress', [task('TASK-001', 'Progress')]],
     ]);
 
-    const conflict = detectDuplicates(tasksByState)[0];
+    const conflict = present(detectDuplicates(tasksByState)[0]);
     const resolution = resolveConflict(conflict, states);
 
     expect(resolution.keep.stateName).toBe('In Progress');
     expect(resolution.remove).toHaveLength(1);
-    expect(resolution.remove[0].stateName).toBe('Backlog');
+    expect(present(resolution.remove[0]).stateName).toBe('Backlog');
   });
 });

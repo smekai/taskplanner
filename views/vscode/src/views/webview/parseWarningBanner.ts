@@ -1,4 +1,4 @@
-import { ParseIssue } from '../../../../../src/core/model/parseResult.js';
+import type { ParseIssue } from '../../../../../src/core/model/parseResult.js';
 import { escapeAttr, escapeHtml } from './htmlEscape.js';
 
 export interface FileWarnings {

@@ -1,7 +1,7 @@
-import { ConfigManager } from '../config/configManager.js';
+import type { ConfigManager } from '../config/configManager.js';
 
 export class IdGenerator {
-  constructor(private configManager: ConfigManager) {}
+  constructor(private readonly configManager: ConfigManager) {}
 
   next(): string {
     return this.configManager.getNextId();

@@ -1,11 +1,11 @@
 import { spawnSync } from 'child_process';
 import * as fs from 'fs';
 import * as path from 'path';
+import type { RunEntry, RunLogParse } from '../parser/runLog.js';
+import { errorMessage } from '../util/errors.js';
 import {
   RUN_LOG_FILE,
   RUN_LOG_HEADING,
-  RunEntry,
-  RunLogParse,
   parseRunLog,
   runLogLines,
   runsMissingFrom,
@@ -16,11 +16,6 @@ const IGNORED_FOLDER_LINE = 'local/';
 const IGNORES_LOCAL_FOLDER_RE = /^\/?local(\/\*{0,2})?$/;
 const GIT_NOT_IGNORED_STATUS = 1;
 const GIT_TIMEOUT_MS = 5_000;
-
-function leadAfter(current: string): string {
-  if (current === '') return RUN_LOG_HEADING;
-  return current.endsWith('\n') ? '' : '\n';
-}
 
 export class RunLogFile {
   private readonly filePath: string;
@@ -33,7 +28,7 @@ export class RunLogFile {
     try {
       return parseRunLog(this.readText());
     } catch (error) {
-      const message = `The run history could not be read (${(error as Error).message}); recurring tasks show as never run.`;
+      const message = `The run history could not be read (${errorMessage(error)}); recurring tasks show as never run.`;
       return { log: new Map(), warnings: [{ line: 1, message }] };
     }
   }
@@ -71,7 +66,10 @@ export class RunLogFile {
     fs.mkdirSync(path.dirname(this.filePath), { recursive: true });
     this.keepOutOfGit();
     const current = this.readText();
-    fs.appendFileSync(this.filePath, `${leadAfter(current)}${runLogLines(entries)}`, 'utf-8');
+    let lead = '';
+    if (current === '') lead = RUN_LOG_HEADING;
+    else if (!current.endsWith('\n')) lead = '\n';
+    fs.appendFileSync(this.filePath, `${lead}${runLogLines(entries)}`, 'utf-8');
   }
 
   private readText(): string {

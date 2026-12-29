@@ -1,4 +1,4 @@
-import { Task } from '../model/task.js';
+import type { Task } from '../model/task.js';
 import { daysSince, parseTimestamp } from '../util/time.js';
 
 export interface ArchiveKind {

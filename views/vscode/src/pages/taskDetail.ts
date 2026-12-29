@@ -56,7 +56,7 @@ function startSelect(fieldId: string, onPick: (value: string) => void): void {
     byId<HTMLInputElement>(fieldId).value = value;
     const label = trigger.querySelector('.detail-select-label');
     if (label) label.textContent = value;
-    items.forEach((item) => item.classList.toggle('active', item.dataset.value === value));
+    items.forEach((item) => item.classList.toggle('active', item.dataset['value'] === value));
     onPick(value);
   };
 
@@ -67,7 +67,7 @@ function startSelect(fieldId: string, onPick: (value: string) => void): void {
     menu.classList.toggle('open', opens);
     trigger.setAttribute('aria-expanded', String(opens));
   });
-  items.forEach((item) => item.addEventListener('click', () => pick(item.dataset.value ?? '')));
+  items.forEach((item) => item.addEventListener('click', () => pick(item.dataset['value'] ?? '')));
 }
 
 startSharedParts();
@@ -89,7 +89,7 @@ byId('editorBtn').addEventListener('click', () =>
 byId('aiBtnTop').addEventListener('click', () => post({ type: 'implementWithAi', taskId }));
 
 window.addEventListener('message', ({ data }: MessageEvent<TaskDetailReply>) => {
-  if (data.type === 'saveSettled') form.settle(data.isSaved);
+  form.settle(data.isSaved);
 });
 
 keepViewState(view);

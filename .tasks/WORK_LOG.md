@@ -15,6 +15,13 @@ Top-level trace of completed work and key decisions. One entry per task moved to
 
 ---
 
+## TASK-114 — 2026-12-29
+**What:** Made the tree cheaper for an agent to read: truthful guides, typechecked tests, typed lint, parsing instead of casts, and checks for nano-functions and call depth.
+**Decisions:** Type predicates stayed, because inlining them loses narrowing. `register.ts` and `paneView.ts` keep named depth exceptions (9 and 6). Shared rules moved to `docs/AI_CODE_STANDARD.md`.
+**Outcome:** 749 tests, up from 744. Bundles grew: extension 155554→158301, MCP 249940→252588, Claude pane 69598→70887. Deferred: TASK-115, TASK-116, TASK-117, TASK-118.
+
+---
+
 ## TASK-113 — 2026-12-29
 **What:** Refactored the whole codebase: small functions, flat conditions, no duplication. 76 places were over the limits, none is now, and the limits are lint errors.
 **Decisions:** Done and Rejected are read like every other state, 3 ms more on a large board for one state less to think about. VS Code pages stay inlined, bundled from real files, so a redraw does not flicker and the CSP stays nonce-only. No DOM library for tests: rules moved out of the pages, and old and new pages were compared in a browser.

@@ -1,5 +1,21 @@
 # Done
 
+## TASK-114: Make the codebase cheaper for agents to read and harder to get wrong
+**Priority:** P1 | **Tags:** refactor, ci, docs
+**Updated:** 2026-12-29 19:49
+
+Truthful agent guides, type-checked tests, typed lint, parsing instead of casts, and limits on nano-functions and call-chain depth. Portable standard at the end so the same rules can be reused in other repos.
+
+### Plan
+
+- Agent guides now match the tree; lint fails if a named path is missing or the CLAUDE.md and AGENTS.md headers drift.
+- Tests are typechecked. Store, config and archive tests follow AAAAA.
+- ESLint 9 with typed rules. JSON is parsed at boundaries. Stricter tsc flags are on.
+- Nano-functions were inlined. Call depth is checked: 5 in a file, 10 across files as a warning. register.ts and paneView.ts keep named exceptions.
+- Shared rules are in docs/AI_CODE_STANDARD.md. Deferred work is TASK-115 through TASK-118.
+- Tests 749 (baseline 744). Bundles grew: extension 158301, MCP 252588, Claude pane 70887.
+
+---
 ## TASK-113: Refactor the whole codebase: small functions, flat conditions, no duplication
 **Priority:** P1 | **Tags:** refactor, core, ui | **Epic:** 3.2
 **Updated:** 2026-12-29 11:30

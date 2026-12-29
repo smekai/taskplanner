@@ -1,4 +1,5 @@
-import { TaskState, DEFAULT_STATES } from './state.js';
+import type { TaskState } from './state.js';
+import { DEFAULT_STATES } from './state.js';
 
 export const CONFIG_SCHEMA_VERSION = 4;
 

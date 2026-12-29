@@ -1,5 +1,5 @@
-import { Task } from '../model/task.js';
-import { TaskState } from '../model/state.js';
+import type { Task } from '../model/task.js';
+import type { TaskState } from '../model/state.js';
 import { parseTimestamp } from '../util/time.js';
 
 export interface DuplicateOccurrence {
@@ -32,16 +32,6 @@ function compareByUpdatedAt(a: DuplicateOccurrence, b: DuplicateOccurrence): num
     return -1;
   }
   return 0;
-}
-
-function compareByStateOrder(
-  a: DuplicateOccurrence,
-  b: DuplicateOccurrence,
-  stateOrder: Map<string, number>,
-): number {
-  const aOrder = stateOrder.get(a.stateName) ?? -1;
-  const bOrder = stateOrder.get(b.stateName) ?? -1;
-  return aOrder - bOrder;
 }
 
 export function detectDuplicates(tasksByState: Map<string, Task[]>): DuplicateConflict[] {
@@ -77,7 +67,7 @@ export function resolveConflict(
       return updatedDiff;
     }
 
-    const stateDiff = compareByStateOrder(a, b, stateOrder);
+    const stateDiff = (stateOrder.get(a.stateName) ?? -1) - (stateOrder.get(b.stateName) ?? -1);
     if (stateDiff !== 0) {
       return stateDiff;
     }

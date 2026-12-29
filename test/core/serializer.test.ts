@@ -1,6 +1,11 @@
 import { describe, it, expect } from 'vitest';
-import { sameTask, serializeTask, serializeStateFile } from '../../src/core/parser/taskSerializer.js';
-import { Task, Priority } from '../../src/core/model/task.js';
+import {
+  sameTask,
+  serializeTask,
+  serializeStateFile,
+} from '../../src/core/parser/taskSerializer.js';
+import type { Task } from '../../src/core/model/task.js';
+import { Priority } from '../../src/core/model/task.js';
 
 describe('serializeTask', () => {
   it('serializes a full task with metadata on one line', () => {

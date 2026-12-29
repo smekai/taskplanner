@@ -1,9 +1,11 @@
 import * as fs from 'fs';
 import * as path from 'path';
-import { CONFIG_SCHEMA_VERSION, TaskPlannerConfig, createDefaultConfig } from '../model/config.js';
+import type { TaskPlannerConfig } from '../model/config.js';
+import { CONFIG_SCHEMA_VERSION, createDefaultConfig } from '../model/config.js';
 import { RECURRING_STATE_NAME, STATE_NAMES } from '../model/state.js';
 import { writeFileAtomic } from '../store/atomicWrite.js';
 import { withBoardLock } from '../store/boardLock.js';
+import { errorMessage } from '../util/errors.js';
 import { withoutBom } from '../util/text.js';
 import { normalizeStates } from './configStates.js';
 
@@ -44,6 +46,31 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
+function isTaskPlannerConfig(value: unknown): value is TaskPlannerConfig {
+  if (!isRecord(value)) return false;
+  return hasConfigIdentity(value) && hasConfigFlags(value);
+}
+
+function hasConfigIdentity(value: Record<string, unknown>): boolean {
+  return (
+    typeof value['version'] === 'number' &&
+    typeof value['taskplannerVersion'] === 'string' &&
+    typeof value['idPrefix'] === 'string' &&
+    typeof value['nextId'] === 'number' &&
+    Array.isArray(value['states'])
+  );
+}
+
+function hasConfigFlags(value: Record<string, unknown>): boolean {
+  return (
+    Array.isArray(value['priorities']) &&
+    Array.isArray(value['tags']) &&
+    (value['insertPosition'] === 'top' || value['insertPosition'] === 'bottom') &&
+    typeof value['aiPlanRequired'] === 'boolean' &&
+    typeof value['readmeAttribution'] === 'boolean'
+  );
+}
+
 function validFields(parsed: Record<string, unknown>, report: Report): Record<string, unknown> {
   const defaults: Record<string, unknown> = { ...createDefaultConfig() };
   return Object.fromEntries(
@@ -59,11 +86,11 @@ function validFields(parsed: Record<string, unknown>, report: Report): Record<st
 
 export class ConfigManager {
   private config: TaskPlannerConfig;
-  private configPath: string;
+  private readonly configPath: string;
   private diagnostics: ConfigDiagnostic[] = [];
   private unreadableRaw: string | null = null;
 
-  constructor(private tasksDir: string) {
+  constructor(private readonly tasksDir: string) {
     this.configPath = path.join(tasksDir, 'config.json');
     this.config = createDefaultConfig();
   }
@@ -107,16 +134,17 @@ export class ConfigManager {
 
     const report: Report = (message) => this.diagnostics.push({ message });
     const parsed = this.parseConfigFile(report);
-    const isUnversioned = Object.keys(parsed).length > 0 && !isValidVersion(parsed.version);
-    return {
+    const isUnversioned = Object.keys(parsed).length > 0 && !isValidVersion(parsed['version']);
+    const config = {
       ...parsed,
       ...validFields(parsed, report),
       ...(isUnversioned ? { version: UNVERSIONED_SCHEMA_VERSION } : {}),
       states:
-        parsed.states === undefined
+        parsed['states'] === undefined
           ? createDefaultConfig().states
-          : normalizeStates(parsed.states, report),
-    } as TaskPlannerConfig;
+          : normalizeStates(parsed['states'], report),
+    };
+    return isTaskPlannerConfig(config) ? config : createDefaultConfig();
   }
 
   private parseConfigFile(report: Report): Record<string, unknown> {
@@ -126,7 +154,7 @@ export class ConfigManager {
       if (isRecord(value)) return value;
       report('config.json is not a JSON object; using defaults.');
     } catch (error) {
-      report(`config.json could not be parsed (${(error as Error).message}); using defaults.`);
+      report(`config.json could not be parsed (${errorMessage(error)}); using defaults.`);
     }
     this.unreadableRaw = raw;
     return {};
@@ -165,10 +193,11 @@ export class ConfigManager {
     if (this.config.version >= RECURRING_SCHEMA_VERSION) return false;
     const states = this.config.states;
     // WHY: Windows and macOS file systems ignore case, so recurring.md and RECURRING.md are one file.
-    const taken = (value: string, wanted: string) => value.toLowerCase() === wanted.toLowerCase();
     if (
       states.some(
-        (s) => taken(s.name, RECURRING_STATE_NAME) || taken(s.fileName, RECURRING_FILE_NAME),
+        (s) =>
+          s.name.toLowerCase() === RECURRING_STATE_NAME.toLowerCase() ||
+          s.fileName.toLowerCase() === RECURRING_FILE_NAME.toLowerCase(),
       )
     ) {
       return false;
@@ -179,9 +208,8 @@ export class ConfigManager {
   }
 
   private dropLegacySortBy(): boolean {
-    const legacy = this.config as TaskPlannerConfig & { sortBy?: unknown };
-    if (legacy.sortBy === undefined) return false;
-    delete legacy.sortBy;
+    if (!('sortBy' in this.config)) return false;
+    Reflect.deleteProperty(this.config, 'sortBy');
     return true;
   }
 

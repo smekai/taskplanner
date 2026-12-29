@@ -2,7 +2,7 @@ import * as vscode from 'vscode';
 import { getCursorPlanAndSubmitAfterOpen } from '../config/extensionConfig.js';
 import { copyToClipboard } from './clipboard.js';
 import { shouldAutomateCursorPlanMode } from './planMode.js';
-import { PromptRequest } from './promptRequest.js';
+import type { PromptRequest } from './promptRequest.js';
 
 const CHAT_OPEN_COMMAND = 'workbench.action.chat.open';
 const PLAN_COMMANDS = ['composerMode.plan', 'cursor.composer.plan'];
@@ -19,7 +19,7 @@ export async function sendToCursor(request: PromptRequest): Promise<void> {
   const isAutomated = shouldAutomateCursorPlanMode(isPlanFirst, getCursorPlanAndSubmitAfterOpen());
   if (await isSentToChat(request)) {
     if (isAutomated) await planAndSubmitAfter(200);
-    vscode.window.showInformationMessage('Prompt sent to Cursor chat — review if needed.');
+    void vscode.window.showInformationMessage('Prompt sent to Cursor chat — review if needed.');
     return;
   }
   if (await isPastedIntoAgentChat(prompt, isAutomated)) return;
@@ -32,7 +32,7 @@ async function isSentToChat({ context, prompt }: PromptRequest): Promise<boolean
     return true;
   } catch (error) {
     logChatFailure(context, error instanceof Error ? error.message : String(error));
-    vscode.window.showWarningMessage(
+    void vscode.window.showWarningMessage(
       'Cursor quick-open failed; using Agent Chat paste fallback. See output “TaskPlanner AI” for details.',
     );
     return false;
@@ -47,7 +47,7 @@ async function isPastedIntoAgentChat(prompt: string, isAutomated: boolean): Prom
     await delay(150);
     await vscode.commands.executeCommand('editor.action.clipboardPasteAction');
     if (isAutomated) await planAndSubmitAfter(100);
-    vscode.window.showInformationMessage(
+    void vscode.window.showInformationMessage(
       isAutomated
         ? 'Plan request sent to Cursor chat — review the plan before implementation.'
         : 'Prompt pasted into Cursor Agent Chat — review and submit.',

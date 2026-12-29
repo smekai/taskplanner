@@ -1,16 +1,9 @@
 import { App } from '@modelcontextprotocol/ext-apps';
-import {
-  TaskViewData,
-  TaskViewItem,
-  boardHtml,
-  errorBanner,
-  failedDrawer,
-  loadingDrawer,
-  taskDrawer,
-} from './boardHtml.js';
+import type { TaskViewData } from './boardHtml.js';
+import { boardHtml, errorBanner, failedDrawer, loadingDrawer, taskDrawer } from './boardHtml.js';
 import { collapsedAtFirst, onlyExisting, withToggled } from './collapsedStates.js';
+import type { BoardView } from './viewOptions.js';
 import {
-  BoardView,
   DEFAULT_VIEW,
   DUE_REFRESH_MS,
   hasSchedules,
@@ -22,9 +15,9 @@ import {
 } from './viewOptions.js';
 
 interface ToolResult {
-  content?: { type: string; text?: string }[];
-  isError?: boolean;
-  structuredContent?: Record<string, unknown>;
+  content?: { type: string; text?: string | undefined }[] | undefined;
+  isError?: boolean | undefined;
+  structuredContent?: Record<string, unknown> | undefined;
 }
 
 interface DraggedCard {
@@ -52,19 +45,19 @@ function textOf({ content = [] }: ToolResult): string {
 }
 
 function messageOf(error: unknown): string {
-  return (error as Error).message ?? String(error);
+  return error instanceof Error ? error.message : String(error);
 }
 
 function boardIn({ structuredContent }: ToolResult): TaskViewData | undefined {
-  return structuredContent?.board as TaskViewData | undefined;
+  const board = structuredContent?.['board'];
+  if (!board || typeof board !== 'object' || !('states' in board) || !Array.isArray(board.states)) {
+    return undefined;
+  }
+  return { states: board.states };
 }
 
 function rememberWorkspaceRoot(value: unknown): void {
   if (typeof value === 'string' && value.trim()) workspaceRoot = value;
-}
-
-function inWorkspace(args: Record<string, unknown>): Record<string, unknown> {
-  return workspaceRoot ? { ...args, workspace_root: workspaceRoot } : args;
 }
 
 function elements(selector: string): HTMLElement[] {
@@ -72,7 +65,7 @@ function elements(selector: string): HTMLElement[] {
 }
 
 function renderError(message: string): void {
-  root.dataset.state = 'error';
+  root.dataset['state'] = 'error';
   root.innerHTML = errorBanner(message);
 }
 
@@ -81,8 +74,8 @@ function renderBoard(data: TaskViewData): void {
   const names = data.states.map(({ name }) => name);
   collapsed = isNarrow && collapsed ? onlyExisting(collapsed, names) : collapsedAtFirst(names);
   currentData = data;
-  root.dataset.state = 'ready';
-  root.dataset.layout = isNarrow ? 'compact' : 'wide';
+  root.dataset['state'] = 'ready';
+  root.dataset['layout'] = isNarrow ? 'compact' : 'wide';
   const scrollLeft = root.querySelector('.board')?.scrollLeft ?? 0;
   root.innerHTML = boardHtml(data, { isNarrow, collapsed, showsEveryTask: showsEveryTask(view) });
   root.querySelector('.board')?.scrollTo({ left: scrollLeft });
@@ -101,7 +94,7 @@ function updateLayout(): boolean {
 
 function wireToggle(toggle: HTMLElement): void {
   toggle.addEventListener('click', () => {
-    collapsed = withToggled(collapsed ?? new Set(), toggle.dataset.toggleState ?? '');
+    collapsed = withToggled(collapsed ?? new Set(), toggle.dataset['toggleState'] ?? '');
     if (currentData) renderBoard(currentData);
   });
   toggle.addEventListener('keydown', (event) => {
@@ -143,15 +136,25 @@ function wireDropTarget(column: HTMLElement): void {
     event.preventDefault();
     column.classList.remove('drop-target');
     const dragged = event.dataTransfer?.getData(DRAG_TYPE);
-    if (dragged) void dropCard(JSON.parse(dragged) as DraggedCard, column.dataset.state ?? '');
+    const card = draggedCard(dragged);
+    if (card) void dropCard(card, column.dataset['state'] ?? '');
   });
 }
 
 function wireShowMore(button: HTMLElement): void {
   button.addEventListener('click', () => {
-    view = showMore(view, button.dataset.state ?? '');
+    view = showMore(view, button.dataset['state'] ?? '');
     void refreshBoard();
   });
+}
+
+function draggedCard(text: string | undefined): DraggedCard | undefined {
+  if (!text) return undefined;
+  const value: unknown = JSON.parse(text);
+  if (!value || typeof value !== 'object') return undefined;
+  if (!('taskId' in value) || !('fromState' in value)) return undefined;
+  if (typeof value.taskId !== 'string' || typeof value.fromState !== 'string') return undefined;
+  return { taskId: value.taskId, fromState: value.fromState };
 }
 
 async function dropCard({ taskId, fromState }: DraggedCard, targetState: string): Promise<void> {
@@ -165,7 +168,9 @@ async function requestMove(taskId: string, targetState: string): Promise<string 
   try {
     const result = await app.callServerTool({
       name: 'taskplanner_move',
-      arguments: inWorkspace({ task_id: taskId, target_state: targetState }),
+      arguments: workspaceRoot
+        ? { ...{ task_id: taskId, target_state: targetState }, workspace_root: workspaceRoot }
+        : { task_id: taskId, target_state: targetState },
     });
     return result.isError ? textOf(result) || `${taskId} was not moved.` : null;
   } catch (error) {
@@ -192,7 +197,7 @@ async function loadBoard(): Promise<() => void> {
 }
 
 function showBoardResult(result: ToolResult): void {
-  rememberWorkspaceRoot(result.structuredContent?.workspaceRoot);
+  rememberWorkspaceRoot(result.structuredContent?.['workspaceRoot']);
   if (result.isError) {
     renderError(`Could not load board: ${textOf(result) || 'unknown error'}`);
     return;
@@ -205,12 +210,9 @@ function showBoardResult(result: ToolResult): void {
 async function openDrawer(taskId: string): Promise<void> {
   drawer.hidden = false;
   drawer.setAttribute('aria-hidden', 'false');
-  fillDrawer(loadingDrawer());
-  fillDrawer(await loadDrawer(taskId));
-}
-
-function fillDrawer(html: string): void {
-  drawer.innerHTML = html;
+  drawer.innerHTML = loadingDrawer();
+  drawer.querySelector('.drawer-close')?.addEventListener('click', closeDrawer);
+  drawer.innerHTML = await loadDrawer(taskId);
   drawer.querySelector('.drawer-close')?.addEventListener('click', closeDrawer);
 }
 
@@ -218,9 +220,15 @@ async function loadDrawer(taskId: string): Promise<string> {
   try {
     const result = await app.callServerTool({
       name: 'taskplanner_get',
-      arguments: inWorkspace({ task_id: taskId }),
+      arguments: workspaceRoot
+        ? { ...{ task_id: taskId }, workspace_root: workspaceRoot }
+        : { task_id: taskId },
     });
-    return taskDrawer(taskId, findShownTask(taskId), textOf(result));
+    return taskDrawer(
+      taskId,
+      currentData?.states.flatMap(({ tasks }) => tasks).find(({ id }) => id === taskId),
+      textOf(result),
+    );
   } catch (error) {
     return failedDrawer(`Could not load task: ${messageOf(error)}`);
   }
@@ -232,10 +240,6 @@ function closeDrawer(): void {
   drawer.innerHTML = '';
 }
 
-function findShownTask(taskId: string): TaskViewItem | undefined {
-  return currentData?.states.flatMap(({ tasks }) => tasks).find(({ id }) => id === taskId);
-}
-
 document.addEventListener('keydown', (event) => {
   if (event.key === 'Escape' && !drawer.hidden) closeDrawer();
 });
@@ -245,12 +249,12 @@ window.addEventListener('resize', () => {
 });
 
 app.addEventListener('toolinput', (params) => {
-  rememberWorkspaceRoot(params.arguments?.workspace_root);
+  rememberWorkspaceRoot(params.arguments?.['workspace_root']);
   view = viewFromToolInput(params.arguments);
 });
 
 app.addEventListener('toolresult', (params) => {
-  rememberWorkspaceRoot(params.structuredContent?.workspaceRoot);
+  rememberWorkspaceRoot(params.structuredContent?.['workspaceRoot']);
   const board = boardIn(params as ToolResult);
   if (!board) {
     void refreshBoard();

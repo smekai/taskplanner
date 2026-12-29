@@ -20,28 +20,36 @@ export function parseTimestamp(value: string | undefined): Date | null {
   if (zoned) return parseZonedIso(zoned);
   const match = TIMESTAMP_RE.exec(text);
   if (!match) return null;
-  const [year = 0, month = 0, day = 0, hour = 0, minute = 0] = match
-    .slice(1)
-    .map((part) => Number(part ?? 0));
-  return utcDate([year, month, day, hour, minute, 0]);
+  const captures: Array<string | undefined> = match.slice(1);
+  const parts = captures.map((part) => Number(part ?? 0));
+  return utcDate([
+    captureAt(parts, 0),
+    captureAt(parts, 1),
+    captureAt(parts, 2),
+    captureAt(parts, 3),
+    captureAt(parts, 4),
+    0,
+  ]);
+}
+
+function captureAt(parts: number[], index: number): number {
+  return parts[index] ?? 0;
 }
 
 function parseZonedIso(match: RegExpExecArray): Date | null {
-  const [
-    year = 0,
-    month = 0,
-    day = 0,
-    hour = 0,
-    minute = 0,
-    second = 0,
-    ,
-    offsetHours = 0,
-    offsetMinutes = 0,
-  ] = match.slice(1).map((part) => Number(part ?? 0));
-  const wallClock = utcDate([year, month, day, hour, minute, second]);
+  const captures: Array<string | undefined> = match.slice(1);
+  const parts = captures.map((part) => Number(part ?? 0));
+  const wallClock = utcDate([
+    captureAt(parts, 0),
+    captureAt(parts, 1),
+    captureAt(parts, 2),
+    captureAt(parts, 3),
+    captureAt(parts, 4),
+    captureAt(parts, 5),
+  ]);
   if (!wallClock) return null;
   const offsetSign = match[7] === '-' ? -1 : 1;
-  const offset = offsetSign * (offsetHours * 60 + offsetMinutes);
+  const offset = offsetSign * (captureAt(parts, 7) * 60 + captureAt(parts, 8));
   return new Date(wallClock.getTime() - offset * MS_PER_MINUTE);
 }
 

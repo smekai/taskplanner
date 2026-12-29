@@ -1,6 +1,8 @@
 import type { TaskState } from '../../../../src/core/model/state.js';
-import { BoardSnapshot, TaskDetail, TaskDraft, pickTab, startDraft } from './boardModel.js';
-import { IndexedTask, buildBoard, findTask, taskDetailOf } from './boardReader.js';
+import type { BoardSnapshot, TaskDetail, TaskDraft } from './boardModel.js';
+import { pickTab, startDraft } from './boardModel.js';
+import type { IndexedTask } from './boardReader.js';
+import { buildBoard, findTask, taskDetailOf } from './boardReader.js';
 
 export interface BoardInput {
   states: TaskState[];
@@ -71,24 +73,25 @@ export const INITIAL_STATE: PaneState = {
   setUp: { folder: null, isDismissed: false, isConfirmingDismiss: false, failure: null },
 };
 
-function withoutBoard(state: PaneState): PaneState {
-  return { ...state, ...NO_BOARD, detail: null, awaitedDetail: null };
-}
-
 export function boardLocated(
   state: PaneState,
   boardRoot: string | null,
   searchedFrom: string,
 ): PaneState {
   const isSameBoard = boardRoot === state.boardRoot;
-  const kept = isSameBoard ? state : { ...withoutBoard(state), shownWhole: new Set<string>() };
+  const kept = isSameBoard
+    ? state
+    : {
+        ...{ ...state, ...NO_BOARD, detail: null, awaitedDetail: null },
+        shownWhole: new Set<string>(),
+      };
   return { ...kept, boardRoot, searchedFrom };
 }
 
 export function boardMissing(state: PaneState, folder: string, isDismissed: boolean): PaneState {
   const isSameFolder = folder === state.setUp.folder;
   return {
-    ...withoutBoard(state),
+    ...{ ...state, ...NO_BOARD, detail: null, awaitedDetail: null },
     isMissingBoard: true,
     setUp: isSameFolder ? state.setUp : { ...INITIAL_STATE.setUp, folder, isDismissed },
   };
