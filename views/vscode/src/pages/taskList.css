@@ -1,0 +1,121 @@
+body {
+  padding: 8px;
+}
+.filter-search-row {
+  width: 100%;
+}
+.filter-search-row #queryFilter {
+  width: 100%;
+}
+.filter-controls {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.filter-bar {
+  margin-bottom: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.group-section {
+  margin-bottom: 8px;
+}
+.group-header {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  padding: 4px 6px;
+  border-radius: 4px;
+  user-select: none;
+}
+.group-header:hover {
+  background: var(--card-hover);
+}
+.group-header h2 {
+  font-size: 0.95em;
+  margin: 0;
+}
+.group-chevron {
+  font-size: 0.7em;
+  transition: transform 0.15s;
+  color: var(--muted-fg);
+}
+.group-chevron.collapsed {
+  transform: rotate(-90deg);
+}
+.group-tasks {
+  margin-top: 2px;
+}
+.group-tasks.hidden {
+  display: none;
+}
+[data-state-name].group-tasks {
+  border: 2px solid transparent;
+  border-radius: 4px;
+  padding: 2px;
+  transition: border-color 0.15s;
+  min-height: 4px;
+}
+[data-state-name].group-tasks.drag-over {
+  border-color: var(--accent);
+  border-style: dashed;
+}
+.group-header.group-header-dnd[data-state-name] {
+  border: 2px solid transparent;
+  border-radius: 4px;
+  transition: border-color 0.15s;
+}
+.group-header.group-header-dnd[data-state-name].drag-over {
+  border-color: var(--accent);
+  border-style: dashed;
+}
+.drop-indicator {
+  height: 2px;
+  background: var(--accent);
+  border-radius: 1px;
+  margin: 0;
+  pointer-events: none;
+}
+.task-card[draggable='true'] {
+  cursor: grab;
+}
+.task-card.dragging {
+  opacity: 0.4;
+}
+.task-card {
+  position: relative;
+  padding: 6px 8px;
+  margin-bottom: 4px;
+  gap: 6px;
+  cursor: pointer;
+}
+.task-card:hover .card-ai-btn {
+  display: inline-flex;
+}
+.task-content {
+  min-width: 0;
+  flex: 1;
+}
+.task-header {
+  gap: 4px;
+}
+.task-id {
+  font-size: 0.8em;
+}
+.task-title {
+  font-size: 0.9em;
+}
+.task-meta {
+  display: flex;
+  gap: 6px;
+  margin-top: 2px;
+  font-size: 0.75em;
+  color: var(--muted-fg);
+}
+.task-meta-item {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}

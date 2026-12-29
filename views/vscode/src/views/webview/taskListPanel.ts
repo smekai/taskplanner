@@ -7,7 +7,7 @@ import { isValidCron } from '../../../../../src/core/util/cron.js';
 import { TaskFilter } from '../../../../../src/core/model/messages.js';
 import { watchDueFlags } from './dueClock.js';
 import { reportErrors } from './reportErrors.js';
-import { FormValues } from './taskForm.js';
+import { FormValues } from './messages.js';
 import { openTaskFileAtLine } from './openTaskFile.js';
 import { parseWarningBanner } from './parseWarningBanner.js';
 import { taskDetailHtml } from './taskDetailHtml.js';

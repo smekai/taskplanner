@@ -1,11 +1,10 @@
-export type FormValues = Record<string, string | undefined>;
+import type { FormValues } from '../views/webview/messages.js';
 
 export interface TaskForm {
   save: (goBack?: boolean) => void;
   settle: (isSaved: boolean) => void;
 }
 
-// WHY: the page gets this function as text (toString), so it must not use anything from outside its own body.
 export function createTaskForm(
   saved: FormValues,
   read: () => FormValues,

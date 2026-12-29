@@ -6,7 +6,8 @@ import { openBoard, OpenedBoard } from '../../../src/core/store/openBoard.js';
 import { Priority } from '../../../src/core/model/task.js';
 import { KanbanPanel } from '../src/views/webview/kanbanPanel.js';
 import { TaskListViewProvider } from '../src/views/webview/taskListPanel.js';
-import { FormValues, createTaskForm } from '../src/views/webview/taskForm.js';
+import type { FormValues } from '../src/views/webview/messages.js';
+import { createTaskForm } from '../src/pages/taskForm.js';
 
 type Handler = (message: object) => void;
 
