@@ -40,6 +40,23 @@ const FIELDS: Record<string, (value: unknown) => boolean> = {
   archiveDoneAfterDays: (v) => typeof v === 'number' && Number.isFinite(v) && v >= 0,
 };
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function validFields(parsed: Record<string, unknown>, report: Report): Record<string, unknown> {
+  const defaults: Record<string, unknown> = { ...createDefaultConfig() };
+  return Object.fromEntries(
+    Object.entries(FIELDS).map(([key, isValid]) => {
+      if (key in parsed && isValid(parsed[key])) return [key, parsed[key]];
+      if (key in parsed) {
+        report(`"${key}" in config.json is not valid; using ${JSON.stringify(defaults[key])}.`);
+      }
+      return [key, defaults[key]];
+    }),
+  );
+}
+
 export class ConfigManager {
   private config: TaskPlannerConfig;
   private configPath: string;
@@ -89,41 +106,30 @@ export class ConfigManager {
     if (!fs.existsSync(this.configPath)) return createDefaultConfig();
 
     const report: Report = (message) => this.diagnostics.push({ message });
-    let parsed: Record<string, unknown> = {};
+    const parsed = this.parseConfigFile(report);
+    const isUnversioned = Object.keys(parsed).length > 0 && !isValidVersion(parsed.version);
+    return {
+      ...parsed,
+      ...validFields(parsed, report),
+      ...(isUnversioned ? { version: UNVERSIONED_SCHEMA_VERSION } : {}),
+      states:
+        parsed.states === undefined
+          ? createDefaultConfig().states
+          : normalizeStates(parsed.states, report),
+    } as TaskPlannerConfig;
+  }
+
+  private parseConfigFile(report: Report): Record<string, unknown> {
+    const raw = fs.readFileSync(this.configPath, 'utf-8');
     try {
-      const raw = fs.readFileSync(this.configPath, 'utf-8');
       const value: unknown = JSON.parse(withoutBom(raw));
-      if (!value || typeof value !== 'object' || Array.isArray(value)) {
-        this.unreadableRaw = raw;
-        report('config.json is not a JSON object; using defaults.');
-      } else {
-        parsed = value as Record<string, unknown>;
-      }
+      if (isRecord(value)) return value;
+      report('config.json is not a JSON object; using defaults.');
     } catch (error) {
-      this.unreadableRaw = fs.readFileSync(this.configPath, 'utf-8');
       report(`config.json could not be parsed (${(error as Error).message}); using defaults.`);
     }
-
-    const defaults = createDefaultConfig() as unknown as Record<string, unknown>;
-    const merged: Record<string, unknown> = { ...parsed };
-
-    for (const [key, isValid] of Object.entries(FIELDS)) {
-      if (!(key in parsed)) {
-        merged[key] = defaults[key];
-      } else if (isValid(parsed[key])) {
-        merged[key] = parsed[key];
-      } else {
-        report(`"${key}" in config.json is not valid; using ${JSON.stringify(defaults[key])}.`);
-        merged[key] = defaults[key];
-      }
-    }
-    const readableButUnversioned =
-      Object.keys(parsed).length > 0 && !isValidVersion(parsed.version);
-    if (readableButUnversioned) merged.version = UNVERSIONED_SCHEMA_VERSION;
-    merged.states =
-      parsed.states !== undefined ? normalizeStates(parsed.states, report) : defaults.states;
-
-    return merged as unknown as TaskPlannerConfig;
+    this.unreadableRaw = raw;
+    return {};
   }
 
   private quarantineUnreadable(): boolean {

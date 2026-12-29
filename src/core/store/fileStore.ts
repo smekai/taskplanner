@@ -71,15 +71,17 @@ export class FileStore {
 
   commitWrites(writes: PreparedWrite[]): void {
     for (const { filePath, original } of writes) assertStillHolds(filePath, original);
-    let hasLandedWrite = false;
-    for (const write of writes.filter(({ isUnchanged }) => !isUnchanged)) {
-      try {
-        this.replaceFile(write);
-      } catch (error) {
-        if (!hasLandedWrite || !(error instanceof BoardChangedError)) throw error;
-        throw new PartlyWrittenError(path.basename(write.filePath));
-      }
-      hasLandedWrite = true;
+    const [first, ...later] = writes.filter(({ isUnchanged }) => !isUnchanged);
+    if (first) this.replaceFile(first);
+    for (const write of later) this.replaceLaterFile(write);
+  }
+
+  private replaceLaterFile(write: PreparedWrite): void {
+    try {
+      this.replaceFile(write);
+    } catch (error) {
+      const isEdited = error instanceof BoardChangedError;
+      throw isEdited ? new PartlyWrittenError(path.basename(write.filePath)) : error;
     }
   }
 

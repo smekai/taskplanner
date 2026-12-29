@@ -142,24 +142,8 @@ export class KanbanPanel {
     const data = buildBoardViewModel(this.taskStore, this.configManager, {
       searchQuery: this.searchQuery,
       sortBy: this.sortBy,
+      shownWhole: this.showAllForState,
     });
-
-    if (this.showAllForState.size > 0) {
-      const unlimitedData = buildBoardViewModel(this.taskStore, this.configManager, {
-        searchQuery: this.searchQuery,
-        sortBy: this.sortBy,
-        limit: null,
-      });
-      for (const state of data.states) {
-        if (this.showAllForState.has(state.name)) {
-          const full = unlimitedData.states.find((s) => s.name === state.name);
-          if (full) {
-            state.tasks = full.tasks;
-            state.hasMore = false;
-          }
-        }
-      }
-    }
 
     this.panel.webview.html = kanbanHtml({
       webview: this.panel.webview,

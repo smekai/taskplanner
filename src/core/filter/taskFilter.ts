@@ -5,19 +5,11 @@ import {
   TaskFilter,
   TaskViewData,
   TaskViewItem,
-  StateViewData,
   GroupViewData,
   GroupBy,
 } from '../model/messages.js';
 
 const DEFAULT_LIMIT = 50;
-
-function applyLimit<T>(items: T[], limit: number | null): { sliced: T[]; hasMore: boolean } {
-  if (limit === null) {
-    return { sliced: items, hasMore: false };
-  }
-  return { sliced: items.slice(0, limit), hasMore: items.length > limit };
-}
 
 function taskToViewItem(task: Task, stateName: string, now: Date): TaskViewItem {
   return {
@@ -46,11 +38,11 @@ export function matchesQuery(task: Task, query: string): boolean {
   );
 }
 
-function matchesTag(task: Task, tag: string): boolean {
-  return task.tags.includes(tag);
-}
-
 const PRIORITY_ORDER: Record<string, number> = { P0: 0, P1: 1, P2: 2, P3: 3, P4: 4 };
+
+function priorityRank({ priority }: Task): number {
+  return PRIORITY_ORDER[priority] ?? 9;
+}
 
 function compareById(a: Task, b: Task): number {
   return a.id.localeCompare(b.id);
@@ -58,35 +50,62 @@ function compareById(a: Task, b: Task): number {
 
 export type TaskListSortBy = 'priority' | 'name' | 'id' | 'file';
 
+const COMPARE_BY: Record<TaskListSortBy, (a: Task, b: Task) => number> = {
+  priority: (a, b) => priorityRank(a) - priorityRank(b) || compareById(a, b),
+  name: (a, b) => a.title.localeCompare(b.title) || compareById(a, b),
+  id: compareById,
+  file: () => 0,
+};
+
 export function sortTasks(tasks: Task[], sortBy: TaskListSortBy): Task[] {
-  if (sortBy === 'file') {
-    return [...tasks];
-  }
-  const sorted = [...tasks];
-  sorted.sort((a, b) => {
-    switch (sortBy) {
-      case 'priority': {
-        const diff = (PRIORITY_ORDER[a.priority] ?? 9) - (PRIORITY_ORDER[b.priority] ?? 9);
-        return diff !== 0 ? diff : compareById(a, b);
-      }
-      case 'name': {
-        const diff = a.title.localeCompare(b.title);
-        return diff !== 0 ? diff : compareById(a, b);
-      }
-      case 'id':
-        return compareById(a, b);
-      default:
-        return 0;
-    }
-  });
-  return sorted;
+  return [...tasks].sort(COMPARE_BY[sortBy]);
 }
 
 export interface TaskViewOptions {
   filter?: TaskFilter;
   limit?: number | null;
+  shownWhole?: ReadonlySet<string>;
   sortBy?: TaskListSortBy;
   now?: Date;
+}
+
+interface StateEntry {
+  task: Task;
+  stateName: string;
+}
+
+interface TaskPage {
+  tasks: TaskViewItem[];
+  totalCount: number;
+  hasMore: boolean;
+}
+
+function pageOf(name: string, entries: StateEntry[], options: TaskViewOptions): TaskPage {
+  const { shownWhole, sortBy = 'priority', now = new Date() } = options;
+  const limit = shownWhole?.has(name) ? null : options.limit;
+  const compare = COMPARE_BY[sortBy];
+  const sorted = [...entries].sort((a, b) => compare(a.task, b.task));
+  const shown = limit === null ? sorted : sorted.slice(0, limit ?? DEFAULT_LIMIT);
+  return {
+    tasks: shown.map(({ task, stateName }) => taskToViewItem(task, stateName, now)),
+    totalCount: sorted.length,
+    hasMore: shown.length < sorted.length,
+  };
+}
+
+function statesIn(states: TaskState[], filter: TaskFilter | undefined): TaskState[] {
+  return states.filter((state) => !filter?.status || filter.status === state.name);
+}
+
+function entriesIn(
+  tasksByState: Map<string, Task[]>,
+  { name }: TaskState,
+  { query, tag }: TaskFilter = {},
+): StateEntry[] {
+  return (tasksByState.get(name) ?? [])
+    .filter((task) => !query || matchesQuery(task, query))
+    .filter((task) => !tag || task.tags.includes(tag))
+    .map((task) => ({ task, stateName: name }));
 }
 
 export function filterAndPaginate(
@@ -94,37 +113,14 @@ export function filterAndPaginate(
   states: TaskState[],
   options: TaskViewOptions = {},
 ): TaskViewData {
-  const { filter, limit = DEFAULT_LIMIT, sortBy = 'priority', now = new Date() } = options;
-  const result: StateViewData[] = [];
-
-  for (const state of states) {
-    if (filter?.status && filter.status !== state.name) {
-      continue;
-    }
-
-    let tasks = tasksByState.get(state.name) ?? [];
-
-    if (filter?.query) {
-      tasks = tasks.filter((t) => matchesQuery(t, filter.query!));
-    }
-
-    if (filter?.tag) {
-      tasks = tasks.filter((t) => matchesTag(t, filter.tag!));
-    }
-
-    tasks = sortTasks(tasks, sortBy);
-
-    const { sliced, hasMore } = applyLimit(tasks, limit);
-
-    result.push({
+  const { filter } = options;
+  return {
+    states: statesIn(states, filter).map((state) => ({
       name: state.name,
-      tasks: sliced.map((task) => taskToViewItem(task, state.name, now)),
-      totalCount: tasks.length,
-      hasMore,
-    });
-  }
-
-  return { states: result, filter };
+      ...pageOf(state.name, entriesIn(tasksByState, state, filter), options),
+    })),
+    filter,
+  };
 }
 
 const COLLAPSED_STATES = new Set<string>([
@@ -133,99 +129,30 @@ const COLLAPSED_STATES = new Set<string>([
   STATE_NAMES.rejected,
 ]);
 
-interface StateEntry {
-  task: Task;
-  stateName: string;
+const GROUP_KEY: Record<Exclude<GroupBy, 'status'>, (task: Task) => string> = {
+  assignee: (task) => task.assignee || 'Unassigned',
+  epic: (task) => task.epic || 'No epic',
+  date: (task) => task.updatedAt?.slice(0, 10) || 'No date',
+  none: () => 'All Tasks',
+};
+
+function byLabel(a: [string, unknown], b: [string, unknown]): number {
+  if (a[0] === b[0]) return 0;
+  return a[0] < b[0] ? -1 : 1;
 }
 
-function entriesFor(
-  tasksByState: Map<string, Task[]>,
-  states: TaskState[],
-  filter: TaskFilter | undefined,
-): StateEntry[] {
-  const query = filter?.query;
-  const tag = filter?.tag;
-  return states
-    .filter((state) => !filter?.status || filter.status === state.name)
-    .flatMap((state) =>
-      (tasksByState.get(state.name) ?? []).map((task) => ({ task, stateName: state.name })),
-    )
-    .filter(({ task }) => !query || matchesQuery(task, query))
-    .filter(({ task }) => !tag || matchesTag(task, tag));
-}
-
-function groupKey(entry: StateEntry, groupBy: GroupBy): string {
-  switch (groupBy) {
-    case 'status':
-      return entry.stateName;
-    case 'assignee':
-      return entry.task.assignee || 'Unassigned';
-    case 'epic':
-      return entry.task.epic || 'No epic';
-    case 'date':
-      return entry.task.updatedAt?.slice(0, 10) || 'No date';
-    case 'none':
-      return 'All Tasks';
-    default: {
-      const unhandled: never = groupBy;
-      return unhandled;
-    }
+function groupEntries(
+  entries: StateEntry[],
+  keyOf: (task: Task) => string,
+): [string, StateEntry[]][] {
+  const groups = new Map<string, StateEntry[]>();
+  for (const entry of entries) {
+    const key = keyOf(entry.task);
+    const group = groups.get(key);
+    if (group) group.push(entry);
+    else groups.set(key, [entry]);
   }
-}
-
-interface GroupOptions {
-  filter?: TaskFilter;
-  limit: number | null;
-  sortBy: TaskListSortBy;
-  now: Date;
-}
-
-function groupsByStatus(
-  groups: Map<string, StateEntry[]>,
-  states: TaskState[],
-  options: GroupOptions,
-): GroupViewData[] {
-  const { filter, limit, sortBy, now } = options;
-  return states
-    .filter((state) => !filter?.status || filter.status === state.name)
-    .map((state) => {
-      const sorted = sortTasks(
-        (groups.get(state.name) ?? []).map((entry) => entry.task),
-        sortBy,
-      );
-      const { sliced, hasMore } = applyLimit(sorted, limit);
-      return {
-        label: state.name,
-        tasks: sliced.map((task) => taskToViewItem(task, state.name, now)),
-        totalCount: sorted.length,
-        hasMore,
-        collapsed: COLLAPSED_STATES.has(state.name),
-      };
-    });
-}
-
-function groupsByKey(
-  groups: Map<string, StateEntry[]>,
-  limit: number | null,
-  sortBy: TaskListSortBy,
-  now: Date,
-): GroupViewData[] {
-  return [...groups.entries()]
-    .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
-    .map(([key, entries]) => {
-      const stateOf = new Map(entries.map((entry) => [entry.task, entry.stateName]));
-      const sorted = sortTasks(
-        entries.map((entry) => entry.task),
-        sortBy,
-      );
-      const { sliced, hasMore } = applyLimit(sorted, limit);
-      return {
-        label: key,
-        tasks: sliced.map((task) => taskToViewItem(task, stateOf.get(task) ?? '', now)),
-        totalCount: sorted.length,
-        hasMore,
-      };
-    });
+  return [...groups].sort(byLabel);
 }
 
 export function groupTasks(
@@ -234,15 +161,19 @@ export function groupTasks(
   groupBy: GroupBy,
   options: TaskViewOptions = {},
 ): GroupViewData[] {
-  const { filter, limit = DEFAULT_LIMIT, sortBy = 'priority', now = new Date() } = options;
-  const groups = new Map<string, StateEntry[]>();
-  for (const entry of entriesFor(tasksByState, states, filter)) {
-    const key = groupKey(entry, groupBy);
-    const bucket = groups.get(key);
-    if (bucket) bucket.push(entry);
-    else groups.set(key, [entry]);
+  const { filter } = options;
+  if (groupBy === 'status') {
+    return filterAndPaginate(tasksByState, states, options).states.map(({ name, ...page }) => ({
+      label: name,
+      ...page,
+      collapsed: COLLAPSED_STATES.has(name),
+    }));
   }
-  return groupBy === 'status'
-    ? groupsByStatus(groups, states, { filter, limit, sortBy, now })
-    : groupsByKey(groups, limit, sortBy, now);
+  const entries = statesIn(states, filter).flatMap((state) =>
+    entriesIn(tasksByState, state, filter),
+  );
+  return groupEntries(entries, GROUP_KEY[groupBy]).map(([label, group]) => ({
+    label,
+    ...pageOf(label, group, options),
+  }));
 }

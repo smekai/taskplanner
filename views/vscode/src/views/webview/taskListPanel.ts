@@ -244,24 +244,8 @@ export class TaskListViewProvider implements vscode.WebviewViewProvider {
     const groups = groupTasks(allTasks, states, groupBy, {
       filter: this.filter,
       sortBy: this.sortBy,
+      shownWhole: this.showAllForGroup,
     });
-
-    if (this.showAllForGroup.size > 0) {
-      const unlimitedGroups = groupTasks(allTasks, states, groupBy, {
-        filter: this.filter,
-        limit: null,
-        sortBy: this.sortBy,
-      });
-      for (const group of groups) {
-        if (this.showAllForGroup.has(group.label)) {
-          const full = unlimitedGroups.find((g) => g.label === group.label);
-          if (full) {
-            group.tasks = full.tasks;
-            group.hasMore = false;
-          }
-        }
-      }
-    }
 
     this.view.webview.html = taskListHtml({
       webview: this.view.webview,

@@ -9,7 +9,7 @@ function parseTimestamp(value) {
   const match = TIMESTAMP_RE.exec(text);
   if (!match) return null;
   const [year = 0, month = 0, day = 0, hour = 0, minute = 0] = match.slice(1).map((part) => Number(part ?? 0));
-  return utcDate(year, month, day, hour, minute, 0);
+  return utcDate([year, month, day, hour, minute, 0]);
 }
 function parseZonedIso(match) {
   const [
@@ -23,16 +23,24 @@ function parseZonedIso(match) {
     offsetHours = 0,
     offsetMinutes = 0
   ] = match.slice(1).map((part) => Number(part ?? 0));
-  const wallClock = utcDate(year, month, day, hour, minute, second);
+  const wallClock = utcDate([year, month, day, hour, minute, second]);
   if (!wallClock) return null;
   const offsetSign = match[7] === "-" ? -1 : 1;
   const offset = offsetSign * (offsetHours * 60 + offsetMinutes);
   return new Date(wallClock.getTime() - offset * MS_PER_MINUTE);
 }
-function utcDate(year, month, day, hour, minute, second) {
-  const date = new Date(Date.UTC(year, month - 1, day, hour, minute, second));
-  const survivesRoundTrip = date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day && date.getUTCHours() === hour && date.getUTCMinutes() === minute && date.getUTCSeconds() === second;
-  return survivesRoundTrip ? date : null;
+function utcDate(parts) {
+  const [year, month, ...rest] = parts;
+  const date = new Date(Date.UTC(year, month - 1, ...rest));
+  const readBack = [
+    date.getUTCFullYear(),
+    date.getUTCMonth() + 1,
+    date.getUTCDate(),
+    date.getUTCHours(),
+    date.getUTCMinutes(),
+    date.getUTCSeconds()
+  ];
+  return readBack.every((value, index) => value === parts[index]) ? date : null;
 }
 function currentDate(now = /* @__PURE__ */ new Date()) {
   return now.toISOString().slice(0, 10);
@@ -56,6 +64,7 @@ var DAY_OF_WEEK = {
   max: 7,
   names: ["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"]
 };
+var FIELD_SPECS = [MINUTE, HOUR, DAY_OF_MONTH, MONTH, DAY_OF_WEEK];
 var MACROS = {
   "@yearly": "0 0 1 1 *",
   "@annually": "0 0 1 1 *",
@@ -67,6 +76,7 @@ var MACROS = {
 };
 var SEARCH_DAYS = 366 * 29;
 var MS_PER_MINUTE2 = 6e4;
+var MS_PER_HOUR = 36e5;
 var MS_PER_DAY = 864e5;
 function valueOf(token, spec) {
   if (/^\d+$/.test(token)) {
@@ -76,43 +86,44 @@ function valueOf(token, spec) {
   const index = spec.names?.indexOf(token.toUpperCase()) ?? -1;
   return index >= 0 ? index + (spec === MONTH ? 1 : 0) : void 0;
 }
+function boundsOf(range, isOpenEnded, spec) {
+  if (range === "*") return { from: spec.min, to: spec.max };
+  const [low = "", high, ...extra] = range.split("-");
+  const from = valueOf(low, spec);
+  if (from === void 0 || extra.length > 0) return void 0;
+  if (high === void 0) return { from, to: isOpenEnded ? spec.max : from };
+  const to = valueOf(high, spec);
+  return to === void 0 || from > to ? void 0 : { from, to };
+}
+function valuesOf(item, spec) {
+  const [, range, stepText] = /^([^/]+)(?:\/(\d+))?$/.exec(item) ?? [];
+  const step = Number(stepText ?? 1);
+  if (range === void 0 || step < 1) return void 0;
+  const bounds = boundsOf(range, stepText !== void 0, spec);
+  if (!bounds) return void 0;
+  const values = [];
+  for (let value = bounds.from; value <= bounds.to; value += step) values.push(value);
+  return values;
+}
 function parseField(field, spec) {
   const allowed = new Array(spec.max + 1).fill(false);
-  for (const item of field.split(",")) {
-    const match = /^([^/]+)(?:\/(\d+))?$/.exec(item);
-    if (!match) return void 0;
-    const [, range, stepText] = match;
-    if (range === void 0) return void 0;
-    const step = stepText === void 0 ? 1 : Number(stepText);
-    if (step < 1) return void 0;
-    let from;
-    let to;
-    if (range === "*") {
-      from = spec.min;
-      to = spec.max;
-    } else {
-      const [low = "", high, ...extra] = range.split("-");
-      if (extra.length > 0) return void 0;
-      from = valueOf(low, spec);
-      to = high !== void 0 ? valueOf(high, spec) : stepText ? spec.max : from;
-    }
-    if (from === void 0 || to === void 0 || from > to) return void 0;
-    for (let value = from; value <= to; value += step) allowed[value] = true;
+  for (const item of (field ?? "").split(",")) {
+    const values = valuesOf(item, spec);
+    if (!values) return void 0;
+    for (const value of values) allowed[value] = true;
   }
   return allowed;
 }
 function parseCron(expression) {
   const trimmed = expression?.trim() ?? "";
-  const source = MACROS[trimmed.toLowerCase()] ?? trimmed;
-  const [minuteField, hourField, dayField, monthField, weekdayField, ...extra] = source.split(/\s+/);
-  if (weekdayField === void 0 || extra.length > 0) return void 0;
-  const minutes = parseField(minuteField ?? "", MINUTE);
-  const hours = parseField(hourField ?? "", HOUR);
-  const daysOfMonth = parseField(dayField ?? "", DAY_OF_MONTH);
-  const months = parseField(monthField ?? "", MONTH);
-  const daysOfWeek = parseField(weekdayField, DAY_OF_WEEK);
+  const fields = (MACROS[trimmed.toLowerCase()] ?? trimmed).split(/\s+/);
+  if (fields.length !== FIELD_SPECS.length) return void 0;
+  const [minutes, hours, daysOfMonth, months, daysOfWeek] = FIELD_SPECS.map(
+    (spec, index) => parseField(fields[index], spec)
+  );
   if (!minutes || !hours || !daysOfMonth || !months || !daysOfWeek) return void 0;
   if (daysOfWeek[7]) daysOfWeek[0] = true;
+  const [, , dayField, , weekdayField] = fields;
   return {
     minutes,
     hours,
@@ -120,7 +131,7 @@ function parseCron(expression) {
     months,
     daysOfWeek,
     dayOfMonthRestricted: !dayField?.startsWith("*"),
-    dayOfWeekRestricted: !weekdayField.startsWith("*")
+    dayOfWeekRestricted: !weekdayField?.startsWith("*")
   };
 }
 function isValidCron(expression) {
@@ -139,23 +150,23 @@ function lastAllowedAtOrBelow(allowed, limit) {
   }
   return void 0;
 }
+function lastFireOfDay({ hours, minutes }, latestHour, latestMinute) {
+  const minuteNow = lastAllowedAtOrBelow(minutes, latestMinute);
+  if (hours[latestHour] && minuteNow !== void 0) {
+    return latestHour * MS_PER_HOUR + minuteNow * MS_PER_MINUTE2;
+  }
+  const hour = lastAllowedAtOrBelow(hours, latestHour - 1);
+  const minute = lastAllowedAtOrBelow(minutes, 59);
+  if (hour === void 0 || minute === void 0) return void 0;
+  return hour * MS_PER_HOUR + minute * MS_PER_MINUTE2;
+}
 function previousFire(schedule, now) {
-  const flooredNow = Math.floor(now.getTime() / MS_PER_MINUTE2) * MS_PER_MINUTE2;
-  const startOfToday = Math.floor(flooredNow / MS_PER_DAY) * MS_PER_DAY;
+  const startOfToday = Math.floor(now.getTime() / MS_PER_DAY) * MS_PER_DAY;
   for (let back = 0; back <= SEARCH_DAYS; back++) {
     const dayStart = startOfToday - back * MS_PER_DAY;
     if (!dayMatches(schedule, new Date(dayStart))) continue;
-    const today = back === 0;
-    const limit = new Date(flooredNow);
-    let hour = lastAllowedAtOrBelow(schedule.hours, today ? limit.getUTCHours() : 23);
-    while (hour !== void 0) {
-      const minuteLimit = today && hour === limit.getUTCHours() ? limit.getUTCMinutes() : 59;
-      const minute = lastAllowedAtOrBelow(schedule.minutes, minuteLimit);
-      if (minute !== void 0) {
-        return new Date(dayStart + hour * 36e5 + minute * MS_PER_MINUTE2);
-      }
-      hour = lastAllowedAtOrBelow(schedule.hours, hour - 1);
-    }
+    const fire = back === 0 ? lastFireOfDay(schedule, now.getUTCHours(), now.getUTCMinutes()) : lastFireOfDay(schedule, 23, 59);
+    if (fire !== void 0) return new Date(dayStart + fire);
   }
   return void 0;
 }
@@ -515,12 +526,6 @@ function normalizeStates(value, report) {
 
 // src/core/filter/taskFilter.ts
 var DEFAULT_LIMIT = 50;
-function applyLimit(items, limit) {
-  if (limit === null) {
-    return { sliced: items, hasMore: false };
-  }
-  return { sliced: items.slice(0, limit), hasMore: items.length > limit };
-}
 function taskToViewItem(task, stateName, now) {
   return {
     id: task.id,
@@ -540,60 +545,49 @@ function matchesQuery(task, query) {
   const q = query.toLowerCase();
   return task.id.toLowerCase().includes(q) || task.title.toLowerCase().includes(q) || (task.assignee?.toLowerCase().includes(q) ?? false) || (task.updatedAt?.toLowerCase().includes(q) ?? false) || task.tags.some((tag) => tag.toLowerCase().includes(q));
 }
-function matchesTag(task, tag) {
-  return task.tags.includes(tag);
-}
 var PRIORITY_ORDER = { P0: 0, P1: 1, P2: 2, P3: 3, P4: 4 };
+function priorityRank({ priority }) {
+  return PRIORITY_ORDER[priority] ?? 9;
+}
 function compareById(a, b) {
   return a.id.localeCompare(b.id);
 }
+var COMPARE_BY = {
+  priority: (a, b) => priorityRank(a) - priorityRank(b) || compareById(a, b),
+  name: (a, b) => a.title.localeCompare(b.title) || compareById(a, b),
+  id: compareById,
+  file: () => 0
+};
 function sortTasks(tasks, sortBy) {
-  if (sortBy === "file") {
-    return [...tasks];
-  }
-  const sorted = [...tasks];
-  sorted.sort((a, b) => {
-    switch (sortBy) {
-      case "priority": {
-        const diff = (PRIORITY_ORDER[a.priority] ?? 9) - (PRIORITY_ORDER[b.priority] ?? 9);
-        return diff !== 0 ? diff : compareById(a, b);
-      }
-      case "name": {
-        const diff = a.title.localeCompare(b.title);
-        return diff !== 0 ? diff : compareById(a, b);
-      }
-      case "id":
-        return compareById(a, b);
-      default:
-        return 0;
-    }
-  });
-  return sorted;
+  return [...tasks].sort(COMPARE_BY[sortBy]);
+}
+function pageOf(name, entries, options) {
+  const { shownWhole, sortBy = "priority", now = /* @__PURE__ */ new Date() } = options;
+  const limit = shownWhole?.has(name) ? null : options.limit;
+  const compare = COMPARE_BY[sortBy];
+  const sorted = [...entries].sort((a, b) => compare(a.task, b.task));
+  const shown = limit === null ? sorted : sorted.slice(0, limit ?? DEFAULT_LIMIT);
+  return {
+    tasks: shown.map(({ task, stateName }) => taskToViewItem(task, stateName, now)),
+    totalCount: sorted.length,
+    hasMore: shown.length < sorted.length
+  };
+}
+function statesIn(states, filter) {
+  return states.filter((state) => !filter?.status || filter.status === state.name);
+}
+function entriesIn(tasksByState, { name }, { query, tag } = {}) {
+  return (tasksByState.get(name) ?? []).filter((task) => !query || matchesQuery(task, query)).filter((task) => !tag || task.tags.includes(tag)).map((task) => ({ task, stateName: name }));
 }
 function filterAndPaginate(tasksByState, states, options = {}) {
-  const { filter, limit = DEFAULT_LIMIT, sortBy = "priority", now = /* @__PURE__ */ new Date() } = options;
-  const result = [];
-  for (const state of states) {
-    if (filter?.status && filter.status !== state.name) {
-      continue;
-    }
-    let tasks = tasksByState.get(state.name) ?? [];
-    if (filter?.query) {
-      tasks = tasks.filter((t) => matchesQuery(t, filter.query));
-    }
-    if (filter?.tag) {
-      tasks = tasks.filter((t) => matchesTag(t, filter.tag));
-    }
-    tasks = sortTasks(tasks, sortBy);
-    const { sliced, hasMore } = applyLimit(tasks, limit);
-    result.push({
+  const { filter } = options;
+  return {
+    states: statesIn(states, filter).map((state) => ({
       name: state.name,
-      tasks: sliced.map((task) => taskToViewItem(task, state.name, now)),
-      totalCount: tasks.length,
-      hasMore
-    });
-  }
-  return { states: result, filter };
+      ...pageOf(state.name, entriesIn(tasksByState, state, filter), options)
+    })),
+    filter
+  };
 }
 var COLLAPSED_STATES = /* @__PURE__ */ new Set([
   STATE_NAMES.backlog,
@@ -858,21 +852,23 @@ function readMetadata(lines, collected, startLine) {
 function keepsRunHistory(collected) {
   return collected.fields.repeats !== void 0 || collected.fields.lastRun !== void 0;
 }
+function bodyStartedBy(line, collected) {
+  if (isPlanHeadingLine(line)) return "plan";
+  return isRunsHeadingLine(line) && keepsRunHistory(collected) ? "runs" : void 0;
+}
+function linesKept(body, line) {
+  if (body !== "runs") return [line];
+  const entry = runEntryOf(line);
+  return entry === void 0 ? [] : [entry];
+}
 function readBody(lines, collected) {
   const [first, ...rest] = lines;
   let body = "description";
   for (const line of first?.trim() === "" ? rest : lines) {
     if (isSectionSeparatorLine(line)) return;
-    if (isPlanHeadingLine(line)) {
-      body = "plan";
-    } else if (isRunsHeadingLine(line) && keepsRunHistory(collected)) {
-      body = "runs";
-    } else if (body === "runs") {
-      const entry = runEntryOf(line);
-      if (entry !== void 0) collected.runs.push(entry);
-    } else {
-      collected[body].push(line);
-    }
+    const started = bodyStartedBy(line, collected);
+    if (started) body = started;
+    else collected[body].push(...linesKept(body, line));
   }
 }
 function scheduleWarning(repeats, line) {

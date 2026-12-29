@@ -17,6 +17,11 @@ const IGNORES_LOCAL_FOLDER_RE = /^\/?local(\/\*{0,2})?$/;
 const GIT_NOT_IGNORED_STATUS = 1;
 const GIT_TIMEOUT_MS = 5_000;
 
+function leadAfter(current: string): string {
+  if (current === '') return RUN_LOG_HEADING;
+  return current.endsWith('\n') ? '' : '\n';
+}
+
 export class RunLogFile {
   private readonly filePath: string;
 
@@ -66,8 +71,7 @@ export class RunLogFile {
     fs.mkdirSync(path.dirname(this.filePath), { recursive: true });
     this.keepOutOfGit();
     const current = this.readText();
-    const lead = current === '' ? RUN_LOG_HEADING : current.endsWith('\n') ? '' : '\n';
-    fs.appendFileSync(this.filePath, `${lead}${runLogLines(entries)}`, 'utf-8');
+    fs.appendFileSync(this.filePath, `${leadAfter(current)}${runLogLines(entries)}`, 'utf-8');
   }
 
   private readText(): string {

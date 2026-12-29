@@ -9,6 +9,7 @@ export interface BuildBoardViewModelOptions {
   sortBy?: TaskListSortBy;
   limit?: number | null;
   countCompletedOnly?: boolean;
+  shownWhole?: ReadonlySet<string>;
 }
 
 function withoutCompletedTasks(state: StateViewData): StateViewData {
@@ -26,6 +27,7 @@ export function buildBoardViewModel(
   const data = filterAndPaginate(taskStore.getAllTasks(), states, {
     filter,
     limit: opts.limit,
+    shownWhole: opts.shownWhole,
     sortBy: opts.sortBy,
   });
   return opts.countCompletedOnly && !query

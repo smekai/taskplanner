@@ -71,18 +71,22 @@ function tryClaim(targetPath: string, owner: LockOwner, link: LinkFile): boolean
   const signedPath = tempPathFor(targetPath);
   try {
     fs.writeFileSync(signedPath, JSON.stringify(owner));
-    try {
-      link(signedPath, targetPath);
-    } catch (error) {
-      if (isTaken(error)) return false;
-      fs.copyFileSync(signedPath, targetPath, fs.constants.COPYFILE_EXCL);
-    }
+    linkOrCopy(signedPath, targetPath, link);
     return true;
   } catch (error) {
     if (isTaken(error) || isBusyError(error)) return false;
     throw error;
   } finally {
     discard(signedPath);
+  }
+}
+
+function linkOrCopy(signedPath: string, targetPath: string, link: LinkFile): void {
+  try {
+    link(signedPath, targetPath);
+  } catch (error) {
+    if (isTaken(error)) throw error;
+    fs.copyFileSync(signedPath, targetPath, fs.constants.COPYFILE_EXCL);
   }
 }
 
