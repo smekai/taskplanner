@@ -173,7 +173,11 @@ function engine(
     ],
   }));
   on('fs.stat', () => ({ value: { kind: 'file', size: 10, mtimeMs, isLink: false } }));
-  on('mcp.connect', () => ({ value: { isConnected: true, server: SERVER } }));
+  let connection: Promise<void> | null = null;
+  on('mcp.connect', async () => {
+    if (connection) await connection;
+    return { value: { isConnected: true, server: SERVER } };
+  });
   on('mcp.call', ($: unknown, e: McpCall) => {
     calls.push(e);
     if (e.tool === 'taskplanner_create') {
@@ -216,6 +220,13 @@ function engine(
   const changeDirectory = (path: string) => {
     cwd = path;
   };
+  const holdConnection = () => {
+    let release = () => {};
+    connection = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    return () => release();
+  };
   const holdReads = () => {
     let release = () => {};
     gate = new Promise<void>((resolve) => {
@@ -238,6 +249,7 @@ function engine(
     configReads,
     touch,
     holdReads,
+    holdConnection,
     changeDirectory,
     store,
     storeWrites,
@@ -317,6 +329,24 @@ test('a task opens from the files, moves through the server, and starts a Claude
   expect(await ui.find({ key: 'task-TASK-001' })).toBeUndefined();
   await ui.press({ key: 'tab-next' });
   expect(await ui.find({ key: 'task-TASK-001' })).toBeDefined();
+});
+
+// Connecting to the server takes a moment, and the user can open another task in it.
+test('a move goes to the task it was pressed on, even if another one is open by then', async ($, on) => {
+  const world = engine(on);
+  await startSession($, world.clock);
+  await $.command.run({ command: 'taskboard', args: '' });
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' });
+  await ui.press({ key: 'task-TASK-001' });
+
+  const connect = world.holdConnection();
+  const moved = ui.press({ key: 'move-next' });
+  await world.clock.settle();
+  await ui.press({ key: 'back' });
+  connect();
+  await moved;
+
+  expect(world.calls.map((call) => call.args.task_id)).toEqual(['TASK-001']);
 });
 
 test('the terminal detail shows the whole task as markdown', async ($, on) => {

@@ -316,7 +316,7 @@ describe('renderBand', () => {
 
   it('keeps what was drawn below and adds the task in progress with only a Board button', () => {
     const task = { id: 'TASK-001', title: 'First', state: 'In Progress', recurringDue: 0 };
-    const tree = renderBand(el, task, 80, below);
+    const tree = renderBand({ el, columns: 80, below }, task);
     expect(tree.children?.[0]).toBe(below);
     expect(texts(tree)).toContain('▶ TASK-001 · First');
     expect(byKey(tree, 'taskplanner-start')).toBeUndefined();
@@ -325,18 +325,20 @@ describe('renderBand', () => {
 
   it('labels a planned task with its state and offers to start it', () => {
     const task = { id: 'TASK-002', title: 'Second', state: 'Next', recurringDue: 0 };
-    const tree = renderBand(el, task, 80, below);
+    const tree = renderBand({ el, columns: 80, below }, task);
     expect(texts(tree)).toContain('Next · TASK-002 · Second');
     expect(byKey(tree, 'taskplanner-start')).toBeDefined();
   });
 
   it('says Backlog, not Next, for the Backlog task it falls back to', () => {
     const task = { id: 'TASK-003', title: 'Third', state: 'Backlog', recurringDue: 0 };
-    expect(texts(renderBand(el, task, 80, below))).toContain('Backlog · TASK-003 · Third');
+    expect(texts(renderBand({ el, columns: 80, below }, task))).toContain(
+      'Backlog · TASK-003 · Third',
+    );
   });
 
   it('counts due recurring tasks when there is no other work to show', () => {
-    const tree = renderDueBand(el, 2, 80, below);
+    const tree = renderDueBand({ el, columns: 80, below }, 2);
 
     expect(texts(tree)).toContain('Recurring · 2 due');
   });
@@ -344,7 +346,7 @@ describe('renderBand', () => {
   it('adds how many recurring tasks are due to the task it shows', () => {
     const task = { id: 'TASK-002', title: 'Second', state: 'Next', recurringDue: 2 };
 
-    const tree = renderBand(el, task, 80, below);
+    const tree = renderBand({ el, columns: 80, below }, task);
 
     expect(texts(tree)).toContain('Next · TASK-002 · Second · 2 recurring due');
   });
@@ -356,7 +358,7 @@ describe('renderBand', () => {
       state: 'Next',
       recurringDue: 0,
     };
-    const [label] = texts(renderBand(el, task, 40, below)).slice(-1);
+    const [label] = texts(renderBand({ el, columns: 40, below }, task)).slice(-1);
     expect(label).toHaveLength(24);
     expect(label?.endsWith('…')).toBe(true);
   });
@@ -364,14 +366,14 @@ describe('renderBand', () => {
   const idle = { isConfirmingDismiss: false, failure: null };
 
   it('says why hiding failed and keeps both buttons', () => {
-    const tree = renderSetUpBand(el, 80, below, { ...idle, failure: 'disk full' });
+    const tree = renderSetUpBand({ el, columns: 80, below }, { ...idle, failure: 'disk full' });
     expect(texts(tree)).toContain('TaskPlanner · could not hide: disk full');
     expect(byKey(tree, 'taskplanner-set-up')).toBeDefined();
     expect(byKey(tree, 'taskplanner-set-up-dismiss')).toBeDefined();
   });
 
   it('offers setup where there is no board, keeping what was drawn below', () => {
-    const tree = renderSetUpBand(el, 80, below, idle);
+    const tree = renderSetUpBand({ el, columns: 80, below }, idle);
     expect(tree.children?.[0]).toBe(below);
     expect(texts(tree)).toContain('TaskPlanner · no board here');
     expect(byKey(tree, 'taskplanner-board')).toBeUndefined();
@@ -379,13 +381,16 @@ describe('renderBand', () => {
   });
 
   it('asks before hiding the setup band for good', () => {
-    const tree = renderSetUpBand(el, 80, below, idle);
+    const tree = renderSetUpBand({ el, columns: 80, below }, idle);
     expect(byKey(tree, 'taskplanner-set-up-dismiss')?.props.role).toBe('dismiss');
     expect(byKey(tree, 'taskplanner-set-up-dismiss')).toBeDefined();
   });
 
   it('warns that a confirmed hide does not come back', () => {
-    const tree = renderSetUpBand(el, 80, below, { ...idle, isConfirmingDismiss: true });
+    const tree = renderSetUpBand(
+      { el, columns: 80, below },
+      { ...idle, isConfirmingDismiss: true },
+    );
     expect(texts(tree)).toContain('Never show this here again? Ask Claude to bring it back.');
     expect(byKey(tree, 'taskplanner-set-up')).toBeUndefined();
     expect(byKey(tree, 'taskplanner-set-up-keep')).toBeDefined();
