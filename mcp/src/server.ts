@@ -12,7 +12,7 @@ import { workspaceBoardOpener } from './workspaceBoard.js';
 
 const server = new McpServer({
   name: 'taskplanner',
-  version: '3.1.50',
+  version: '3.1.51',
 });
 
 const openBoard = workspaceBoardOpener(server);
