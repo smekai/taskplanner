@@ -219,21 +219,13 @@ async function loadOrFail($: Engine): Promise<void> {
   }
 }
 
-function refreshWasRequested(): boolean {
-  const requested = session.needsRefresh;
-  if (!requested) return false;
-  if (session.refresh !== null) return true;
-  return true;
-}
-
 async function runRefresh($: Engine): Promise<void> {
   show($, { ...state, isLoading: true });
-  session.needsRefresh = false;
-  await loadOrFail($);
-  while (refreshWasRequested()) {
+  do {
     session.needsRefresh = false;
     await loadOrFail($);
-  }
+    // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- refreshBoard sets the flag while loadOrFail awaits
+  } while (session.needsRefresh);
   session.refresh = null;
   show($, { ...state, isLoading: false });
 }

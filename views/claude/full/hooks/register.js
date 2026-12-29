@@ -1731,20 +1731,12 @@ async function loadOrFail($) {
     state = failed(state, errorMessage(error));
   }
 }
-function refreshWasRequested() {
-  const requested = session.needsRefresh;
-  if (!requested) return false;
-  if (session.refresh !== null) return true;
-  return true;
-}
 async function runRefresh($) {
   show($, { ...state, isLoading: true });
-  session.needsRefresh = false;
-  await loadOrFail($);
-  while (refreshWasRequested()) {
+  do {
     session.needsRefresh = false;
     await loadOrFail($);
-  }
+  } while (session.needsRefresh);
   session.refresh = null;
   show($, { ...state, isLoading: false });
 }

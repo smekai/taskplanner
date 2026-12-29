@@ -762,6 +762,22 @@ test('a task created while the board is reloading still opens', async ($, on) =>
   expect(await ui.find({ key: 'move-backlog' })).toBeUndefined();
 });
 
+// The read in flight may have started before the second change, so that change needs its own read.
+test('a change that arrives while the board is being read gets a read of its own', async ($, on) => {
+  const world = engine(on);
+  await startSession($, world.clock);
+  await $.command.run({ command: 'taskboard', args: '' });
+  const readsBefore = world.configReads();
+
+  const release = world.holdReads();
+  await $.tool.call({ tool: 'Edit', file_path: '/work/.tasks/BACKLOG.md' });
+  await $.tool.call({ tool: 'Edit', file_path: '/work/.tasks/BACKLOG.md' });
+  release();
+  await world.clock.settle();
+
+  expect(world.configReads()).toBe(readsBefore + 2);
+});
+
 test('after /cd to another project the pane reads and writes the new board', async ($, on) => {
   const world = engine(on, { boardRoots: [ROOT, '/other'] });
   await startSession($, world.clock);

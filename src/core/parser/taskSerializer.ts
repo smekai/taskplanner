@@ -94,6 +94,7 @@ export function serializeTask(task: Task): string {
     ...optionalLine('Last run', task.lastRun?.trim()),
   ];
   const keepsRunHistory = schedule.length > 0;
+  const runs = runLinesOrThrow(task.runs, keepsRunHistory);
   return [
     `## ${oneLine(task.id)}: ${oneLine(task.title)}`,
     headingGroup(task),
@@ -107,14 +108,7 @@ export function serializeTask(task: Task): string {
     ...(task.plan?.trim()
       ? ['', '### Plan', '', bodyOrThrow('plan', task.plan, keepsRunHistory)]
       : []),
-    ...(runLinesOrThrow(task.runs, keepsRunHistory).length > 0
-      ? [
-          '',
-          '### Runs',
-          '',
-          ...runLinesOrThrow(task.runs, keepsRunHistory).map((run) => `- ${run}`),
-        ]
-      : []),
+    ...(runs.length > 0 ? ['', '### Runs', '', ...runs.map((run) => `- ${run}`)] : []),
   ].join('\n');
 }
 

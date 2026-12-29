@@ -36,6 +36,8 @@ const REPO_ROOTS = [
   '.tasks',
 ];
 const NOT_REPO_PATHS = new Set(['.claude/rules']);
+const BUILT_ROOTS = ['dist', 'mcp/dist', 'mcp/ui'];
+const UNTRACKED_ROOTS = ['.tasks', ...BUILT_ROOTS];
 const TICK = /`([^`\n]+)`/g;
 
 function headerOf(text) {
@@ -80,8 +82,7 @@ for (const guide of GUIDE_FILES) {
   for (const match of text.matchAll(TICK)) {
     const rel = repoPath(match[1].trim());
     if (!rel || NOT_REPO_PATHS.has(rel)) continue;
-    if (rel.startsWith('.tasks/') || rel === '.tasks') continue;
-    if (rel.startsWith('dist/') || rel === 'dist') continue;
+    if (UNTRACKED_ROOTS.some((root) => rel === root || rel.startsWith(`${root}/`))) continue;
     if (!pathExists(rel, guide)) offenders.push(`${guide}: path does not exist: ${rel}`);
   }
 }

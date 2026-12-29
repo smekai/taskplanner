@@ -4,13 +4,15 @@ const path = require('path');
 const ts = require('typescript');
 
 const ROOT = path.join(__dirname, '..');
-const ROOTS = [
+const DEFAULT_ROOTS = [
   path.join(ROOT, 'src'),
   path.join(ROOT, 'mcp', 'src'),
   path.join(ROOT, 'views', 'vscode', 'src'),
   path.join(ROOT, 'views', 'mcp-app', 'board'),
   path.join(ROOT, 'views', 'claude', 'mod', 'src'),
 ];
+const GIVEN_ROOTS = process.argv.slice(2).map((dir) => path.resolve(dir));
+const ROOTS = GIVEN_ROOTS.length > 0 ? GIVEN_ROOTS : DEFAULT_ROOTS;
 const HOOKS = new Set([
   'onSessionStart',
   'runBoardCommand',
@@ -86,6 +88,7 @@ function collectFunctions(source) {
       found.push({
         name: `${owner.name ? owner.name.text : 'class'}.${node.name.text}`,
         localName: node.name.text,
+        owner,
         node,
         body: node.body,
         exported: classExported && !isPrivate,
@@ -206,9 +209,16 @@ for (const file of files) {
   const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true);
   const fns = collectFunctions(source);
   const names = new Set(fns.filter((fn) => !fn.method).map((fn) => fn.name));
-  const methods = new Map(fns.filter((fn) => fn.method).map((fn) => [fn.localName, fn.name]));
+  const methodsByOwner = new Map();
+  for (const fn of fns.filter((each) => each.method)) {
+    if (!methodsByOwner.has(fn.owner)) methodsByOwner.set(fn.owner, new Map());
+    methodsByOwner.get(fn.owner).set(fn.localName, fn.name);
+  }
+  const noMethods = new Map();
   const graph = new Map();
-  for (const fn of fns) graph.set(fn.name, localCalls(fn.body, names, methods));
+  for (const fn of fns) {
+    graph.set(fn.name, localCalls(fn.body, names, methodsByOwner.get(fn.owner) ?? noMethods));
+  }
 
   for (const fn of fns) {
     if (fn.exported || fn.method || HOOKS.has(fn.name)) continue;
