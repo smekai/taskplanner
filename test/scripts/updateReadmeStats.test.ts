@@ -3,8 +3,9 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { execFileSync } from 'child_process';
+import { describe, expect, it } from 'vitest';
 
-const require = createRequire(import.meta.url);
+const require = createRequire(__filename);
 const scriptPath = path.resolve(__dirname, '../../scripts/update-readme-stats.js');
 const { renderStatsBlock, replaceStatsBlock, START, END } = require(scriptPath);
 
@@ -31,7 +32,9 @@ describe('update-readme-stats', () => {
     expect(block).toContain('| 3.0.12 | 126 installs |');
     expect(block).toContain('| 3.0.12 | 4,812 downloads |');
     expect(block).toContain('| 3.0.12 | 432 downloads last month |');
-    expect(block).toContain('(docs/INSTALL.md#claude-code-and-claude-desktop)) | 3.0.22 | installs from `main` |');
+    expect(block).toContain(
+      '(docs/INSTALL.md#claude-code-and-claude-desktop)) | 3.0.22 | installs from `main` |',
+    );
     expect(block).toContain('| 3.0.18 | listed, skills only |');
     expect(block).toContain('| v3.0.12 | 25 stars · 4 forks |');
     expect(block).toContain('as of 2026-11-24');
@@ -40,7 +43,9 @@ describe('update-readme-stats', () => {
   it('names the Claude directory package as skills only, in place of the repository marketplace', () => {
     const claude = { version: '3.1.18', url: 'https://claude.ai/x' };
     const block = renderStatsBlock({ ...stats, claude });
-    expect(block).toContain('| [Claude plugin directory](https://claude.ai/x) | 3.1.18 | listed, skills only |');
+    expect(block).toContain(
+      '| [Claude plugin directory](https://claude.ai/x) | 3.1.18 | listed, skills only |',
+    );
     expect(block).not.toContain('repository marketplace');
   });
 
@@ -61,7 +66,9 @@ describe('update-readme-stats', () => {
   });
 
   it('refuses a README without markers', () => {
-    expect(() => replaceStatsBlock('# No block\n', renderStatsBlock(stats))).toThrow(/README-STATS/);
+    expect(() => replaceStatsBlock('# No block\n', renderStatsBlock(stats))).toThrow(
+      /README-STATS/,
+    );
   });
 
   it('reads the last line of a history file from the command line', () => {
@@ -69,7 +76,10 @@ describe('update-readme-stats', () => {
     const readmePath = path.join(dir, 'README.md');
     const historyPath = path.join(dir, 'history.jsonl');
     fs.writeFileSync(readmePath, readme);
-    fs.writeFileSync(historyPath, `${JSON.stringify({ ...stats, date: '2026-11-01' })}\n${JSON.stringify(stats)}\n`);
+    fs.writeFileSync(
+      historyPath,
+      `${JSON.stringify({ ...stats, date: '2026-11-01' })}\n${JSON.stringify(stats)}\n`,
+    );
 
     execFileSync(process.execPath, [scriptPath, historyPath, readmePath]);
 

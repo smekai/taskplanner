@@ -1,6 +1,6 @@
 import * as vscode from 'vscode';
 import type { MessageHandlers, SharedMessage } from './messages.js';
-import { ParseWarnings } from './parseWarnings.js';
+import type { ParseWarnings } from './parseWarnings.js';
 
 export function dispatchMessage<Message extends { type: string }>(
   handlers: MessageHandlers<Message>,

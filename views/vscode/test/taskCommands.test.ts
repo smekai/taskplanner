@@ -3,7 +3,8 @@ import * as os from 'os';
 import * as path from 'path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Priority } from '../../../src/core/model/task.js';
-import { OpenedBoard, openBoard } from '../../../src/core/store/openBoard.js';
+import type { OpenedBoard } from '../../../src/core/store/openBoard.js';
+import { openBoard } from '../../../src/core/store/openBoard.js';
 import { registerCreateTaskCommand } from '../src/commands/createTask.js';
 import { registerMoveTaskCommand } from '../src/commands/moveTask.js';
 
@@ -119,9 +120,9 @@ describe('the task commands', () => {
 
     it('says so when the task disappears while the user chooses', async () => {
       // Arrange
-      host.showQuickPick.mockImplementation(async (states: Pick[]) => {
+      host.showQuickPick.mockImplementation((states: Pick[]) => {
         openBoard(tasksDir).taskStore.deleteTask('TASK-001');
-        return states[0];
+        return Promise.resolve(states[0]);
       });
 
       // Act
@@ -149,8 +150,8 @@ describe('the task commands', () => {
 
   function pick(...labels: string[]) {
     labels.forEach((label) =>
-      host.showQuickPick.mockImplementationOnce(async (picks: Pick[]) =>
-        picks.find((candidate) => candidate.label.startsWith(label)),
+      host.showQuickPick.mockImplementationOnce((picks: Pick[]) =>
+        Promise.resolve(picks.find((candidate) => candidate.label.startsWith(label))),
       ),
     );
   }

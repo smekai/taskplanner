@@ -1,11 +1,12 @@
 import * as fs from 'fs';
 import { promises as fsPromises } from 'fs';
 import * as path from 'path';
-import { Task } from '../model/task.js';
-import { TaskState } from '../model/state.js';
-import { TaskPlannerConfig } from '../model/config.js';
-import { BoardSegment, ParseResult } from '../model/parseResult.js';
+import type { Task } from '../model/task.js';
+import type { TaskState } from '../model/state.js';
+import type { TaskPlannerConfig } from '../model/config.js';
+import type { BoardSegment, ParseResult } from '../model/parseResult.js';
 import { parseTasks } from '../parser/taskParser.js';
+import { errorCode } from '../util/errors.js';
 import { serializeBoard, serializeStateFile, serializeTask } from '../parser/taskSerializer.js';
 import {
   DEFAULT_WORK_LOG_CONTENT,
@@ -39,14 +40,10 @@ function readTextOrEmpty(filePath: string): string {
   return retryWhileBusy(() => (fs.existsSync(filePath) ? fs.readFileSync(filePath, 'utf-8') : ''));
 }
 
-function assertStillHolds(filePath: string, original: string): void {
-  if (readTextOrEmpty(filePath) !== original) throw new BoardChangedError(path.basename(filePath));
-}
-
 export class FileStore {
   readonly runLog: RunLogFile;
 
-  constructor(private tasksDir: string) {
+  constructor(private readonly tasksDir: string) {
     this.runLog = new RunLogFile(tasksDir);
   }
 
@@ -70,7 +67,10 @@ export class FileStore {
   }
 
   commitWrites(writes: PreparedWrite[]): void {
-    for (const { filePath, original } of writes) assertStillHolds(filePath, original);
+    for (const { filePath, original } of writes) {
+      if (readTextOrEmpty(filePath) !== original)
+        throw new BoardChangedError(path.basename(filePath));
+    }
     const [first, ...later] = writes.filter(({ isUnchanged }) => !isUnchanged);
     if (first) this.replaceFile(first);
     for (const write of later) this.replaceLaterFile(write);
@@ -87,7 +87,7 @@ export class FileStore {
 
   replaceFile({ filePath, original, content }: Omit<PreparedWrite, 'isUnchanged'>): void {
     writeFileAtomic(filePath, content, (from, to) => {
-      assertStillHolds(to, original);
+      if (readTextOrEmpty(to) !== original) throw new BoardChangedError(path.basename(to));
       fs.renameSync(from, to);
     });
   }
@@ -113,7 +113,7 @@ export class FileStore {
     try {
       return await fsPromises.readFile(filePath, 'utf-8');
     } catch (e) {
-      const code = (e as NodeJS.ErrnoException).code;
+      const code = errorCode(e);
       if (code === 'ENOENT') {
         return '';
       }

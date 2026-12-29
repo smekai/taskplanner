@@ -13,6 +13,7 @@ import {
   splitWorkLog,
 } from '../../src/core/store/archive.js';
 import { Priority } from '../../src/core/model/task.js';
+import { present } from '../present.js';
 
 const NOW = new Date('2026-08-27T12:00:00Z');
 
@@ -86,20 +87,28 @@ describe('TaskStore.archiveCompleted', () => {
   afterEach(() => fs.rmSync(tmpDir, { recursive: true, force: true }));
 
   it('does nothing when the setting is absent', () => {
+    // Arrange
     setup(undefined);
     writeDone(`# Done\n\n${done('T-001', '2020-01-01')}`);
 
-    expect(store.archiveCompleted(NOW).archived).toBe(0);
+    // Act
+    const result = store.archiveCompleted(NOW);
+
+    // Assert
+    expect(result.archived).toBe(0);
     expect(fs.existsSync(path.join(tmpDir, 'archive'))).toBe(false);
     expect(fs.readFileSync(path.join(tmpDir, 'DONE.md'), 'utf-8')).toContain('T-001');
   });
 
   it('moves old tasks out and keeps recent ones', () => {
+    // Arrange
     setup(90);
     writeDone(`# Done\n\n${done('T-001', '2026-01-15')}\n${done('T-002', '2026-08-20')}`);
 
+    // Act
     const result = store.archiveCompleted(NOW);
 
+    // Assert
     expect(result.archived).toBe(1);
     expect(result.files).toEqual(['DONE-2026.md']);
     const doneMd = fs.readFileSync(path.join(tmpDir, 'DONE.md'), 'utf-8');
@@ -110,49 +119,61 @@ describe('TaskStore.archiveCompleted', () => {
     );
   });
 
-  it('is idempotent', () => {
+  it('leaves the archive unchanged when nothing new is old enough', () => {
+    // Arrange
     setup(90);
     writeDone(`# Done\n\n${done('T-001', '2026-01-15')}`);
-
-    expect(store.archiveCompleted(NOW).archived).toBe(1);
+    store.archiveCompleted(NOW);
     const after = fs.readFileSync(path.join(tmpDir, 'archive', 'DONE-2026.md'), 'utf-8');
-    expect(store.archiveCompleted(NOW).archived).toBe(0);
+
+    // Act
+    const again = store.archiveCompleted(NOW);
+
+    // Assert
+    expect(again.archived).toBe(0);
     expect(fs.readFileSync(path.join(tmpDir, 'archive', 'DONE-2026.md'), 'utf-8')).toBe(after);
   });
 
   it('appends to an archive file rather than replacing it', () => {
+    // Arrange
     setup(90);
     writeDone(`# Done\n\n${done('T-001', '2026-01-15')}`);
     store.archiveCompleted(NOW);
-
     writeDone(`# Done\n\n${done('T-002', '2026-02-20')}`);
+
+    // Act
     store.archiveCompleted(NOW);
 
+    // Assert
     const archive = fs.readFileSync(path.join(tmpDir, 'archive', 'DONE-2026.md'), 'utf-8');
     expect(archive).toContain('T-001');
     expect(archive).toContain('T-002');
   });
 
   it('never reissues an archived task ID', () => {
+    // Arrange
     // Persist the observed ID floor before removing completed tasks from the live board.
     setup(90);
     writeDone(`# Done\n\n${done('T-001', '2026-01-15')}\n${done('T-002', '2026-01-16')}`);
     store.archiveCompleted(NOW);
-
-    expect(fs.readFileSync(path.join(tmpDir, 'DONE.md'), 'utf-8')).not.toContain('T-00');
     const freshConfig = new ConfigManager(tmpDir);
     freshConfig.load({ persistMigration: false });
     store = new TaskStore(freshConfig, fileStore);
     store.reloadState('Backlog');
 
+    // Act
     const created = store.createTask(
       { title: 'New work', description: '', priority: Priority.P2, tags: [] },
       'Backlog',
     );
+
+    // Assert
+    expect(fs.readFileSync(path.join(tmpDir, 'DONE.md'), 'utf-8')).not.toContain('T-00');
     expect(created.id).toBe('T-003');
   });
 
   it('never destroys archive content it cannot parse', () => {
+    // Arrange
     // Reported on PR #8: the append reparsed and reserialized the archive, so a file holding a
     // malformed heading plus user-authored prose was rewritten with only the new task.
     setup(90);
@@ -160,10 +181,12 @@ describe('TaskStore.archiveCompleted', () => {
       '# Done — 2026\n\n## T-001 Missing colon\n\nUser notes that must survive.\n\n---\n';
     fs.mkdirSync(path.join(tmpDir, 'archive'), { recursive: true });
     fs.writeFileSync(path.join(tmpDir, 'archive', 'DONE-2026.md'), precious);
-
     writeDone(`# Done\n\n${done('T-002', '2026-01-15')}`);
+
+    // Act
     store.archiveCompleted(NOW);
 
+    // Assert
     const archived = fs.readFileSync(path.join(tmpDir, 'archive', 'DONE-2026.md'), 'utf-8');
     expect(archived).toContain('User notes that must survive.');
     expect(archived).toContain('## T-001 Missing colon');
@@ -171,21 +194,23 @@ describe('TaskStore.archiveCompleted', () => {
   });
 
   it('does not duplicate a task when an interrupted run is retried', () => {
+    // Arrange
     // Reported on PR #8: the archive is written before DONE.md, so a crash in between left the
     // task in both files and the retry appended it to the archive a second time.
     setup(90);
     writeDone(`# Done\n\n${done('T-002', '2026-01-15')}`);
-
     const realCommitWrites = fileStore.commitWrites.bind(fileStore);
     fileStore.commitWrites = () => {
       throw new Error('interrupted after the archive was written');
     };
     expect(() => store.archiveCompleted(NOW)).toThrow('interrupted');
     fileStore.commitWrites = realCommitWrites;
-
     store.reload();
+
+    // Act
     store.archiveCompleted(NOW);
 
+    // Assert
     const archived = fs.readFileSync(path.join(tmpDir, 'archive', 'DONE-2026.md'), 'utf-8');
     expect(archived.match(/^## T-002:/gm)).toHaveLength(1);
   });
@@ -225,10 +250,14 @@ describe('TaskStore.archiveCompleted', () => {
   });
 
   it('preserves the task body through the move', () => {
+    // Arrange
     setup(90);
     writeDone(`# Done\n\n${done('T-001', '2026-01-15', '**Tags:** core, ci\n')}`);
+
+    // Act
     store.archiveCompleted(NOW);
 
+    // Assert
     const archived = fs.readFileSync(path.join(tmpDir, 'archive', 'DONE-2026.md'), 'utf-8');
     expect(archived).toContain('body for T-001');
     expect(archived).toContain('**Tags:** core, ci');
@@ -236,6 +265,7 @@ describe('TaskStore.archiveCompleted', () => {
   });
 
   it('sends undated tasks to their own file', () => {
+    // Arrange
     setup(90);
     fs.writeFileSync(
       path.join(tmpDir, 'DONE.md'),
@@ -243,7 +273,11 @@ describe('TaskStore.archiveCompleted', () => {
     );
     store.reload();
 
-    expect(store.archiveCompleted(NOW).files).toEqual(['DONE-undated.md']);
+    // Act
+    const result = store.archiveCompleted(NOW);
+
+    // Assert
+    expect(result.files).toEqual(['DONE-undated.md']);
     expect(fs.readFileSync(path.join(tmpDir, 'archive', 'DONE-undated.md'), 'utf-8')).toContain(
       'T-009',
     );
@@ -252,6 +286,7 @@ describe('TaskStore.archiveCompleted', () => {
 
 describe('archiveDoneAfterDays validation', () => {
   it('refuses a nonsensical threshold rather than archiving on it', () => {
+    // Arrange
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'archive-cfg-'));
     fs.writeFileSync(
       path.join(dir, 'config.json'),
@@ -259,7 +294,11 @@ describe('archiveDoneAfterDays validation', () => {
     );
     const cm = new ConfigManager(dir);
 
-    expect(cm.load().archiveDoneAfterDays).toBeUndefined();
+    // Act
+    const config = cm.load();
+
+    // Assert
+    expect(config.archiveDoneAfterDays).toBeUndefined();
     expect(cm.getDiagnostics().length).toBeGreaterThan(0);
     fs.rmSync(dir, { recursive: true, force: true });
   });
@@ -289,11 +328,12 @@ describe('work log archiving', () => {
     const { header, entries } = splitWorkLog(`${HEADER}\n\n${entry('TASK-001', '2026-01-15')}\n`);
 
     expect(entries).toHaveLength(1);
-    expect(entries[0].id).toBe('TASK-001');
+    expect(present(entries[0]).id).toBe('TASK-001');
     expect(header).toContain('TASK-### — YYYY-MM-DD');
   });
 
   it('moves old entries out and leaves the header and recent ones', () => {
+    // Arrange
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wl-'));
     fs.writeFileSync(
       path.join(dir, 'config.json'),
@@ -309,8 +349,10 @@ describe('work log archiving', () => {
     (store as unknown as { fileStore: FileStore }).fileStore.initializeStateFiles(cm.get());
     store.reload();
 
+    // Act
     const result = store.archiveCompleted(NOW);
 
+    // Assert
     expect(result.files).toContain('WORK_LOG-2026.md');
     const remaining = fs.readFileSync(path.join(dir, 'WORK_LOG.md'), 'utf-8');
     expect(remaining).toContain('# Work Log');

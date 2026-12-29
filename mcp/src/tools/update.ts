@@ -35,9 +35,43 @@ const INPUT = {
   plan: z.string().optional().describe('New or updated plan text'),
 };
 
-function onlyGiven<T extends object>(fields: T): Partial<T> {
-  const given = Object.entries(fields).filter(([, value]) => value !== undefined);
-  return Object.fromEntries(given) as Partial<T>;
+function updateChanges(
+  texts: {
+    title?: string | undefined;
+    description?: string | undefined;
+    tags?: string[] | undefined;
+    assignee?: string | undefined;
+    epic?: string | undefined;
+    plan?: string | undefined;
+  },
+  priority: keyof typeof Priority | undefined,
+  waitingUntil: string | undefined,
+  schedule: string | undefined,
+) {
+  return {
+    ...textChanges(texts),
+    ...(priority === undefined ? {} : { priority: Priority[priority] }),
+    ...(waitingUntil === undefined ? {} : { waitingUntil: waitingUntil || undefined }),
+    ...(schedule === undefined ? {} : { repeats: schedule || undefined }),
+  };
+}
+
+function textChanges(texts: {
+  title?: string | undefined;
+  description?: string | undefined;
+  tags?: string[] | undefined;
+  assignee?: string | undefined;
+  epic?: string | undefined;
+  plan?: string | undefined;
+}) {
+  return {
+    ...(texts.title === undefined ? {} : { title: texts.title }),
+    ...(texts.description === undefined ? {} : { description: texts.description }),
+    ...(texts.tags === undefined ? {} : { tags: texts.tags }),
+    ...(texts.assignee === undefined ? {} : { assignee: texts.assignee }),
+    ...(texts.epic === undefined ? {} : { epic: texts.epic }),
+    ...(texts.plan === undefined ? {} : { plan: texts.plan }),
+  };
 }
 
 export function registerUpdateTool(server: McpServer, openBoard: OpenWorkspaceBoard): void {
@@ -56,12 +90,10 @@ export function registerUpdateTool(server: McpServer, openBoard: OpenWorkspaceBo
 
       const { taskStore } = await openBoard(workspace_root);
       const stateName = taskStore.findTask(task_id)?.stateName ?? 'Unknown';
-      const updated = taskStore.updateTask(task_id, {
-        ...onlyGiven(texts),
-        ...(priority === undefined ? {} : { priority: Priority[priority] }),
-        ...(waitingUntil === undefined ? {} : { waitingUntil: waitingUntil || undefined }),
-        ...(schedule === undefined ? {} : { repeats: schedule || undefined }),
-      });
+      const updated = taskStore.updateTask(
+        task_id,
+        updateChanges(texts, priority, waitingUntil, schedule),
+      );
       if (!updated) return taskNotFound(task_id);
       return answer(`Updated ${updated.id}: ${updated.title} [${updated.priority}]`, {
         task: structuredTask(withRecentRuns(updated), stateName),

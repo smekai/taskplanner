@@ -268,11 +268,21 @@ body {
   font-size: 10.5px;
   color: #fff;
 }
-.priority.p0 { background: var(--p0); }
-.priority.p1 { background: var(--p1); }
-.priority.p2 { background: var(--p2); }
-.priority.p3 { background: var(--p3); }
-.priority.p4 { background: var(--p4); }
+.priority.p0 {
+  background: var(--p0);
+}
+.priority.p1 {
+  background: var(--p1);
+}
+.priority.p2 {
+  background: var(--p2);
+}
+.priority.p3 {
+  background: var(--p3);
+}
+.priority.p4 {
+  background: var(--p4);
+}
 
 .assignee {
   background: var(--border);

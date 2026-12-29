@@ -1,6 +1,6 @@
 import * as vscode from 'vscode';
 import { getAutoInitAiFiles } from '../config/extensionConfig.js';
-import { Project } from '../project/project.js';
+import type { Project } from '../project/project.js';
 import { synchronizeTaskPlannerProject } from '../project/projectSync.js';
 import { promptForMcpConfig } from './mcpConfigPrompt.js';
 
@@ -8,14 +8,16 @@ export function registerInitCommand(context: vscode.ExtensionContext, project: P
   context.subscriptions.push(
     vscode.commands.registerCommand('taskplanner.init', async () => {
       if (!vscode.workspace.workspaceFolders?.[0]) {
-        vscode.window.showErrorMessage('No workspace folder open.');
+        void vscode.window.showErrorMessage('No workspace folder open.');
         return;
       }
       try {
         await initialize(project);
-        vscode.window.showInformationMessage('TaskPlanner initialized! Check .tasks/ directory.');
+        void vscode.window.showInformationMessage(
+          'TaskPlanner initialized! Check .tasks/ directory.',
+        );
       } catch (error) {
-        vscode.window.showErrorMessage(`Failed to initialize TaskPlanner: ${error}`);
+        void vscode.window.showErrorMessage(`Failed to initialize TaskPlanner: ${error}`);
       }
     }),
   );
@@ -29,7 +31,7 @@ async function initialize(project: Project): Promise<void> {
   await taskStore.reloadAsync();
   await synchronizeFiles(project);
   await promptForMcpConfig(workspaceRoot, configManager);
-  vscode.commands.executeCommand('setContext', 'taskplanner:initialized', true);
+  void vscode.commands.executeCommand('setContext', 'taskplanner:initialized', true);
 }
 
 async function synchronizeFiles(project: Project): Promise<void> {

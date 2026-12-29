@@ -22,7 +22,7 @@ import {
 import { registerSetupCommand } from './commands/setup.js';
 import { getTaskDirectory } from './config/extensionConfig.js';
 import { openProject } from './project/openProject.js';
-import { Project } from './project/project.js';
+import type { Project } from './project/project.js';
 import { KanbanPanel } from './views/webview/kanbanPanel.js';
 import { TaskListViewProvider } from './views/webview/taskListPanel.js';
 import { createFileWatcher } from './watchers/fileWatcher.js';
@@ -36,7 +36,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   context.subscriptions.push(log);
 
   const isInitialized = fs.existsSync(project.tasksDir);
-  vscode.commands.executeCommand('setContext', 'taskplanner:initialized', isInitialized);
+  void vscode.commands.executeCommand('setContext', 'taskplanner:initialized', isInitialized);
   if (isInitialized) {
     await openProject(project, log);
     void checkAndPromptDuplicateConflicts(project.taskStore);
@@ -88,7 +88,7 @@ function registerTaskList(
 }
 
 function focusTaskList(): void {
-  vscode.commands.executeCommand('taskplanner.taskView.focus');
+  void vscode.commands.executeCommand('taskplanner.taskView.focus');
 }
 
 function registerCommands(context: vscode.ExtensionContext, project: Project): void {

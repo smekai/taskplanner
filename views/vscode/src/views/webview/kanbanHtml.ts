@@ -1,7 +1,7 @@
-import * as vscode from 'vscode';
+import type * as vscode from 'vscode';
 import kanbanPage from 'page:kanban';
-import { TaskListSortBy } from '../../../../../src/core/filter/taskFilter.js';
-import {
+import type { TaskListSortBy } from '../../../../../src/core/filter/taskFilter.js';
+import type {
   StateViewData,
   TaskViewData,
   TaskViewItem,
@@ -54,15 +54,27 @@ function columns({ data: { states }, showAllForState }: KanbanPage): string {
   ]);
   const custom = states.filter(({ name }) => !grouped.has(name));
   return [
-    ...named([STATE_NAMES.backlog]).map((state) => stateColumn(state, 'backlog')),
+    ...named([STATE_NAMES.backlog]).map((state) =>
+      column({
+        key: 'backlog',
+        title: state.name,
+        count: state.totalCount,
+        content: cardsOf(state),
+        stateName: state.name,
+      }),
+    ),
     ...(active.length > 0 ? [activeColumn(active)] : []),
-    ...custom.map((state) => stateColumn(state, customKey(state.name))),
+    ...custom.map((state) =>
+      column({
+        key: `state-${state.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`,
+        title: state.name,
+        count: state.totalCount,
+        content: cardsOf(state),
+        stateName: state.name,
+      }),
+    ),
     ...(completed.length > 0 ? [completedColumn(completed, showAllForState)] : []),
   ].join('');
-}
-
-function customKey(stateName: string): string {
-  return `state-${stateName.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`;
 }
 
 interface Column {
@@ -81,7 +93,11 @@ function column({ key, title, count, content, stateName }: Column): string {
           <span class="column-title">${escapeHtml(title)}</span>
           <div class="column-header-right">
             ${countBadge(count)}
-            ${isDropZone ? addButton(stateName) : ''}
+            ${
+              isDropZone && takesNewTasks(stateName)
+                ? `<button class="add-btn" data-action="addTask"${stateAttr(stateName)} title="Add task to ${escapeAttr(stateName)}">+</button>`
+                : ''
+            }
             <span class="column-collapse-indicator" aria-expanded="true"><span class="column-collapse-chevron">▾</span><span class="column-collapse-label">${escapeHtml(title)} <span class="column-collapse-count">(${count})</span></span></span>
           </div>
         </div>
@@ -92,25 +108,26 @@ function column({ key, title, count, content, stateName }: Column): string {
     `;
 }
 
-function stateColumn(state: StateViewData, key: string): string {
-  const { name, totalCount } = state;
-  return column({ key, title: name, count: totalCount, content: cardsOf(state), stateName: name });
-}
-
 function activeColumn(states: StateViewData[]): string {
   const zones = states.map((state) =>
-    subZone(state, cardsOf(state), state.name === STATE_NAMES.next ? addButton(state.name) : ''),
+    subZone(
+      state,
+      cardsOf(state),
+      state.name === STATE_NAMES.next && takesNewTasks(state.name)
+        ? `<button class="add-btn" data-action="addTask"${stateAttr(state.name)} title="Add task to ${escapeAttr(state.name)}">+</button>`
+        : '',
+    ),
   );
   return column({
     key: 'active',
     title: 'Active',
-    count: totalOf(states),
+    count: states.reduce((sum, { totalCount }) => sum + totalCount, 0),
     content: zones.join(''),
   });
 }
 
 function completedColumn(states: StateViewData[], showAllForState: ReadonlySet<string>): string {
-  const count = totalOf(states);
+  const count = states.reduce((sum, { totalCount }) => sum + totalCount, 0);
   const isExpanded = COMPLETED_STATE_NAMES.some((name) => showAllForState.has(name));
   const showButton =
     count > 0 && !isExpanded
@@ -123,10 +140,6 @@ function completedColumn(states: StateViewData[], showAllForState: ReadonlySet<s
     count,
     content: `${zones.join('')}${showButton}`,
   });
-}
-
-function totalOf(states: StateViewData[]): number {
-  return states.reduce((sum, { totalCount }) => sum + totalCount, 0);
 }
 
 function subZone({ name, totalCount }: StateViewData, cards: string, button = ''): string {
@@ -153,11 +166,6 @@ function stateAttr(stateName: string): string {
 
 function countBadge(count: number): string {
   return `<span class="count-badge">${count}</span>`;
-}
-
-function addButton(stateName: string): string {
-  if (!takesNewTasks(stateName)) return '';
-  return `<button class="add-btn" data-action="addTask"${stateAttr(stateName)} title="Add task to ${escapeAttr(stateName)}">+</button>`;
 }
 
 function card(task: TaskViewItem): string {

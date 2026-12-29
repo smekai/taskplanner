@@ -24,5 +24,5 @@ export interface Task {
 }
 
 export function isPriority(value: string): value is Priority {
-  return Object.values(Priority).includes(value as Priority);
+  return Object.values(Priority).some((priority) => priority === value);
 }

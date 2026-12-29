@@ -31,6 +31,31 @@ const INPUT = {
     .describe('Target state (default: "Backlog", or "Recurring" when repeats is set)'),
 };
 
+function newTaskFields(
+  fields: {
+    title: string;
+    description?: string | undefined;
+    priority?: keyof typeof Priority | undefined;
+    tags?: string[] | undefined;
+    assignee?: string | undefined;
+    epic?: string | undefined;
+  },
+  waitingUntil: string | undefined,
+  schedule: string | undefined,
+) {
+  const { title, description = '', priority = Priority.P2, tags = [], assignee, epic } = fields;
+  return {
+    title,
+    description,
+    priority: Priority[priority],
+    tags,
+    ...(assignee === undefined ? {} : { assignee }),
+    ...(epic === undefined ? {} : { epic }),
+    ...(waitingUntil === undefined ? {} : { waitingUntil }),
+    ...(schedule ? { repeats: schedule } : {}),
+  };
+}
+
 export function registerCreateTool(server: McpServer, openBoard: OpenWorkspaceBoard): void {
   server.registerTool(
     'taskplanner_create',
@@ -50,20 +75,7 @@ export function registerCreateTool(server: McpServer, openBoard: OpenWorkspaceBo
       if ('error' in placement) return refusal(placement.error);
 
       const { name } = placement.state;
-      const { title, description = '', priority = Priority.P2, tags = [], assignee, epic } = fields;
-      const task = taskStore.createTask(
-        {
-          title,
-          description,
-          priority: Priority[priority],
-          tags,
-          assignee,
-          epic,
-          waitingUntil,
-          ...(schedule ? { repeats: schedule } : {}),
-        },
-        name,
-      );
+      const task = taskStore.createTask(newTaskFields(fields, waitingUntil, schedule), name);
       return answer(`Created ${task.id}: ${task.title} [${task.priority}] in ${name}`, {
         task: structuredTask(task, name),
       });

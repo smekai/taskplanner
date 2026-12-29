@@ -1,6 +1,6 @@
 import * as vscode from 'vscode';
 import { findTaskLineNumber } from '../../../../src/core/parser/taskParser.js';
-import { Project } from '../project/project.js';
+import type { Project } from '../project/project.js';
 
 export function registerOpenTaskCommand(context: vscode.ExtensionContext, project: Project): void {
   context.subscriptions.push(
@@ -13,7 +13,7 @@ export function registerOpenTaskCommand(context: vscode.ExtensionContext, projec
 async function openTask(taskId: string, { taskStore, fileStore }: Project): Promise<void> {
   const found = taskStore.findTask(taskId);
   if (!found) {
-    vscode.window.showErrorMessage(`Task ${taskId} not found.`);
+    void vscode.window.showErrorMessage(`Task ${taskId} not found.`);
     return;
   }
   const state = taskStore.config.states.find(({ name }) => name === found.stateName);

@@ -80,6 +80,6 @@ export function stateForNewTask(
     : byName(NEW_TASK_STATE_NAME);
   const state = requested ? byName(requested) : fallback;
   if (!state) return { error: `Unknown state "${requested ?? NEW_TASK_STATE_NAME}".` };
-  const refusal = placementRefusal({ repeats }, state.name);
+  const refusal = placementRefusal(repeats === undefined ? {} : { repeats }, state.name);
   return refusal ? { error: refusal } : { state };
 }

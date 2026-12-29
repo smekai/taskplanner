@@ -1,9 +1,11 @@
 import { describe, it, expect } from 'vitest';
 import { filterAndPaginate, groupTasks, sortTasks } from '../../src/core/filter/taskFilter.js';
-import { Task, Priority } from '../../src/core/model/task.js';
-import { TaskState } from '../../src/core/model/state.js';
+import type { Task } from '../../src/core/model/task.js';
+import { Priority } from '../../src/core/model/task.js';
+import type { TaskState } from '../../src/core/model/state.js';
 import { GROUP_BY_VALUES } from '../../src/core/model/messages.js';
 import * as fs from 'fs';
+import { present } from '../present.js';
 
 const states: TaskState[] = [
   { name: 'Backlog', fileName: 'BACKLOG.md', order: 0 },
@@ -37,7 +39,7 @@ describe('a recurring task in the view model', () => {
   it('is due when its schedule has fired since the last run', () => {
     const tasksByState = new Map([['Recurring', [recurring('2000-01-01 00:00')]]]);
 
-    const [item] = filterAndPaginate(tasksByState, recurringStates).states[0].tasks;
+    const [item] = present(filterAndPaginate(tasksByState, recurringStates).states[0]).tasks;
 
     expect(item).toEqual(
       expect.objectContaining({ repeats: '@daily', lastRun: '2000-01-01 00:00', due: true }),
@@ -47,9 +49,9 @@ describe('a recurring task in the view model', () => {
   it('is not due when the last run is after the latest fire', () => {
     const tasksByState = new Map([['Recurring', [recurring('2999-01-01 00:00')]]]);
 
-    const [item] = filterAndPaginate(tasksByState, recurringStates).states[0].tasks;
+    const [item] = present(filterAndPaginate(tasksByState, recurringStates).states[0]).tasks;
 
-    expect(item.due).toBe(false);
+    expect(present(item).due).toBe(false);
   });
 
   // Moving a recurring task to Done or Rejected is how a person stops it; it must stop asking for runs.
@@ -57,9 +59,9 @@ describe('a recurring task in the view model', () => {
     const doneStates: TaskState[] = [{ name: 'Done', fileName: 'DONE.md', order: 0 }];
     const tasksByState = new Map([['Done', [recurring('2000-01-01 00:00')]]]);
 
-    const [item] = filterAndPaginate(tasksByState, doneStates).states[0].tasks;
+    const [item] = present(filterAndPaginate(tasksByState, doneStates).states[0]).tasks;
 
-    expect(item.due).toBe(false);
+    expect(present(item).due).toBe(false);
   });
 
   // A waiting date says the work cannot start yet; a due flag would invite a run that is blocked.
@@ -67,17 +69,17 @@ describe('a recurring task in the view model', () => {
     const waiting: Task = { ...recurring('2000-01-01 00:00'), waitingUntil: '2999-01-01' };
     const tasksByState = new Map([['Recurring', [waiting]]]);
 
-    const [item] = filterAndPaginate(tasksByState, recurringStates).states[0].tasks;
+    const [item] = present(filterAndPaginate(tasksByState, recurringStates).states[0]).tasks;
 
-    expect(item.due).toBe(false);
+    expect(present(item).due).toBe(false);
   });
 
   it('marks a task without a schedule as never due', () => {
     const tasksByState = new Map([['Backlog', [makeTask('TASK-002', 'One-off')]]]);
 
-    const [item] = filterAndPaginate(tasksByState, states).states[0].tasks;
+    const [item] = present(filterAndPaginate(tasksByState, states).states[0]).tasks;
 
-    expect(item.due).toBe(false);
+    expect(present(item).due).toBe(false);
   });
 });
 
@@ -91,9 +93,9 @@ describe('filterAndPaginate', () => {
 
     const result = filterAndPaginate(tasksByState, states);
     expect(result.states).toHaveLength(3);
-    expect(result.states[0].tasks).toHaveLength(1);
-    expect(result.states[1].tasks).toHaveLength(1);
-    expect(result.states[2].tasks).toHaveLength(0);
+    expect(present(result.states[0]).tasks).toHaveLength(1);
+    expect(present(result.states[1]).tasks).toHaveLength(1);
+    expect(present(result.states[2]).tasks).toHaveLength(0);
   });
 
   it('filters by status', () => {
@@ -105,7 +107,7 @@ describe('filterAndPaginate', () => {
 
     const result = filterAndPaginate(tasksByState, states, { filter: { status: 'Backlog' } });
     expect(result.states).toHaveLength(1);
-    expect(result.states[0].name).toBe('Backlog');
+    expect(present(result.states[0]).name).toBe('Backlog');
   });
 
   it('filters by query matching ID', () => {
@@ -116,8 +118,8 @@ describe('filterAndPaginate', () => {
     ]);
 
     const result = filterAndPaginate(tasksByState, states, { filter: { query: '001' } });
-    expect(result.states[0].tasks).toHaveLength(1);
-    expect(result.states[0].tasks[0].id).toBe('TASK-001');
+    expect(present(result.states[0]).tasks).toHaveLength(1);
+    expect(present(present(result.states[0]).tasks[0]).id).toBe('TASK-001');
   });
 
   it('filters by query matching title (case-insensitive)', () => {
@@ -128,8 +130,8 @@ describe('filterAndPaginate', () => {
     ]);
 
     const result = filterAndPaginate(tasksByState, states, { filter: { query: 'LOGIN' } });
-    expect(result.states[0].tasks).toHaveLength(1);
-    expect(result.states[0].tasks[0].title).toBe('Fix login bug');
+    expect(present(result.states[0]).tasks).toHaveLength(1);
+    expect(present(present(result.states[0]).tasks[0]).title).toBe('Fix login bug');
   });
 
   it('applies 50-task limit and sets hasMore', () => {
@@ -140,9 +142,9 @@ describe('filterAndPaginate', () => {
     ]);
 
     const result = filterAndPaginate(tasksByState, states);
-    expect(result.states[0].tasks).toHaveLength(50);
-    expect(result.states[0].totalCount).toBe(60);
-    expect(result.states[0].hasMore).toBe(true);
+    expect(present(result.states[0]).tasks).toHaveLength(50);
+    expect(present(result.states[0]).totalCount).toBe(60);
+    expect(present(result.states[0]).hasMore).toBe(true);
   });
 
   it('returns all tasks when limit is null (show all)', () => {
@@ -153,8 +155,8 @@ describe('filterAndPaginate', () => {
     ]);
 
     const result = filterAndPaginate(tasksByState, states, { limit: null });
-    expect(result.states[0].tasks).toHaveLength(60);
-    expect(result.states[0].hasMore).toBe(false);
+    expect(present(result.states[0]).tasks).toHaveLength(60);
+    expect(present(result.states[0]).hasMore).toBe(false);
   });
 
   it('combines status and query filters', () => {
@@ -168,8 +170,8 @@ describe('filterAndPaginate', () => {
       filter: { status: 'Backlog', query: 'fix' },
     });
     expect(result.states).toHaveLength(1);
-    expect(result.states[0].tasks).toHaveLength(1);
-    expect(result.states[0].tasks[0].id).toBe('TASK-001');
+    expect(present(result.states[0]).tasks).toHaveLength(1);
+    expect(present(present(result.states[0]).tasks[0]).id).toBe('TASK-001');
   });
 
   it('filters by tag', () => {
@@ -186,10 +188,10 @@ describe('filterAndPaginate', () => {
     ]);
 
     const result = filterAndPaginate(tasksByState, states, { filter: { tag: 'ui' } });
-    expect(result.states[0].tasks).toHaveLength(1);
-    expect(result.states[0].tasks[0].id).toBe('TASK-001');
-    expect(result.states[1].tasks).toHaveLength(1);
-    expect(result.states[1].tasks[0].id).toBe('TASK-003');
+    expect(present(result.states[0]).tasks).toHaveLength(1);
+    expect(present(present(result.states[0]).tasks[0]).id).toBe('TASK-001');
+    expect(present(result.states[1]).tasks).toHaveLength(1);
+    expect(present(present(result.states[1]).tasks[0]).id).toBe('TASK-003');
   });
 
   it('filters by query matching tags', () => {
@@ -203,8 +205,8 @@ describe('filterAndPaginate', () => {
     ]);
 
     const result = filterAndPaginate(tasksByState, states, { filter: { query: 'feature' } });
-    expect(result.states[0].tasks).toHaveLength(1);
-    expect(result.states[0].tasks[0].id).toBe('TASK-001');
+    expect(present(result.states[0]).tasks).toHaveLength(1);
+    expect(present(present(result.states[0]).tasks[0]).id).toBe('TASK-001');
   });
 
   it('combines status, tag, and query filters', () => {
@@ -224,8 +226,8 @@ describe('filterAndPaginate', () => {
       filter: { status: 'Backlog', tag: 'ui', query: 'fix' },
     });
     expect(result.states).toHaveLength(1);
-    expect(result.states[0].tasks).toHaveLength(1);
-    expect(result.states[0].tasks[0].id).toBe('TASK-001');
+    expect(present(result.states[0]).tasks).toHaveLength(1);
+    expect(present(present(result.states[0]).tasks[0]).id).toBe('TASK-001');
   });
 });
 
@@ -290,7 +292,9 @@ describe('groupBy vocabulary', () => {
   // the next read. These declarations live in different files and must not drift apart.
   it('matches the taskplanner.groupBy enum in package.json', () => {
     const pkg = JSON.parse(fs.readFileSync('package.json', 'utf8'));
-    const enumValues = pkg.contributes.configuration.properties['taskplanner.groupBy'].enum;
+    const enumValues = present(
+      pkg.contributes.configuration.properties['taskplanner.groupBy'],
+    ).enum;
     expect([...enumValues].sort()).toEqual([...GROUP_BY_VALUES].sort());
   });
 

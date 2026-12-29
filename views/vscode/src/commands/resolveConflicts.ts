@@ -1,9 +1,8 @@
 import * as vscode from 'vscode';
-import { TaskStore } from '../../../../src/core/store/taskStore.js';
-import {
-  detectDuplicates,
-  DuplicateConflict,
-} from '../../../../src/core/validation/duplicateDetector.js';
+import type { TaskStore } from '../../../../src/core/store/taskStore.js';
+import type { DuplicateConflict } from '../../../../src/core/validation/duplicateDetector.js';
+import { errorMessage } from '../../../../src/core/util/errors.js';
+import { detectDuplicates } from '../../../../src/core/validation/duplicateDetector.js';
 
 let lastConflictSignature = '';
 let promptInProgress = false;
@@ -21,20 +20,14 @@ function buildConflictSignature(conflicts: DuplicateConflict[]): string {
     .join('||');
 }
 
-function summarizeConflict(conflict: DuplicateConflict): string {
-  const title = conflict.occurrences[0]?.task.title ?? '';
-  const states = conflict.occurrences.map((occurrence) => occurrence.stateName).join(', ');
-  return `${conflict.taskId}: ${title} (in ${states})`;
-}
-
 function autoFix(taskStore: TaskStore, conflicts: DuplicateConflict[]): void {
   try {
     const removed = taskStore.fixDuplicates(conflicts.map(({ taskId }) => taskId));
-    vscode.window.showInformationMessage(
+    void vscode.window.showInformationMessage(
       `Resolved duplicate conflicts. Removed ${removed} duplicates.`,
     );
   } catch (error) {
-    vscode.window.showErrorMessage(`Duplicates were not removed: ${(error as Error).message}`);
+    void vscode.window.showErrorMessage(`Duplicates were not removed: ${errorMessage(error)}`);
   }
 }
 
@@ -49,7 +42,7 @@ async function reviewConflicts(
   const picks: vscode.QuickPickItem[] = [
     autoFixAllItem,
     ...conflicts.map((conflict) => ({
-      label: summarizeConflict(conflict),
+      label: `${conflict.taskId}: ${conflict.occurrences[0]?.task.title ?? ''} (in ${conflict.occurrences.map((occurrence) => occurrence.stateName).join(', ')})`,
       description: `${conflict.occurrences.length} occurrences`,
     })),
   ];
@@ -66,7 +59,11 @@ async function reviewConflicts(
     return;
   }
 
-  const conflict = conflicts.find((item) => summarizeConflict(item) === picked.label);
+  const conflict = conflicts.find(
+    (item) =>
+      `${item.taskId}: ${item.occurrences[0]?.task.title ?? ''} (in ${item.occurrences.map((occurrence) => occurrence.stateName).join(', ')})` ===
+      picked.label,
+  );
   if (!conflict) {
     return;
   }
@@ -124,7 +121,7 @@ export function registerResolveConflictsCommand(
     vscode.commands.registerCommand('taskplanner.resolveConflicts', async () => {
       const conflicts = detectDuplicates(taskStore.getAllTasks());
       if (conflicts.length === 0) {
-        vscode.window.showInformationMessage('No duplicate task IDs detected.');
+        void vscode.window.showInformationMessage('No duplicate task IDs detected.');
         return;
       }
       await reviewConflicts(taskStore, conflicts);

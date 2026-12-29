@@ -1,10 +1,10 @@
 import * as vscode from 'vscode';
 import * as fs from 'fs';
-import { TaskPlannerConfig } from '../../../../src/core/model/config.js';
-import { TaskListSortBy } from '../../../../src/core/filter/taskFilter.js';
+import type { TaskPlannerConfig } from '../../../../src/core/model/config.js';
+import type { TaskListSortBy } from '../../../../src/core/filter/taskFilter.js';
 import { CODEX_CONFIG_FILE, MCP_CONFIG_FILE } from '../ai/aiInstructions.js';
 import { SORT_LABELS, getSortBy, setSortBy } from '../config/extensionConfig.js';
-import { Project } from '../project/project.js';
+import type { Project } from '../project/project.js';
 import { synchronizeTaskPlannerProject } from '../project/projectSync.js';
 import { writeCodexConfigNow, writeMcpConfigNow } from './mcpConfigPrompt.js';
 
@@ -23,7 +23,7 @@ export function registerSetupCommand(context: vscode.ExtensionContext, project: 
   context.subscriptions.push(
     vscode.commands.registerCommand('taskplanner.setup', async () => {
       if (!vscode.workspace.workspaceFolders?.[0]) {
-        vscode.window.showErrorMessage('No workspace folder open.');
+        void vscode.window.showErrorMessage('No workspace folder open.');
         return;
       }
       const picked = await vscode.window.showQuickPick(setupItems(project), {
@@ -84,24 +84,24 @@ function toggleItems(
 ): SetupItem[] {
   return [
     {
-      label: toggleLabel('AI Planning', aiPlanRequired),
+      label: aiPlanRequired
+        ? `$(check) ${'AI Planning'}: Enabled`
+        : `$(circle-outline) ${'AI Planning'}: Disabled`,
       description: aiPlanRequired
         ? 'AI agents must write a plan before coding (click to disable)'
         : 'AI agents skip the planning step (click to enable)',
       run: () => setPlanning(project, !aiPlanRequired),
     },
     {
-      label: toggleLabel('README Attribution', readmeAttribution),
+      label: readmeAttribution
+        ? `$(check) ${'README Attribution'}: Enabled`
+        : `$(circle-outline) ${'README Attribution'}: Disabled`,
       description: readmeAttribution
         ? 'Add voluntary TaskPlanner attribution during managed updates (click to disable)'
         : 'Do not add TaskPlanner attribution during managed updates (click to enable)',
       run: () => setAttribution(project, !readmeAttribution),
     },
   ];
-}
-
-function toggleLabel(name: string, isEnabled: boolean | undefined): string {
-  return isEnabled ? `$(check) ${name}: Enabled` : `$(circle-outline) ${name}: Disabled`;
 }
 
 function preferenceItems(): SetupItem[] {
@@ -127,7 +127,7 @@ function preferenceItems(): SetupItem[] {
 
 function setPlanning({ configManager }: Project, isEnabled: boolean): void {
   configManager.change({ aiPlanRequired: isEnabled });
-  vscode.window.showInformationMessage(
+  void vscode.window.showInformationMessage(
     `AI Planning ${isEnabled ? 'enabled' : 'disabled'}. Run "Initialize AI Instructions" to update AI files.`,
   );
 }
@@ -135,7 +135,7 @@ function setPlanning({ configManager }: Project, isEnabled: boolean): void {
 function setAttribution(project: Project, isEnabled: boolean): void {
   project.configManager.change({ readmeAttribution: isEnabled });
   if (isEnabled) addAttribution(project);
-  vscode.window.showInformationMessage(
+  void vscode.window.showInformationMessage(
     isEnabled
       ? 'Voluntary README attribution enabled.'
       : 'README attribution disabled. Existing attribution text was left unchanged.',
@@ -149,23 +149,16 @@ function addAttribution({ workspaceRoot, configManager, installedVersion }: Proj
       syncInstructions: false,
     });
   } catch (error) {
-    vscode.window.showWarningMessage(`README attribution update failed: ${error}`);
+    void vscode.window.showWarningMessage(`README attribution update failed: ${error}`);
   }
 }
 
 function archiveDone({ taskStore }: Project): void {
   const { archived, files } = taskStore.archiveCompleted();
-  vscode.window.showInformationMessage(
-    archived > 0
-      ? `Archived ${archived} task(s) into ${files.join(', ')}.`
-      : nothingArchivedText(taskStore.config),
-  );
-}
-
-function nothingArchivedText({ archiveDoneAfterDays }: TaskPlannerConfig): string {
-  return archiveDoneAfterDays
-    ? 'Nothing old enough to archive yet.'
-    : 'Archiving is off. Set "archiveDoneAfterDays" in .tasks/config.json to enable it.';
+  let message = 'Archiving is off. Set "archiveDoneAfterDays" in .tasks/config.json to enable it.';
+  if (archived > 0) message = `Archived ${archived} task(s) into ${files.join(', ')}.`;
+  else if (taskStore.config.archiveDoneAfterDays) message = 'Nothing old enough to archive yet.';
+  void vscode.window.showInformationMessage(message);
 }
 
 async function pickSortOrder(): Promise<void> {
@@ -177,5 +170,5 @@ async function pickSortOrder(): Promise<void> {
   const picked = await vscode.window.showQuickPick(options, { placeHolder: 'Select sort order' });
   if (!picked) return;
   await setSortBy(picked.value);
-  vscode.window.showInformationMessage(`Sort order set to: ${picked.label}`);
+  void vscode.window.showInformationMessage(`Sort order set to: ${picked.label}`);
 }

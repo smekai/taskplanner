@@ -17,17 +17,16 @@ import type {
   UiSelectEvent,
   UiSelectResult,
 } from './modApi.js';
+import type { BoardFileStat, PressAction } from './boardModel.js';
 import {
   BOARD_FILE_PATTERN,
-  BoardFileStat,
   NEW_PRIORITY_KEY,
   NEW_STATE_KEY,
   NEW_TITLE_KEY,
-  PressAction,
   SETUP_BAND_TOOL,
   SETUP_PROMPT,
-  TaskDetail,
   ancestorDirs,
+  MISSING_BOARD_TEXT,
   boardDigestText,
   boardDueCount,
   boardSignature,
@@ -47,9 +46,9 @@ import {
 import { focusTask, readConfigStates, taskDetailOf } from './boardReader.js';
 import { RUN_LOG_FILE } from '../../../../src/core/parser/runLog.js';
 import { scheduleFiredSince } from '../../../../src/core/util/cron.js';
+import type { PaneState } from './paneState.js';
 import {
   INITIAL_STATE,
-  PaneState,
   boardLocated,
   boardMissing,
   boardRead,
@@ -70,14 +69,14 @@ import {
   taskMoved,
   taskOpened,
 } from './paneState.js';
-import { PaneModel, renderBand, renderDueBand, renderPane, renderSetUpBand } from './paneView.js';
+import type { PaneModel } from './paneView.js';
+import { renderBand, renderDueBand, renderPane, renderSetUpBand } from './paneView.js';
 
 const PANE_ID = 'taskplanner';
 const PANE_TITLE = 'TaskPlanner';
 const SERVER_KEY = 'taskplanner';
 const POLL_INTERVAL_MS = 5000;
 const SCHEDULE_CHECK_INTERVAL_MS = 60_000;
-const MISSING_BOARD_TEXT = 'No .tasks/ board in this folder or above it.';
 
 interface Session {
   serverName: string | null;
@@ -114,33 +113,26 @@ async function connectServer($: Engine): Promise<string> {
   return connection.server;
 }
 
-async function hasBoardAt($: Engine, dir: string): Promise<boolean> {
-  return $.fs.exists(joinPath(dir, '.tasks', 'config.json'));
-}
-
-async function findBoardRoot($: Engine, starts: readonly string[]): Promise<string | null> {
-  for (const dir of starts.flatMap(ancestorDirs)) {
-    if (await hasBoardAt($, dir)) return dir;
-  }
-  return null;
-}
-
 async function locateBoard($: Engine): Promise<string | null> {
   const starts = [await $.session.cwd(), await $.session.root()];
   const searchedFrom = starts.join('|');
   const { boardRoot } = state;
-  if (searchedFrom === state.searchedFrom && boardRoot && (await hasBoardAt($, boardRoot))) {
+  if (
+    searchedFrom === state.searchedFrom &&
+    boardRoot &&
+    (await $.fs.exists(joinPath(boardRoot, '.tasks', 'config.json')))
+  ) {
     return boardRoot;
   }
-  const found = await findBoardRoot($, starts);
+  let found: string | null = null;
+  for (const dir of starts.flatMap(ancestorDirs)) {
+    if (await $.fs.exists(joinPath(dir, '.tasks', 'config.json'))) {
+      found = dir;
+      break;
+    }
+  }
   state = boardLocated(state, found, searchedFrom);
   return found;
-}
-
-async function serverAndRoot($: Engine): Promise<{ server: string; workspace_root: string }> {
-  const server = await connectServer($);
-  const known = state.board?.workspaceRoot ?? state.boardRoot;
-  return { server, workspace_root: known ?? (await $.session.root()) };
 }
 
 async function readTextOrEmpty($: Engine, path: string): Promise<string> {
@@ -151,11 +143,6 @@ async function readTextOrEmpty($: Engine, path: string): Promise<string> {
   }
 }
 
-async function statOf($: Engine, tasksDir: string, name: string): Promise<BoardFileStat> {
-  const { size, mtimeMs } = await $.fs.stat(joinPath(tasksDir, name));
-  return { name, size, mtimeMs };
-}
-
 async function readSignature($: Engine, tasksDir: string): Promise<string> {
   const entries = await $.fs.list(tasksDir);
   const names = entries
@@ -163,7 +150,10 @@ async function readSignature($: Engine, tasksDir: string): Promise<string> {
     .map(({ name }) => name);
   if (await $.fs.exists(joinPath(tasksDir, RUN_LOG_FILE))) names.push(RUN_LOG_FILE);
   const files: BoardFileStat[] = [];
-  for (const name of names) files.push(await statOf($, tasksDir, name));
+  for (const name of names) {
+    const { size, mtimeMs } = await $.fs.stat(joinPath(tasksDir, name));
+    files.push({ name, size, mtimeMs });
+  }
   return boardSignature(files);
 }
 
@@ -193,10 +183,10 @@ async function setSetUpHidden($: Engine, isHidden: boolean): Promise<string> {
 }
 
 async function answerSetUpBandTool($: Engine, e: ToolCallEvent): Promise<unknown> {
-  if (typeof e.show !== 'boolean') return { deny: '`show` must be true or false.' };
+  if (typeof e['show'] !== 'boolean') return { deny: '`show` must be true or false.' };
   try {
-    const folder = await setSetUpHidden($, !e.show);
-    return { result: setUpBandToolText(e.show, folder, !state.isMissingBoard) };
+    const folder = await setSetUpHidden($, !e['show']);
+    return { result: setUpBandToolText(e['show'], folder, !state.isMissingBoard) };
   } catch (error) {
     return { deny: errorMessage(error) };
   }
@@ -234,6 +224,7 @@ async function runRefresh($: Engine): Promise<void> {
   do {
     session.needsRefresh = false;
     await loadOrFail($);
+    // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- refreshBoard sets the flag while loadOrFail awaits
   } while (session.needsRefresh);
   session.refresh = null;
   show($, { ...state, isLoading: false });
@@ -277,47 +268,26 @@ async function refreshDueFlags($: Engine): Promise<void> {
   if (input && scheduleFiredSince(all, builtAt, now)) show($, boardRead(state, input, now));
 }
 
-function startScheduleChecks($: Engine): void {
+async function resumeAfterLoad($: Engine): Promise<void> {
+  const panes = await $.ui.panes();
+  if (panes.some((pane) => pane.id === PANE_ID)) {
+    session.pollTimer ??= $.clock.every(POLL_INTERVAL_MS, () => {
+      void syncIfChanged($);
+    });
+  }
   session.scheduleTimer ??= $.clock.every(SCHEDULE_CHECK_INTERVAL_MS, () => {
     void refreshDueFlags($);
   });
-}
-
-function startPolling($: Engine): void {
-  session.pollTimer ??= $.clock.every(POLL_INTERVAL_MS, () => {
-    void syncIfChanged($);
-  });
-}
-
-function stopPolling(): void {
-  session.pollTimer?.cancel();
-  session.pollTimer = null;
-}
-
-async function openPane($: Engine): Promise<void> {
-  await $.ui.open({ id: PANE_ID, title: PANE_TITLE, focus: true, closeOnEscape: true });
-  startPolling($);
-  await refreshBoard($);
-}
-
-async function resumeAfterLoad($: Engine): Promise<void> {
-  const panes = await $.ui.panes();
-  if (panes.some((pane) => pane.id === PANE_ID)) startPolling($);
-  startScheduleChecks($);
   await syncIfChanged($);
-}
-
-async function showAll($: Engine): Promise<void> {
-  if (!state.tab) return;
-  state = shownInFull(state, state.tab);
-  await refreshBoard($);
 }
 
 async function moveOpenTask($: Engine, target: string): Promise<void> {
   if (!state.detail) return;
   const { id } = state.detail;
   try {
-    const { server, workspace_root } = await serverAndRoot($);
+    const server = await connectServer($);
+    const known = state.board?.workspaceRoot ?? state.boardRoot;
+    const workspace_root = known ?? (await $.session.root());
     const result = await $.mcp.call(server, 'taskplanner_move', {
       workspace_root,
       task_id: id,
@@ -341,7 +311,9 @@ async function createTask($: Engine): Promise<void> {
     return;
   }
   try {
-    const { server, workspace_root } = await serverAndRoot($);
+    const server = await connectServer($);
+    const known = state.board?.workspaceRoot ?? state.boardRoot;
+    const workspace_root = known ?? (await $.session.root());
     const result = await $.mcp.call(server, 'taskplanner_create', {
       workspace_root,
       title,
@@ -377,7 +349,11 @@ async function boardDigest($: Engine): Promise<string> {
 async function runBoardCommand($: Engine): Promise<CommandRunResult> {
   const surfaces = await $.session.surfaces();
   if (surfaces.length === 0) return { text: await boardDigest($) };
-  await openPane($);
+  await $.ui.open({ id: PANE_ID, title: PANE_TITLE, focus: true, closeOnEscape: true });
+  session.pollTimer ??= $.clock.every(POLL_INTERVAL_MS, () => {
+    void syncIfChanged($);
+  });
+  await refreshBoard($);
   return {};
 }
 
@@ -409,19 +385,6 @@ function paneModel({ props, surface }: RenderEvent<PaneRenderProps>): PaneModel 
     surface,
     hasTextScale: session.hasTextScale,
   };
-}
-
-async function startTask($: Engine, task: TaskDetail | null): Promise<void> {
-  if (task) await $.prompt.submit({ text: startPrompt(task), asUser: true });
-}
-
-async function startFocusTask($: Engine): Promise<void> {
-  const focus = focusTask(state.focusCandidates);
-  await startTask($, focus && taskDetailOf(focus));
-}
-
-async function submitSetUp($: Engine): Promise<void> {
-  await $.prompt.submit({ text: SETUP_PROMPT, asUser: true });
 }
 
 async function confirmSetUpDismiss($: Engine): Promise<void> {
@@ -473,6 +436,20 @@ function onRenderPane($: Engine, e: RenderEvent<PaneRenderProps>): ElementNode {
   return renderPane($.ui.resolve(e), paneModel(e));
 }
 
+async function pressShowAll($: Engine): Promise<void> {
+  if (!state.tab) return;
+  const tab = state.tab;
+  state = shownInFull(state, tab);
+  await refreshBoard($);
+}
+
+async function pressStartFocus($: Engine): Promise<void> {
+  const focus = focusTask(state.focusCandidates);
+  if (!focus) return;
+  const task = taskDetailOf(focus);
+  await $.prompt.submit({ text: startPrompt(task), asUser: true });
+}
+
 // eslint-disable-next-line complexity
 async function runPress($: Engine, action: PressAction): Promise<void> {
   switch (action.kind) {
@@ -483,11 +460,13 @@ async function runPress($: Engine, action: PressAction): Promise<void> {
     case 'move':
       return moveOpenTask($, action.target);
     case 'showAll':
-      return void showAll($);
+      return pressShowAll($);
     case 'back':
       return show($, taskClosed(state));
     case 'start':
-      return void startTask($, state.detail);
+      if (state.detail)
+        return void $.prompt.submit({ text: startPrompt(state.detail), asUser: true });
+      return;
     case 'edit':
       return void editOpenTask($);
     case 'refresh':
@@ -499,11 +478,15 @@ async function runPress($: Engine, action: PressAction): Promise<void> {
     case 'create':
       return createTask($);
     case 'setUp':
-      return void submitSetUp($);
+      return void $.prompt.submit({ text: SETUP_PROMPT, asUser: true });
     case 'openPane':
-      return void openPane($);
+      await $.ui.open({ id: PANE_ID, title: PANE_TITLE, focus: true, closeOnEscape: true });
+      session.pollTimer ??= $.clock.every(POLL_INTERVAL_MS, () => {
+        void syncIfChanged($);
+      });
+      return void refreshBoard($);
     case 'startFocus':
-      return void startFocusTask($);
+      return pressStartFocus($);
     case 'askDismiss':
       return show($, dismissAsked(state));
     case 'confirmDismiss':
@@ -511,12 +494,8 @@ async function runPress($: Engine, action: PressAction): Promise<void> {
     case 'cancelDismiss':
       return show($, dismissCancelled(state));
     default:
-      return assertNever(action);
+      throw new Error(`Unhandled press: ${JSON.stringify(action)}`);
   }
-}
-
-function assertNever(value: never): never {
-  throw new Error(`Unhandled press: ${JSON.stringify(value)}`);
 }
 
 async function onPress(
@@ -574,7 +553,8 @@ async function onPaneClose(
   const result = await next(e);
   if (e.id === PANE_ID) {
     state = paneClosed(state);
-    stopPolling();
+    session.pollTimer?.cancel();
+    session.pollTimer = null;
   }
   return result;
 }

@@ -1,8 +1,8 @@
-import { Priority, Task } from '../../../../../src/core/model/task.js';
+import type { Priority, Task } from '../../../../../src/core/model/task.js';
 import { isValidCron } from '../../../../../src/core/util/cron.js';
-import { FormValues } from './messages.js';
+import type { FormValues } from './messages.js';
 
-type TaskUpdates = Partial<Omit<Task, 'id'>>;
+type TaskUpdates = { [K in keyof Omit<Task, 'id'>]?: Omit<Task, 'id'>[K] | undefined };
 
 function scheduleFrom(typed: string): string | undefined {
   const schedule = typed.trim();

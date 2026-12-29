@@ -182,9 +182,9 @@ function engine(
     calls.push(e);
     if (e.tool === 'taskplanner_create') {
       const id = 'TASK-005';
-      const file = e.args.state === 'Next' ? 'NEXT.md' : 'BACKLOG.md';
+      const file = e.args['state'] === 'Next' ? 'NEXT.md' : 'BACKLOG.md';
       files[file] =
-        `${files[file] ?? '# Board\n\n'}${section(id, String(e.args.title), String(e.args.priority), '')}`;
+        `${files[file] ?? '# Board\n\n'}${section(id, String(e.args['title']), String(e.args['priority']), '')}`;
       mtimeMs += 1000;
       return {
         value: {
@@ -194,7 +194,7 @@ function engine(
       };
     }
     if (e.tool === 'taskplanner_move')
-      moveSection(files, String(e.args.task_id), String(e.args.target_state));
+      moveSection(files, String(e.args['task_id']), String(e.args['target_state']));
     mtimeMs += 1000;
     return { value: { content: [{ type: 'text', text: 'Moved' }], isError: false } };
   });
@@ -346,7 +346,7 @@ test('a move goes to the task it was pressed on, even if another one is open by 
   connect();
   await moved;
 
-  expect(world.calls.map((call) => call.args.task_id)).toEqual(['TASK-001']);
+  expect(world.calls.map((call) => call.args['task_id'])).toEqual(['TASK-001']);
 });
 
 test('the terminal detail shows the whole task as markdown', async ($, on) => {
@@ -725,7 +725,7 @@ test('a board in a parent folder of the session is found, read and written there
   expect(await ui.find({ key: 'task-TASK-001' })).toBeDefined();
   await ui.press({ key: 'task-TASK-001' });
   await ui.press({ key: 'move-next' });
-  expect(world.calls[0]?.args.workspace_root).toBe('/work');
+  expect(world.calls[0]?.args['workspace_root']).toBe('/work');
 });
 
 test('Show all lifts the 50-task cap for that state', async ($, on) => {
@@ -762,6 +762,22 @@ test('a task created while the board is reloading still opens', async ($, on) =>
   expect(await ui.find({ key: 'move-backlog' })).toBeUndefined();
 });
 
+// The read in flight may have started before the second change, so that change needs its own read.
+test('a change that arrives while the board is being read gets a read of its own', async ($, on) => {
+  const world = engine(on);
+  await startSession($, world.clock);
+  await $.command.run({ command: 'taskboard', args: '' });
+  const readsBefore = world.configReads();
+
+  const release = world.holdReads();
+  await $.tool.call({ tool: 'Edit', file_path: '/work/.tasks/BACKLOG.md' });
+  await $.tool.call({ tool: 'Edit', file_path: '/work/.tasks/BACKLOG.md' });
+  release();
+  await world.clock.settle();
+
+  expect(world.configReads()).toBe(readsBefore + 2);
+});
+
 test('after /cd to another project the pane reads and writes the new board', async ($, on) => {
   const world = engine(on, { boardRoots: [ROOT, '/other'] });
   await startSession($, world.clock);
@@ -774,7 +790,7 @@ test('after /cd to another project the pane reads and writes the new board', asy
   await world.clock.settle();
   await ui.press({ key: 'task-TASK-001' });
   await ui.press({ key: 'move-next' });
-  expect(world.calls[0]?.args.workspace_root).toBe('/other');
+  expect(world.calls[0]?.args['workspace_root']).toBe('/other');
 });
 
 const DIGEST =

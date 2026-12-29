@@ -1,4 +1,4 @@
-import { Task } from '../model/task.js';
+import type { Task } from '../model/task.js';
 import { isWaiting } from '../util/time.js';
 import { isDueWork } from '../model/state.js';
 
@@ -39,12 +39,11 @@ function digestLine(task: Task, stateName: string, options: BoardDigestOptions):
     const due = isDueWork(task, stateName, options.now) ? ', due' : '';
     parts.push(`🔁 ${oneLine(task.repeats)} UTC${due}`);
   }
-  const description = excerpt(task.description, options.descriptionLimit ?? 0);
+  const description =
+    (options.descriptionLimit ?? 0) > 0
+      ? oneLine(task.description).slice(0, options.descriptionLimit ?? 0)
+      : '';
   return description ? `${parts.join(' ')} — ${description}` : parts.join(' ');
-}
-
-function excerpt(description: string, limit: number): string {
-  return limit > 0 ? oneLine(description).slice(0, limit) : '';
 }
 
 function oneLine(value: string): string {

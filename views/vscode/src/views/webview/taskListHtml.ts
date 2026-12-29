@@ -1,17 +1,17 @@
-import * as vscode from 'vscode';
+import type * as vscode from 'vscode';
 import taskListPage from 'page:taskList';
-import { TaskListSortBy } from '../../../../../src/core/filter/taskFilter.js';
-import {
-  GROUP_BY_VALUES,
+import type { TaskListSortBy } from '../../../../../src/core/filter/taskFilter.js';
+import type {
   GroupBy,
   GroupViewData,
   TaskFilter,
   TaskViewItem,
 } from '../../../../../src/core/model/messages.js';
-import { TaskState } from '../../../../../src/core/model/state.js';
-import { Task } from '../../../../../src/core/model/task.js';
+import { GROUP_BY_VALUES } from '../../../../../src/core/model/messages.js';
+import type { TaskState } from '../../../../../src/core/model/state.js';
+import type { Task } from '../../../../../src/core/model/task.js';
 import { escapeAttr, escapeHtml } from './htmlEscape.js';
-import { TaskListPageData } from './messages.js';
+import type { TaskListPageData } from './messages.js';
 import { popupMenu, sortMenu } from './popupMenu.js';
 import { NO_TASKS, SPARKLE_ICON, metaItems, tagList } from './taskCard.js';
 import { getWebviewHtml } from './webviewHelper.js';
@@ -96,7 +96,17 @@ function tagMenu({ filter: { tag = '' }, configTags, tasksByState }: TaskListPag
     tooltip: tag || 'All tags',
     iconPath: TAG_ICON,
     action: 'setTag',
-    items: withAll('All tags', availableTags(configTags, tasksByState)),
+    items: [
+      { value: '', label: 'All tags' },
+      ...[
+        ...new Set([
+          ...configTags,
+          ...[...tasksByState.values()].flat().flatMap(({ tags }) => tags),
+        ]),
+      ]
+        .sort((a, b) => a.localeCompare(b))
+        .map((value) => ({ value, label: value })),
+    ],
     selected: tag,
     isHighlighted: tag !== '',
   });
@@ -109,22 +119,13 @@ function statusMenu({ filter: { status = '' }, states }: TaskListPage): string {
     tooltip: status || 'All statuses',
     iconPath: STATUS_ICON,
     action: 'setStatus',
-    items: withAll(
-      'All statuses',
-      states.map(({ name }) => name),
-    ),
+    items: [
+      { value: '', label: 'All statuses' },
+      ...states.map(({ name }) => name).map((value) => ({ value, label: value })),
+    ],
     selected: status,
     isHighlighted: status !== '',
   });
-}
-
-function withAll(allLabel: string, values: string[]) {
-  return [{ value: '', label: allLabel }, ...values.map((value) => ({ value, label: value }))];
-}
-
-function availableTags(configTags: string[], tasksByState: Map<string, Task[]>): string[] {
-  const used = [...tasksByState.values()].flat().flatMap(({ tags }) => tags);
-  return [...new Set([...configTags, ...used])].sort((a, b) => a.localeCompare(b));
 }
 
 function groupSection(
@@ -144,15 +145,14 @@ function groupSection(
         </div>
         <div class="group-tasks${isHidden ? ' hidden' : ''}"${stateAttr}>
           ${cards || (filter.query ? '' : NO_TASKS)}
-          ${showMore(group)}
+          ${
+            group.hasMore
+              ? `<div class="show-more" data-action="showAll" data-group-label="${escapeAttr(group.label)}">Showing ${group.tasks.length} of ${group.totalCount} — Show all</div>`
+              : ''
+          }
         </div>
       </div>
     `;
-}
-
-function showMore({ label, tasks, totalCount, hasMore }: GroupViewData): string {
-  if (!hasMore) return '';
-  return `<div class="show-more" data-action="showAll" data-group-label="${escapeAttr(label)}">Showing ${tasks.length} of ${totalCount} — Show all</div>`;
 }
 
 function taskCard(task: TaskViewItem, isDraggable: boolean): string {

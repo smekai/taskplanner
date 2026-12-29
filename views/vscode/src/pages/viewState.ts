@@ -13,15 +13,6 @@ type RememberedViews = Partial<Record<ViewId['slot'], RememberedView>>;
 
 type TextField = HTMLInputElement | HTMLTextAreaElement;
 
-function selectionIn(element: Element | null): [number, number] | null {
-  const { selectionStart, selectionEnd } = (element ?? {}) as Partial<TextField>;
-  return selectionStart == null || selectionEnd == null ? null : [selectionStart, selectionEnd];
-}
-
-function remembered(): RememberedViews {
-  return (host.getState() ?? {}) as RememberedViews;
-}
-
 function restore({ top, left, focusId, selection }: RememberedView, scroller: Element | null) {
   window.scrollTo(0, top);
   if (scroller) scroller.scrollLeft = left;
@@ -35,17 +26,19 @@ export function keepViewState({ slot, item = '' }: ViewId): void {
 
   const remember = () => {
     const focused = document.hasFocus() ? document.activeElement : null;
+    const { selectionStart, selectionEnd } = (focused ?? {}) as Partial<TextField>;
     const view: RememberedView = {
       item,
       top: window.scrollY,
       left: scroller?.scrollLeft ?? 0,
       focusId: focused?.id || null,
-      selection: selectionIn(focused),
+      selection:
+        selectionStart == null || selectionEnd == null ? null : [selectionStart, selectionEnd],
     };
-    host.setState({ ...remembered(), [slot]: view });
+    host.setState({ ...((host.getState() ?? {}) as RememberedViews), [slot]: view });
   };
 
-  const before = remembered()[slot];
+  const before = ((host.getState() ?? {}) as RememberedViews)[slot];
   if (before?.item === item) restore(before, scroller);
 
   document.addEventListener('scroll', remember, { capture: true, passive: true });

@@ -1,15 +1,15 @@
-import { Task } from '../model/task.js';
+import type { Task } from '../model/task.js';
 import { parseTasks } from '../parser/taskParser.js';
 import { serializeTask } from '../parser/taskSerializer.js';
+import type { WorkLogEntry } from './archive.js';
 import {
-  WorkLogEntry,
   archiveHeading,
   joinWorkLog,
   planArchive,
   planWorkLogArchive,
   splitWorkLog,
 } from './archive.js';
-import { FileStore } from './fileStore.js';
+import type { FileStore } from './fileStore.js';
 
 export interface ArchivedTasks {
   keep: Task[];
@@ -17,14 +17,10 @@ export interface ArchivedTasks {
   files: string[];
 }
 
-function itemsNotIn<T>(archived: T[], moving: T[], textOf: (item: T) => string): T[] {
-  const known = new Set(archived.map(textOf));
-  return moving.filter((item) => !known.has(textOf(item)));
-}
-
 function appendTasks(fileStore: FileStore, fileName: string, moving: Task[]): number {
   const { tasks } = parseTasks(fileStore.readArchiveRaw(fileName));
-  const fresh = itemsNotIn(tasks, moving, serializeTask);
+  const known = new Set(tasks.map(serializeTask));
+  const fresh = moving.filter((item) => !known.has(serializeTask(item)));
   if (fresh.length > 0) fileStore.appendArchive(fileName, archiveHeading(fileName), fresh);
   return fresh.length;
 }
@@ -46,7 +42,8 @@ export function archiveTasks(
 
 function appendEntries(fileStore: FileStore, fileName: string, moving: WorkLogEntry[]): void {
   const { header, entries } = splitWorkLog(fileStore.readArchiveRaw(fileName));
-  const fresh = itemsNotIn(entries, moving, ({ text }) => text);
+  const known = new Set(entries.map(({ text }) => text));
+  const fresh = moving.filter((item) => !known.has(item.text));
   if (fresh.length === 0) return;
   const heading = header || `# ${archiveHeading(fileName)}`;
   fileStore.writeArchiveRaw(fileName, joinWorkLog(heading, [...entries, ...fresh]));

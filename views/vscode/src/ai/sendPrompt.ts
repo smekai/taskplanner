@@ -2,10 +2,11 @@ import * as vscode from 'vscode';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { AiTool, getClaudeCliCommand } from '../config/extensionConfig.js';
+import type { AiTool } from '../config/extensionConfig.js';
+import { getClaudeCliCommand } from '../config/extensionConfig.js';
 import { copyToClipboard } from './clipboard.js';
 import { buildCodexDeepLink } from './codexDeepLink.js';
-import { PromptRequest } from './promptRequest.js';
+import type { PromptRequest } from './promptRequest.js';
 import { openChat, sendToCursor } from './sendToCursor.js';
 
 const SEND_TO: Record<Exclude<AiTool, 'auto'>, (request: PromptRequest) => Promise<void>> = {
@@ -38,7 +39,7 @@ async function sendToCodexApp({
     await copyToClipboard(prompt, 'Codex could not be opened.');
     return;
   }
-  vscode.window.showInformationMessage(
+  void vscode.window.showInformationMessage(
     'Task opened in Codex with the prompt prefilled — review and submit it there.',
   );
 }
@@ -54,16 +55,18 @@ async function isOpened(link: string): Promise<boolean> {
 async function sendToClaudeCode({ prompt }: PromptRequest): Promise<void> {
   const link = `vscode://anthropic.claude-code/open?prompt=${encodeURIComponent(prompt)}`;
   await vscode.env.openExternal(vscode.Uri.parse(link));
-  vscode.window.showInformationMessage('Prompt pre-filled in Claude Code — press Enter to submit.');
+  void vscode.window.showInformationMessage(
+    'Prompt pre-filled in Claude Code — press Enter to submit.',
+  );
 }
 
 async function sendToVsCodeChat({ prompt }: PromptRequest): Promise<void> {
   try {
     await openChat(prompt);
-    vscode.window.showInformationMessage('Prompt opened in VS Code Chat — review and submit.');
+    void vscode.window.showInformationMessage('Prompt opened in VS Code Chat — review and submit.');
   } catch (error) {
     const reason = error instanceof Error ? error.message : String(error);
-    vscode.window.showWarningMessage(
+    void vscode.window.showWarningMessage(
       `VS Code Chat could not be opened (${reason}). Prompt copied to clipboard.`,
     );
     await copyToClipboard(prompt);
@@ -82,7 +85,7 @@ async function sendToClaudeCli({ prompt }: PromptRequest): Promise<void> {
     const terminal = vscode.window.createTerminal({ name: 'TaskPlanner Claude' });
     terminal.show();
     terminal.sendText(claudeCliLine(filePath), true);
-    vscode.window.showInformationMessage('Started Claude CLI in terminal — check the panel.');
+    void vscode.window.showInformationMessage('Started Claude CLI in terminal — check the panel.');
   } catch {
     await copyToClipboard(prompt, 'Claude CLI terminal could not be started.');
   }

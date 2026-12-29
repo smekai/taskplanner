@@ -30,6 +30,10 @@ const BUILT_IN_FIELD_RES = {
 
 export type BuiltInField = keyof typeof BUILT_IN_FIELD_RES;
 
+function isBuiltInField(field: string): field is BuiltInField {
+  return field in BUILT_IN_FIELD_RES;
+}
+
 export function taskHeadingOf(line: string): { id: string; title: string } | undefined {
   const [, id, title] = line.match(TASK_HEADING_RE) ?? [];
   return id !== undefined && title !== undefined ? { id, title: title.trim() } : undefined;
@@ -80,7 +84,7 @@ export function builtInFieldOf(
 ): { field: BuiltInField; value: string } | undefined {
   for (const [field, pattern] of Object.entries(BUILT_IN_FIELD_RES)) {
     const [, value] = segment.match(pattern) ?? [];
-    if (value !== undefined) return { field: field as BuiltInField, value: value.trim() };
+    if (value !== undefined && isBuiltInField(field)) return { field, value: value.trim() };
   }
   return undefined;
 }

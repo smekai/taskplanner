@@ -1,9 +1,8 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { DEFAULT_STATES } from '../../../../src/core/model/state.js';
+import type { BoardInput, PaneState } from '../src/paneState.js';
 import {
-  BoardInput,
   INITIAL_STATE,
-  PaneState,
   boardLocated,
   boardMissing,
   boardRead,

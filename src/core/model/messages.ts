@@ -1,4 +1,4 @@
-import { Priority } from './task.js';
+import type { Priority } from './task.js';
 
 export interface TaskViewItem {
   id: string;

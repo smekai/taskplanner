@@ -1,6 +1,6 @@
 import * as vscode from 'vscode';
 import * as fs from 'fs';
-import { ConfigManager } from '../../../../src/core/config/configManager.js';
+import type { ConfigManager } from '../../../../src/core/config/configManager.js';
 import { synchronizeTaskPlannerProject } from '../project/projectSync.js';
 
 export function registerInitAiCommand(
@@ -9,14 +9,16 @@ export function registerInitAiCommand(
   installedVersion: string,
 ) {
   context.subscriptions.push(
-    vscode.commands.registerCommand('taskplanner.initAi', async () => {
+    vscode.commands.registerCommand('taskplanner.initAi', () => {
       const workspaceFolder = vscode.workspace.workspaceFolders?.[0];
       if (!workspaceFolder) {
-        vscode.window.showErrorMessage('No workspace folder open.');
+        void vscode.window.showErrorMessage('No workspace folder open.');
         return false;
       }
       if (!fs.existsSync(configManager.getTasksDir())) {
-        vscode.window.showErrorMessage('Initialize TaskPlanner before updating project files.');
+        void vscode.window.showErrorMessage(
+          'Initialize TaskPlanner before updating project files.',
+        );
         return false;
       }
 
@@ -28,17 +30,17 @@ export function registerInitAiCommand(
           { force: true },
         );
         if (result.status === 'installed-older') {
-          vscode.window.showWarningMessage(
+          void vscode.window.showWarningMessage(
             `TaskPlanner ${installedVersion} is older than this project's ${result.storedVersion}; managed files were not downgraded.`,
           );
           return false;
         }
-        vscode.window.showInformationMessage(
+        void vscode.window.showInformationMessage(
           `TaskPlanner project files updated: ${result.updatedFiles.join(', ')}`,
         );
         return true;
       } catch (error) {
-        vscode.window.showErrorMessage(`Failed to update TaskPlanner project files: ${error}`);
+        void vscode.window.showErrorMessage(`Failed to update TaskPlanner project files: ${error}`);
         return false;
       }
     }),

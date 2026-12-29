@@ -1,10 +1,12 @@
-import * as vscode from 'vscode';
+import type * as vscode from 'vscode';
 import taskDetailPage from 'page:taskDetail';
-import { Task, Priority } from '../../../../../src/core/model/task.js';
-import { TaskState, placementRefusal } from '../../../../../src/core/model/state.js';
+import type { Task } from '../../../../../src/core/model/task.js';
+import { Priority } from '../../../../../src/core/model/task.js';
+import type { TaskState } from '../../../../../src/core/model/state.js';
+import { placementRefusal } from '../../../../../src/core/model/state.js';
 import { getWebviewHtml } from './webviewHelper.js';
 import { escapeAttr, escapeHtml } from './htmlEscape.js';
-import { FormValues, TaskDetailPageData } from './messages.js';
+import type { FormValues, TaskDetailPageData } from './messages.js';
 import { menuItems } from './popupMenu.js';
 
 export interface TaskDetailPage {
@@ -50,14 +52,22 @@ function fields({ task, stateName, states }: TaskDetailPage): string {
   return [
     field('ID', `<div class="detail-readonly">${escapeHtml(task.id)}</div>`),
     field('Title', textInput('fieldTitle', title)),
-    row([
-      field('Status', select('fieldStatus', stateName, reachable), 'half'),
-      field('Priority', select('fieldPriority', task.priority, Object.values(Priority)), 'half'),
-    ]),
-    row([
-      field('Assignee', textInput('fieldAssignee', assignee, 'Unassigned'), 'half'),
-      field('Epic', textInput('fieldEpic', epic, 'None'), 'half'),
-    ]),
+    `
+        <div class="detail-row">${[
+          field('Status', select('fieldStatus', stateName, reachable), 'half'),
+          field(
+            'Priority',
+            select('fieldPriority', task.priority, Object.values(Priority)),
+            'half',
+          ),
+        ].join('')}
+        </div>`,
+    `
+        <div class="detail-row">${[
+          field('Assignee', textInput('fieldAssignee', assignee, 'Unassigned'), 'half'),
+          field('Epic', textInput('fieldEpic', epic, 'None'), 'half'),
+        ].join('')}
+        </div>`,
     field('Tags', textInput('fieldTags', tags, 'tag1, tag2')),
     field('Repeats (cron, UTC)', textInput('fieldRepeats', repeats, REPEATS_PLACEHOLDER)),
     runHistory(task),
@@ -74,12 +84,6 @@ function field(label: string, control: string, variant?: 'half' | 'grow'): strin
         <div class="detail-field${variant ? ` detail-field-${variant}` : ''}">
           <label>${label}</label>
           ${control}
-        </div>`;
-}
-
-function row(columns: string[]): string {
-  return `
-        <div class="detail-row">${columns.join('')}
         </div>`;
 }
 

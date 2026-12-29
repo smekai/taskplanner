@@ -1,14 +1,13 @@
 import type { StateViewData, TaskViewItem } from '../../../../src/core/model/messages.js';
 import type { ChildNode, ElementNode, Elements, TextProps } from './modApi.js';
+import type { BoardSnapshot, TaskDetail, TaskDraft } from './boardModel.js';
 import {
-  BoardSnapshot,
   IN_PROGRESS_STATE,
   NEW_PRIORITY_KEY,
   NEW_STATE_KEY,
   NEW_TITLE_KEY,
   PRIORITIES,
-  TaskDetail,
-  TaskDraft,
+  MISSING_BOARD_TEXT,
   describeError,
   isCompletedState,
   moveKey,
@@ -79,13 +78,9 @@ function textStyle(style: Style, role: TextRole): Omit<TextProps, 'children'> {
       return { size: 'caption', weight: 'semibold' };
     case 'id':
       return { size: 'caption', mono: true, dimColor: true };
-    default:
+    case 'caption':
       return { size: 'caption', dimColor: true };
   }
-}
-
-function digitHotkey(index: number): { hotkey?: string } {
-  return index < MAX_DIGIT_HOTKEYS ? { hotkey: String(index + 1) } : {};
 }
 
 function chrome(style: Style): { plain?: true } {
@@ -100,24 +95,8 @@ function priorityChip(style: Style, priority: string): ElementNode {
   });
 }
 
-function scheduleChip(style: Style, task: TaskViewItem): ElementNode {
-  return task.due
-    ? style.el.Text({ ...textStyle(style, 'chip'), color: 'warning', children: ['due'] })
-    : caption(style, `🔁 ${task.repeats} UTC`);
-}
-
-function tabLabel(board: BoardSnapshot, state: StateViewData): string {
-  const due = board.dueCounts[state.name] ?? 0;
-  const label = `${state.name} ${state.totalCount}`;
-  return due > 0 ? `${label} · ${due} due` : label;
-}
-
 function caption(style: Style, text: string): ElementNode {
   return style.el.Text({ ...textStyle(style, 'caption'), wrap: 'wrap', children: [text] });
-}
-
-function countsLine(board: BoardSnapshot): string {
-  return board.states.map((state) => `${state.totalCount} ${state.name.toLowerCase()}`).join(' · ');
 }
 
 function canWrite(model: PaneModel): boolean {
@@ -150,7 +129,9 @@ function headerButtons(style: Style, model: PaneModel): ElementNode[] {
 
 function headerSummary({ isLoading, board }: PaneModel): string {
   if (isLoading) return 'Refreshing…';
-  return board ? countsLine(board) : 'Markdown tasks in .tasks/';
+  return board
+    ? board.states.map((state) => `${state.totalCount} ${state.name.toLowerCase()}`).join(' · ')
+    : 'Markdown tasks in .tasks/';
 }
 
 function header(style: Style, model: PaneModel): ElementNode {
@@ -199,17 +180,19 @@ function tabs(style: Style, board: BoardSnapshot, active: string | null): Elemen
     columnGap: style.isRich ? 1 : 2,
     rowGap: style.isRich ? 1 : 0,
     marginTop: 1,
-    children: board.states.map((state, index) =>
-      style.el.Button({
+    children: board.states.map((state, index) => {
+      const due = board.dueCounts[state.name] ?? 0;
+      const text = `${state.name} ${state.totalCount}`;
+      return style.el.Button({
         key: tabKey(board, state.name),
-        label: tabLabel(board, state),
-        ...digitHotkey(index),
+        label: due > 0 ? `${text} · ${due} due` : text,
+        ...(index < MAX_DIGIT_HOTKEYS ? { hotkey: String(index + 1) } : {}),
         ...chrome(style),
         ...(style.isRich ? { variant: state.name === active ? 'primary' : 'secondary' } : {}),
         dimColor: state.name !== active,
         onPress: ignore,
-      }),
-    ),
+      });
+    }),
   });
 }
 
@@ -228,7 +211,12 @@ function card(style: Style, task: TaskViewItem): ElementNode {
     style.el.Text({ ...textStyle(style, 'id'), children: [task.id] }),
     priorityChip(style, task.priority),
   ];
-  if (task.repeats) meta.push(scheduleChip(style, task));
+  if (task.repeats)
+    meta.push(
+      task.due
+        ? style.el.Text({ ...textStyle(style, 'chip'), color: 'warning', children: ['due'] })
+        : caption(style, `🔁 ${task.repeats} UTC`),
+    );
   if (task.tags.length > 0) meta.push(caption(style, task.tags.join(', ')));
   if (task.assignee) meta.push(caption(style, `@${task.assignee}`));
   return style.el.Box({
@@ -312,7 +300,7 @@ function moveButtons(style: Style, board: BoardSnapshot, detail: TaskDetail): El
     style.el.Button({
       key: moveKey(board, target),
       label: target,
-      ...digitHotkey(index),
+      ...(index < MAX_DIGIT_HOTKEYS ? { hotkey: String(index + 1) } : {}),
       ...chrome(style),
       onPress: ignore,
     }),
@@ -396,7 +384,7 @@ function detailView(
 function bodyOf(style: Style, model: PaneModel): ChildNode[] {
   if (model.isMissingBoard) {
     return [
-      style.el.Text({ children: ['No .tasks/ board in this folder or above it.'] }),
+      style.el.Text({ children: [MISSING_BOARD_TEXT] }),
       caption(style, 'Claude can create one here and add the TaskPlanner instructions.'),
       style.el.Button({
         key: 'set-up',

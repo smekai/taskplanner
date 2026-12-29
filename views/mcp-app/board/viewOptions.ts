@@ -17,10 +17,10 @@ export const DEFAULT_VIEW: BoardView = { includeCompleted: false };
 const COMPLETED_STATES = new Set(['Done', 'Rejected']);
 
 export function viewFromToolInput(args: Record<string, unknown> | undefined): BoardView {
-  const view: BoardView = { includeCompleted: args?.include_completed === true };
-  if (typeof args?.query === 'string' && args.query.trim()) view.query = args.query;
-  if (args?.limit === null || (typeof args?.limit === 'number' && args.limit > 0)) {
-    view.limit = args.limit;
+  const view: BoardView = { includeCompleted: args?.['include_completed'] === true };
+  if (typeof args?.['query'] === 'string' && args['query'].trim()) view.query = args['query'];
+  if (args?.['limit'] === null || (typeof args?.['limit'] === 'number' && args['limit'] > 0)) {
+    view.limit = args['limit'];
   }
   return view;
 }

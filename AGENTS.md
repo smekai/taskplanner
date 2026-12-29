@@ -6,10 +6,11 @@ VS Code / Cursor extension for markdown task tracking under `.tasks/`. Core is V
 
 **Layout:** one folder per harness on a shared core. `src/core/` (domain library), `mcp/` (MCP server + npm package), `views/vscode/` (VS Code / Cursor extension), `views/mcp-app/` (board inside MCP hosts), `views/claude/`, `views/cursor/`, `views/codex/` (one plugin per host, each with its own skills and built files), `test/core/` (core tests), `dist/`. Each folder has a short `CLAUDE.md`. Claude has two ship folders: `views/claude/plugin/` (skills-only directory package) and `views/claude/full/` (repository marketplace: mod, MCP server, board); sources stay beside them.
 
-**Harnesses:** a harness imports only `src/core/` and itself; duplicating code between harnesses is fine. `.eslintrc.json` overrides enforce it.
+**Harnesses:** a harness imports only `src/core/` and itself; duplicating code between harnesses is fine. `eslint.config.js` enforces it.
 
 ```bash
-npm install && npm run build && npm test && npm run lint
+npm install && npm run build && npm run typecheck && npm test && npm run lint
+npm run check            # typecheck, lint and test; no build
 npm run package          # VSIX
 npm run release:check    # full pre-release gate
 ```
@@ -18,15 +19,20 @@ npm run release:check    # full pre-release gate
 
 **Versioning:** every commit bumps patch via `.githooks/pre-commit` (`scripts/bump-version.js`). Use `--no-verify` only when the exact version was already set and validated.
 
-**Architecture:** one markdown file per state; config in `.tasks/config.json`; dates UTC via `src/core/util/time.ts` (`YYYY-MM-DD` / `YYYY-MM-DD HH:MM` only). Several processes write to one board: every change goes through `TaskStore.change` (settings: `ConfigManager.change`), which takes `.tasks/.write-lock`, reads the files again, and writes only if they are still what it read, because editors take no lock. A waiting process removes a lock only when its owner is dead, never by age. Runs of recurring tasks are local: `.tasks/local/RUNS.md`, kept out of git by `.tasks/.gitignore`. `TaskStore` changes the board; `BoardContents` holds what was read from it, tasks as markdown has them. Logged runs are merged only into what `TaskStore` returns, so no board write puts runs back into markdown; the Claude pane does the same merge with `src/core/parser/runLog.ts`.
+**Architecture:** one markdown file per state; config in `.tasks/config.json`; dates UTC via `src/core/util/time.ts` (`YYYY-MM-DD` / `YYYY-MM-DD HH:MM` only). Config migrations that add a state run once, gated on the schema `version`, so a board that later removes that state (e.g. Recurring) keeps it removed. Several processes write to one board: every change goes through `TaskStore.change` (settings: `ConfigManager.change`), which takes `.tasks/.write-lock`, reads the files again, and writes only if they are still what it read, because editors take no lock. A waiting process removes a lock only when its owner is dead, never by age. Runs of recurring tasks are local: `.tasks/local/RUNS.md`, kept out of git by `.tasks/.gitignore`. `TaskStore` changes the board; `BoardContents` holds what was read from it, tasks as markdown has them. Logged runs are merged only into what `TaskStore` returns, so no board write puts runs back into markdown; the Claude pane does the same merge with `src/core/parser/runLog.ts`.
 
-**Limits:** `npm run lint` fails on a function over 50 lines, cyclomatic complexity over 10, blocks nested more than 2 deep, more than 4 parameters, or a nested ternary; tests are exempt. Split by meaning, not by count.
-
-**Comments:** `npm run lint` fails on comments in `src/`, `mcp/src/`, `views/vscode/src/`, `views/mcp-app/` and `views/claude/mod/src/`; tests are exempt (machine directives exempt; `WHY:` escape hatch). Prefer clearer names over comments.
+**Code standard:** shared rules live in `docs/AI_CODE_STANDARD.md`. The `code-quality` skill (`.claude/skills/code-quality/SKILL.md`) keeps only what is specific to this repository; `/code-quality` runs a quality pass against both.
 
 **Before a PR:** run the `pre-review` skill (`.claude/skills/pre-review/SKILL.md`): the release gate plus the Claude plugin directory rules. Never create a PR while it fails; commits don't need it.
 
+**Limits:** `npm run lint` fails on a function over 50 lines, cyclomatic complexity over 10, blocks nested more than 3 deep, more than 4 parameters, a nested ternary, a nano-function, or a call chain deeper than 5 in one file; tests are exempt. A chain across files deeper than 10 is a warning. Split by meaning, not by count. A flat exhaustive `switch` may stay with an `eslint-disable-next-line complexity`; today that is only `runPress` in the Claude pane.
+
+**Comments:** `npm run lint` fails on comments in `src/`, `mcp/src/`, `views/vscode/src/`, `views/mcp-app/` and `views/claude/mod/src/`; tests are exempt (machine directives exempt; `WHY:` escape hatch). Prefer clearer names over comments.
+
+Before calling a change done, run `npm run check`.
+
 <!-- TASKPLANNER:START -->
+
 # TaskPlanner — AI Agent Instructions
 
 Tasks live as markdown under `.tasks/`. Prefer the MCP tools over hand-editing whenever they are available.
@@ -47,6 +53,7 @@ Tasks live as markdown under `.tasks/`. Prefer the MCP tools over hand-editing w
 
 ```markdown
 ## TASK-001: Task title here
+
 **Priority:** P1 | **Tags:** tag1, tag2
 
 Description text in markdown.
@@ -58,14 +65,14 @@ ID prefix: `TASK`. Priorities: P0, P1, P2, P3, P4.
 
 ## Tools
 
-| Tool | Use for |
-| --- | --- |
-| `taskplanner_list` / `taskplanner_board` | Find work / board overview |
-| `taskplanner_get` | Full task |
-| `taskplanner_create` | Create (allocates ID) |
-| `taskplanner_move` | Change state |
-| `taskplanner_update` | Title, description, priority, tags, epic, assignee, waiting-until, schedule (`repeats`), plan |
-| `taskplanner_record_run` | Record one run of a recurring task |
+| Tool                                     | Use for                                                                                       |
+| ---------------------------------------- | --------------------------------------------------------------------------------------------- |
+| `taskplanner_list` / `taskplanner_board` | Find work / board overview                                                                    |
+| `taskplanner_get`                        | Full task                                                                                     |
+| `taskplanner_create`                     | Create (allocates ID)                                                                         |
+| `taskplanner_move`                       | Change state                                                                                  |
+| `taskplanner_update`                     | Title, description, priority, tags, epic, assignee, waiting-until, schedule (`repeats`), plan |
+| `taskplanner_record_run`                 | Record one run of a recurring task                                                            |
 
 Check once per session whether the tools are available, and say which way you are working. **If they are available, do not hand-edit these files.** Instructions below that describe editing markdown are the fallback only.
 
@@ -89,6 +96,7 @@ If `.tasks/WORK_LOG.md` exists, append one short entry at the top when moving to
 
 ```markdown
 ## TASK-001 — YYYY-MM-DD
+
 **What:** One-line summary.
 **Decisions:** Key choices (skip if none).
 **Outcome:** Result or follow-ups (skip if obvious).
@@ -122,6 +130,7 @@ Prefer `taskplanner_create` (it allocates the ID). Fallback without tools:
 
 ```markdown
 ## TASK-001: Task title
+
 **Priority:** P2
 **Tags:** tag1, tag2
 **Updated:** YYYY-MM-DD HH:mm

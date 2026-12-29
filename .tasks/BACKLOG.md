@@ -1,5 +1,33 @@
 # Backlog
 
+## TASK-118: Add fix hints to built-in lint messages
+**Priority:** P3 | **Tags:** ci
+**Updated:** 2026-12-29 19:48
+
+A formatter should append a short fix hint to messages from built-in lint rules, so an agent reading the failure knows what to change.
+
+---
+## TASK-117: Lint and typecheck scripts/*.js
+**Priority:** P3 | **Tags:** ci
+**Updated:** 2026-12-29 19:48
+
+About 1500 lines of scripts/*.js have no lint or typecheck. Add both without changing script behaviour.
+
+---
+## TASK-116: Enable erasableSyntaxOnly
+**Priority:** P3 | **Tags:** refactor
+**Updated:** 2026-12-29 19:48
+
+erasableSyntaxOnly currently fails in about 15 places, including the Priority enum and parameter properties. Those shapes are part of the public API, so the change needs its own task.
+
+---
+## TASK-115: Remove isDeferredStateName from the public API
+**Priority:** P3 | **Tags:** refactor
+**Updated:** 2026-12-29 19:48
+
+isDeferredStateName is an alias of isCompletedStateName. Both are exported from src/core/index.ts, so removing the alias is a breaking API change and needs its own task.
+
+---
 ## TASK-108: Codex directory: a plugin with the MCP server, if OpenAI grants access
 **Priority:** P3 | **Tags:** setup, feature
 **Updated:** 2026-12-26 12:23

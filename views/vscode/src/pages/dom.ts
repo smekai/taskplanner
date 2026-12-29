@@ -32,6 +32,6 @@ export type ActionHandlers = Record<string, (button: DOMStringMap) => void>;
 export function onAction(handlers: ActionHandlers): void {
   document.addEventListener('click', (event) => {
     const button = closest(event.target, '[data-action]');
-    handlers[button?.dataset.action ?? '']?.(button?.dataset ?? {});
+    handlers[button?.dataset['action'] ?? '']?.(button?.dataset ?? {});
   });
 }

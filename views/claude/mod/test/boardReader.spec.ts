@@ -113,12 +113,7 @@ describe('buildBoard', () => {
     const done = `# Done
 
 ${section('TASK-009', 'Just finished', 'P3')}${section('TASK-001', 'Long ago', 'P0')}`;
-    const { snapshot } = buildBoard(
-      DEFAULT_STATES,
-      new Map([['DONE.md', done]]),
-      COLLAPSED,
-      null,
-    );
+    const { snapshot } = buildBoard(DEFAULT_STATES, new Map([['DONE.md', done]]), COLLAPSED, null);
     const ids = snapshot.states.find((state) => state.name === 'Done')?.tasks.map((t) => t.id);
     expect(ids).toEqual(['TASK-009', 'TASK-001']);
   });

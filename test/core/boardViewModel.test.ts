@@ -3,7 +3,8 @@ import * as os from 'os';
 import * as path from 'path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { Priority } from '../../src/core/model/task.js';
-import { OpenedBoard, openBoard } from '../../src/core/store/openBoard.js';
+import type { OpenedBoard } from '../../src/core/store/openBoard.js';
+import { openBoard } from '../../src/core/store/openBoard.js';
 import { buildBoardViewModel } from '../../src/core/view/boardViewModel.js';
 
 describe('the board view model with only the counts of completed states', () => {

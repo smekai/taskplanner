@@ -1,7 +1,8 @@
 import * as vscode from 'vscode';
 import type { ConfigManager } from '../../../../src/core/config/configManager.js';
-import { Project } from './project.js';
-import { ProjectSyncResult, synchronizeTaskPlannerProject } from './projectSync.js';
+import type { Project } from './project.js';
+import type { ProjectSyncResult } from './projectSync.js';
+import { synchronizeTaskPlannerProject } from './projectSync.js';
 
 const SHOW_DETAILS = 'Show details';
 
@@ -18,7 +19,10 @@ function synchronizeManagedFiles(project: Project, log: vscode.OutputChannel): v
     const result = synchronizeTaskPlannerProject(workspaceRoot, configManager, installedVersion);
     reportSynchronization(result, installedVersion, log);
   } catch (error) {
-    warn(`TaskPlanner managed-file synchronization failed: ${error}`, log);
+    log.appendLine(`TaskPlanner managed-file synchronization failed: ${error}`);
+    void vscode.window.showWarningMessage(
+      `TaskPlanner managed-file synchronization failed: ${error}`,
+    );
   }
 }
 
@@ -30,16 +34,10 @@ function reportSynchronization(
   if (synchronized) {
     log.appendLine(`Synchronized managed project files for TaskPlanner ${installedVersion}.`);
   } else if (status === 'installed-older') {
-    warn(
-      `TaskPlanner ${extensionVersion} is older than this project's ${storedVersion}; managed files were not downgraded.`,
-      log,
-    );
+    const message = `TaskPlanner ${extensionVersion} is older than this project's ${storedVersion}; managed files were not downgraded.`;
+    log.appendLine(message);
+    void vscode.window.showWarningMessage(message);
   }
-}
-
-function warn(message: string, log: vscode.OutputChannel): void {
-  log.appendLine(message);
-  vscode.window.showWarningMessage(message);
 }
 
 function reportConfigDiagnostics(configManager: ConfigManager, log: vscode.OutputChannel): void {

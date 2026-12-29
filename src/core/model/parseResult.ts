@@ -1,4 +1,4 @@
-import { Task } from './task.js';
+import type { Task } from './task.js';
 
 export interface ParseIssue {
   line: number;

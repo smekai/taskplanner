@@ -39,19 +39,28 @@ function sectionEnd(spans: LineSpan[], from: number): number {
   return spans.length;
 }
 
+function textSection(content: string, spans: LineSpan[], from: number, to: number): RawSection {
+  return {
+    kind: 'text',
+    raw: content.slice(spans[from]?.start ?? content.length, spans[to - 1]?.end ?? content.length),
+    line: from + 1,
+  };
+}
+
+function taskSection(content: string, spans: LineSpan[], from: number, to: number): RawSection {
+  return {
+    kind: 'task',
+    raw: content.slice(spans[from]?.start ?? content.length, spans[to - 1]?.end ?? content.length),
+    line: from + 1,
+  };
+}
+
 export function splitSections(content: string): RawSection[] {
   const spans = lineSpans(content);
   const sections: RawSection[] = [];
-  const sliceOf = (from: number, to: number) =>
-    content.slice(spans[from]?.start ?? content.length, spans[to - 1]?.end ?? content.length);
 
   let at = 0;
   let textFrom = 0;
-  const flushText = (to: number) => {
-    if (to > textFrom) {
-      sections.push({ kind: 'text', raw: sliceOf(textFrom, to), line: textFrom + 1 });
-    }
-  };
 
   while (at < spans.length) {
     const id = taskHeadingIdOf(spans[at]?.text ?? '');
@@ -59,13 +68,13 @@ export function splitSections(content: string): RawSection[] {
       at++;
       continue;
     }
-    flushText(at);
+    if (at > textFrom) sections.push(textSection(content, spans, textFrom, at));
     const end = sectionEnd(spans, at);
-    sections.push({ kind: 'task', id, raw: sliceOf(at, end), line: at + 1 });
+    sections.push({ ...taskSection(content, spans, at, end), id });
     at = end;
     textFrom = end;
   }
-  flushText(spans.length);
+  if (spans.length > textFrom) sections.push(textSection(content, spans, textFrom, spans.length));
 
   return sections;
 }

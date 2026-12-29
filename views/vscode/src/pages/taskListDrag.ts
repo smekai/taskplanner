@@ -1,7 +1,8 @@
 import type { TaskListMessage } from '../views/webview/messages.js';
-import { CardDrop, startCardDrag } from './cardDrag.js';
+import type { CardDrop } from './cardDrag.js';
+import { startCardDrag } from './cardDrag.js';
 import { all } from './dom.js';
-import { Extent, indicatorTopAt, insertIndexAt } from './dropPosition.js';
+import { indicatorTopAt, insertIndexAt } from './dropPosition.js';
 import { post } from './host.js';
 
 const LAST_INDEX = 999999;
@@ -26,23 +27,22 @@ function isGroupHeader(zone: HTMLElement): boolean {
   return zone.classList.contains('group-header-dnd');
 }
 
-function otherCardsIn({ zone, taskId }: CardDrop): Extent[] {
-  return all('.task-card', zone)
-    .filter((card) => card.dataset.taskId !== taskId)
-    .map((card) => card.getBoundingClientRect());
-}
-
 function indicatorTop(drop: CardDrop): number {
   const zone = drop.zone.getBoundingClientRect();
   if (isGroupHeader(drop.zone)) return zone.bottom - 1;
-  const cards = otherCardsIn(drop);
+  const cards = all('.task-card', drop.zone)
+    .filter((card) => card.dataset['taskId'] !== drop.taskId)
+    .map((card) => card.getBoundingClientRect());
   return indicatorTopAt(zone, cards, insertIndexAt(cards, drop.y));
 }
 
 function dropCard(drop: CardDrop): void {
   const { taskId, sourceState, zone, y } = drop;
   const { stateName: targetState = '', collapsed } = zone.dataset;
-  const index = isGroupHeader(zone) ? LAST_INDEX : insertIndexAt(otherCardsIn(drop), y);
+  const cards = all('.task-card', zone)
+    .filter((card) => card.dataset['taskId'] !== taskId)
+    .map((card) => card.getBoundingClientRect());
+  const index = isGroupHeader(zone) ? LAST_INDEX : insertIndexAt(cards, y);
   post<TaskListMessage>(
     sourceState === targetState
       ? { type: 'reorderTask', taskId, newIndex: index }

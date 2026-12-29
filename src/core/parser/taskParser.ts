@@ -1,7 +1,8 @@
-import { Task } from '../model/task.js';
-import { BoardSegment, ParseIssue, ParseResult } from '../model/parseResult.js';
+import type { Task } from '../model/task.js';
+import type { BoardSegment, ParseIssue, ParseResult } from '../model/parseResult.js';
 import { LINE_BREAK, looksLikeTaskHeading, taskHeadingIdOf } from './grammar.js';
-import { RawSection, splitSections } from './fileSections.js';
+import type { RawSection } from './fileSections.js';
+import { splitSections } from './fileSections.js';
 import { parseTaskSection } from './taskSection.js';
 import { BOM, withoutBom } from '../util/text.js';
 

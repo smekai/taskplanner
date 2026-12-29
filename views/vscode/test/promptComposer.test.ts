@@ -1,7 +1,9 @@
 import { describe, it, expect } from 'vitest';
 import { composeImplementationPrompt, startsWithPlanning } from '../src/ai/promptComposer.js';
-import { Task, Priority } from '../../../src/core/model/task.js';
-import { TaskPlannerConfig, createDefaultConfig } from '../../../src/core/model/config.js';
+import type { Task } from '../../../src/core/model/task.js';
+import { Priority } from '../../../src/core/model/task.js';
+import type { TaskPlannerConfig } from '../../../src/core/model/config.js';
+import { createDefaultConfig } from '../../../src/core/model/config.js';
 
 function makeTask(overrides: Partial<Task> = {}): Task {
   return {

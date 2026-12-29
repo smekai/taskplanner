@@ -1,5 +1,6 @@
 import * as vscode from 'vscode';
-import { AiTool, getAiTool, setAiTool } from '../config/extensionConfig.js';
+import type { AiTool } from '../config/extensionConfig.js';
+import { getAiTool, setAiTool } from '../config/extensionConfig.js';
 
 const ONBOARDING_KEY = 'taskplanner.aiProviderOnboarding';
 const ONBOARDING_DELAY_MS = 2500;
@@ -83,5 +84,5 @@ async function pickProvider(context: vscode.ExtensionContext): Promise<void> {
   if (!picked) return;
   await setAiTool(picked.value);
   await context.globalState.update(ONBOARDING_KEY, 'done');
-  vscode.window.showInformationMessage(`TaskPlanner: AI tool set to "${picked.value}".`);
+  void vscode.window.showInformationMessage(`TaskPlanner: AI tool set to "${picked.value}".`);
 }

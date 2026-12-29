@@ -1,16 +1,16 @@
 import { normalizeStates } from '../../../../src/core/config/configStates.js';
 import { filterAndPaginate, sortTasks } from '../../../../src/core/filter/taskFilter.js';
-import { DEFAULT_STATES, TaskState, isDueWork } from '../../../../src/core/model/state.js';
+import type { TaskState } from '../../../../src/core/model/state.js';
+import { DEFAULT_STATES, isDueWork } from '../../../../src/core/model/state.js';
 import type { Task } from '../../../../src/core/model/task.js';
 import { RUN_LOG_FILE, parseRunLog, withLoggedRuns } from '../../../../src/core/parser/runLog.js';
 import { parseTasks } from '../../../../src/core/parser/taskParser.js';
 import { isWaiting } from '../../../../src/core/util/time.js';
+import type { BoardSnapshot, TaskDetail } from './boardModel.js';
 import {
   BACKLOG_STATE,
-  BoardSnapshot,
   IN_PROGRESS_STATE,
   NEXT_STATE,
-  TaskDetail,
   isCompletedState,
   taskBody,
   taskMarkdown,
@@ -31,30 +31,21 @@ export interface BoardRead {
   issueCount: number;
 }
 
-function withoutBom(text: string): string {
-  return text.charCodeAt(0) === 0xfeff ? text.slice(1) : text;
-}
-
 export function readConfigStates(configText: string): TaskState[] {
   let parsed: unknown;
   try {
-    parsed = JSON.parse(withoutBom(configText));
+    parsed = JSON.parse(configText.charCodeAt(0) === 0xfeff ? configText.slice(1) : configText);
   } catch {
     throw new Error('.tasks/config.json is not valid JSON.');
   }
-  const states = (parsed as { states?: unknown } | null)?.states;
+  const states =
+    !parsed || typeof parsed !== 'object' || !('states' in parsed) ? undefined : parsed.states;
   return states === undefined ? [...DEFAULT_STATES] : normalizeStates(states, () => undefined);
 }
 
 export interface BuildOptions {
   expandedStates: ReadonlySet<string>;
   now: Date;
-}
-
-function indexTask(index: Map<string, IndexedTask[]>, entry: IndexedTask): void {
-  const copies = index.get(entry.task.id);
-  if (copies) copies.push(entry);
-  else index.set(entry.task.id, [entry]);
 }
 
 export function buildBoard(
@@ -73,7 +64,12 @@ export function buildBoard(
     const stateTasks = parsed.tasks.map((task) => withLoggedRuns(task, log));
     issueCount += parsed.errors.length;
     tasksByState.set(state.name, stateTasks);
-    for (const task of stateTasks) indexTask(tasks, { task, state: state.name });
+    for (const task of stateTasks) {
+      const entry = { task, state: state.name };
+      const copies = tasks.get(entry.task.id);
+      if (copies) copies.push(entry);
+      else tasks.set(entry.task.id, [entry]);
+    }
   }
   const viewStates = states.flatMap(
     (state) =>
@@ -131,7 +127,7 @@ export function taskDetailOf({ task, state }: IndexedTask): TaskDetail {
     state,
     priority: task.priority,
     tags: [...task.tags],
-    repeats: task.repeats,
+    ...(task.repeats === undefined ? {} : { repeats: task.repeats }),
     text: taskMarkdown(record),
     body: taskBody(record),
   };

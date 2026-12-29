@@ -20,14 +20,14 @@ export function fallbackRoots(clientRoots: string[]): string[] {
     candidates.add(path.resolve(value));
   };
 
-  push(process.env.TASKPLANNER_WORKSPACE_ROOT);
-  push(process.env.CLAUDE_PROJECT_DIR);
+  push(process.env['TASKPLANNER_WORKSPACE_ROOT']);
+  push(process.env['CLAUDE_PROJECT_DIR']);
   for (const root of clientRoots) push(root);
   push(process.cwd());
-  push(process.env.CURSOR_WORKSPACE_ROOT);
-  push(process.env.VSCODE_WORKSPACE_ROOT);
-  push(process.env.PWD);
-  push(process.env.INIT_CWD);
+  push(process.env['CURSOR_WORKSPACE_ROOT']);
+  push(process.env['VSCODE_WORKSPACE_ROOT']);
+  push(process.env['PWD']);
+  push(process.env['INIT_CWD']);
   push(path.resolve(__dirname, '..', '..'));
 
   try {
@@ -40,13 +40,9 @@ export function fallbackRoots(clientRoots: string[]): string[] {
   return Array.from(candidates);
 }
 
-function isFolder(folder: string): boolean {
-  return fs.statSync(folder, { throwIfNoEntry: false })?.isDirectory() ?? false;
-}
-
 export function findTasksDirFor(explicitRoot: string): string {
   const root = path.resolve(explicitRoot);
-  if (!isFolder(root)) {
+  if (!(fs.statSync(root, { throwIfNoEntry: false })?.isDirectory() ?? false)) {
     throw new Error(
       `workspace_root ${root} is not an existing folder, so no board was opened. Pass the absolute path of the project.`,
     );

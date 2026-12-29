@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { BoardLayout, TaskViewItem, boardHtml, taskDrawer } from '../board/boardHtml.js';
+import type { BoardLayout, TaskViewItem } from '../board/boardHtml.js';
+import { boardHtml, taskDrawer } from '../board/boardHtml.js';
 import { collapsedAtFirst, onlyExisting, withToggled } from '../board/collapsedStates.js';
 
 const WIDE: BoardLayout = { isNarrow: false, collapsed: new Set(), showsEveryTask: false };

@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { splitSections } from '../../src/core/parser/fileSections.js';
+import { present } from '../present.js';
 
 describe('file section boundaries', () => {
   it('an unterminated task ends where the next one begins', () => {
@@ -7,7 +8,7 @@ describe('file section boundaries', () => {
     const tasks = sections.filter((s) => s.kind === 'task');
 
     expect(tasks.map((s) => s.id)).toEqual(['TASK-001', 'TASK-002']);
-    expect(tasks[0].raw).not.toContain('TASK-002');
+    expect(present(tasks[0]).raw).not.toContain('TASK-002');
   });
 
   it('a heading the format refuses is text, not a task', () => {
@@ -39,7 +40,7 @@ describe('file section boundaries', () => {
       (s) => s.kind === 'task',
     );
 
-    expect(task.raw.endsWith('---\n')).toBe(true);
+    expect(present(task).raw.endsWith('---\n')).toBe(true);
   });
 
   it('consecutive separators stay as text sections', () => {

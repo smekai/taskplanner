@@ -146,7 +146,7 @@ Copy-Item -LiteralPath 'views\cursor' -Destination $cursorPluginTarget -Recurse
 ## Project Structure
 
 One folder per harness on a shared core. A harness imports only `src/core/` and itself, which
-`.eslintrc.json` enforces; duplicating code between harnesses is fine. Each folder has a short
+`eslint.config.js` enforces; duplicating code between harnesses is fine. Each folder has a short
 `CLAUDE.md` for whoever works in it.
 
 ```

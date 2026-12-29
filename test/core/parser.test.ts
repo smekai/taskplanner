@@ -14,6 +14,7 @@ import {
   daysSince,
 } from '../../src/core/util/time.js';
 import { Priority } from '../../src/core/model/task.js';
+import { present } from '../present.js';
 
 describe('parseTasks', () => {
   it('parses a single task', () => {
@@ -29,7 +30,7 @@ Build OAuth2 authentication.
 `;
     const { tasks } = parseTasks(content);
     expect(tasks).toHaveLength(1);
-    expect(tasks[0]).toEqual({
+    expect(present(tasks[0])).toEqual({
       id: 'TASK-001',
       title: 'Implement auth',
       priority: Priority.P1,
@@ -61,9 +62,9 @@ Description two.
 `;
     const { tasks } = parseTasks(content);
     expect(tasks).toHaveLength(2);
-    expect(tasks[0].id).toBe('TASK-001');
-    expect(tasks[1].id).toBe('TASK-002');
-    expect(tasks[1].tags).toEqual(['tag2']);
+    expect(present(tasks[0]).id).toBe('TASK-001');
+    expect(present(tasks[1]).id).toBe('TASK-002');
+    expect(present(tasks[1]).tags).toEqual(['tag2']);
   });
 
   it('parses task with no tags', () => {
@@ -78,8 +79,8 @@ Just a simple task.
 `;
     const { tasks } = parseTasks(content);
     expect(tasks).toHaveLength(1);
-    expect(tasks[0].tags).toEqual([]);
-    expect(tasks[0].priority).toBe(Priority.P4);
+    expect(present(tasks[0]).tags).toEqual([]);
+    expect(present(tasks[0]).priority).toBe(Priority.P4);
   });
 
   it('parses task with no description', () => {
@@ -92,7 +93,7 @@ Just a simple task.
 `;
     const { tasks } = parseTasks(content);
     expect(tasks).toHaveLength(1);
-    expect(tasks[0].description).toBe('');
+    expect(present(tasks[0]).description).toBe('');
   });
 
   // Every field is readable on its own line and inside the grouped line; these used to be six
@@ -111,7 +112,7 @@ Just a simple task.
       `## TASK-001: T\n**Priority:** P1\n**${label}:** ${raw}\n\nBody.\n\n---\n`,
     );
 
-    expect(tasks[0][field]).toEqual(expected);
+    expect(present(tasks[0])[field]).toEqual(expected);
   });
 
   it.each(FIELDS)('**%s:** inside the grouped line', (label, raw, field, expected) => {
@@ -119,8 +120,8 @@ Just a simple task.
       `## TASK-001: T\n**Priority:** P1 | **${label}:** ${raw}\n\nBody.\n\n---\n`,
     );
 
-    expect(tasks[0].priority).toBe(Priority.P1);
-    expect(tasks[0][field]).toEqual(expected);
+    expect(present(tasks[0]).priority).toBe(Priority.P1);
+    expect(present(tasks[0])[field]).toEqual(expected);
   });
 
   it.each(['# Backlog\n', ''])('handles an empty board (%j)', (content) => {
@@ -140,7 +141,7 @@ Description without trailing separator.
 `;
     const { tasks } = parseTasks(content);
     expect(tasks).toHaveLength(1);
-    expect(tasks[0].description).toBe('Description without trailing separator.');
+    expect(present(tasks[0]).description).toBe('Description without trailing separator.');
   });
 
   it('parses task with plan subsection', () => {
@@ -158,8 +159,8 @@ Description of the task.
 `;
     const { tasks } = parseTasks(content);
     expect(tasks).toHaveLength(1);
-    expect(tasks[0].description).toBe('Description of the task.');
-    expect(tasks[0].plan).toBe('- Step 1: Do A\n- Step 2: Do B');
+    expect(present(tasks[0]).description).toBe('Description of the task.');
+    expect(present(tasks[0]).plan).toBe('- Step 1: Do A\n- Step 2: Do B');
   });
 
   it('parses task without plan subsection', () => {
@@ -172,8 +173,8 @@ Just a description.
 `;
     const { tasks } = parseTasks(content);
     expect(tasks).toHaveLength(1);
-    expect(tasks[0].description).toBe('Just a description.');
-    expect(tasks[0].plan).toBeUndefined();
+    expect(present(tasks[0]).description).toBe('Just a description.');
+    expect(present(tasks[0]).plan).toBeUndefined();
   });
 
   it('parses multiline description', () => {
@@ -189,9 +190,9 @@ Line two with **bold**.
 ---
 `;
     const { tasks } = parseTasks(content);
-    expect(tasks[0].description).toContain('Line one.');
-    expect(tasks[0].description).toContain('Line two with **bold**.');
-    expect(tasks[0].description).toContain('- List item');
+    expect(present(tasks[0]).description).toContain('Line one.');
+    expect(present(tasks[0]).description).toContain('Line two with **bold**.');
+    expect(present(tasks[0]).description).toContain('- List item');
   });
 
   it('duplicate **Priority:** lines — last value wins', () => {
@@ -203,7 +204,7 @@ Line two with **bold**.
 
 `;
     const { tasks } = parseTasks(content);
-    expect(tasks[0].priority).toBe(Priority.P3);
+    expect(present(tasks[0]).priority).toBe(Priority.P3);
   });
 
   it('parses two consecutive headings without intermediate body (both tasks)', () => {
@@ -217,8 +218,16 @@ Only second has metadata block.
 `;
     const { tasks } = parseTasks(content);
     expect(tasks).toHaveLength(2);
-    expect(tasks[0]).toMatchObject({ id: 'TASK-001', title: 'First', priority: Priority.P4 });
-    expect(tasks[1]).toMatchObject({ id: 'TASK-002', title: 'Second', priority: Priority.P1 });
+    expect(present(tasks[0])).toMatchObject({
+      id: 'TASK-001',
+      title: 'First',
+      priority: Priority.P4,
+    });
+    expect(present(tasks[1])).toMatchObject({
+      id: 'TASK-002',
+      title: 'Second',
+      priority: Priority.P1,
+    });
   });
 
   // Git for Windows checks out CRLF by default. `.` excludes a carriage return and
@@ -242,10 +251,10 @@ Build OAuth2 authentication.
 
       expect(tasks).toEqual(parseTasks(LF_BOARD).tasks);
       expect(warnings).toEqual([]);
-      expect(tasks[0].title).toBe('Implement auth');
-      expect(tasks[0].tags).toEqual(['auth', 'backend']);
-      expect(tasks[0].assignee).toBe('owner');
-      expect(tasks[0].waitingUntil).toBe('2026-12-01');
+      expect(present(tasks[0]).title).toBe('Implement auth');
+      expect(present(tasks[0]).tags).toEqual(['auth', 'backend']);
+      expect(present(tasks[0]).assignee).toBe('owner');
+      expect(present(tasks[0]).waitingUntil).toBe('2026-12-01');
     });
 
     it('finds a task line number in a CRLF board', () => {
@@ -311,9 +320,9 @@ describe('parseTasks malformed input', () => {
 
     expect(tasks).toHaveLength(0);
     expect(errors).toHaveLength(1);
-    expect(errors[0].line).toBe(1);
-    expect(errors[0].raw).toContain(heading.trim());
-    expect(errors[0].raw).toContain('Body.');
+    expect(present(errors[0]).line).toBe(1);
+    expect(present(errors[0]).raw).toContain(heading.trim());
+    expect(present(errors[0]).raw).toContain('Body.');
   });
 
   it('reads the good tasks around a broken heading and reports only the broken one', () => {
@@ -336,7 +345,7 @@ describe('parseTasks malformed input', () => {
 
     expect(tasks.map((t) => t.id)).toEqual(['TASK-001', 'TASK-002']);
     expect(errors).toHaveLength(1);
-    expect(errors[0].raw).toContain('## not a valid task heading');
+    expect(present(errors[0]).raw).toContain('## not a valid task heading');
   });
 
   it('allows file with only separators and no tasks', () => {
@@ -357,7 +366,7 @@ describe('parseTasks malformed input', () => {
     const { tasks, warnings } = parseTasks(content);
     expect(warnings).toHaveLength(0);
     expect(tasks).toHaveLength(1);
-    expect(tasks[0].id).toBe('TASK-001');
+    expect(present(tasks[0]).id).toBe('TASK-001');
   });
 });
 
@@ -462,8 +471,8 @@ describe('Waiting until', () => {
       '',
     ].join('\n');
 
-    const task = parseTasks(markdown).tasks[0];
-    const reparsed = parseTasks(`# Next\n\n${serializeTask(task)}\n\n---\n`).tasks[0];
+    const task = present(parseTasks(markdown).tasks[0]);
+    const reparsed = present(parseTasks(`# Next\n\n${serializeTask(task)}\n\n---\n`).tasks[0]);
     expect(reparsed.waitingUntil).toBe('2026-09-03');
     expect(reparsed.priority).toBe(task.priority);
   });

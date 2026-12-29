@@ -93,26 +93,33 @@ function parseField(field: string | undefined, spec: FieldSpec): boolean[] | und
   return allowed;
 }
 
-export function parseCron(expression: string | undefined): CronSchedule | undefined {
-  const trimmed = expression?.trim() ?? '';
-  const fields = (MACROS[trimmed.toLowerCase()] ?? trimmed).split(/\s+/);
-  if (fields.length !== FIELD_SPECS.length) return undefined;
-
+function parsedFields(
+  fields: string[],
+): [boolean[], boolean[], boolean[], boolean[], boolean[]] | undefined {
   const [minutes, hours, daysOfMonth, months, daysOfWeek] = FIELD_SPECS.map((spec, index) =>
     parseField(fields[index], spec),
   );
   if (!minutes || !hours || !daysOfMonth || !months || !daysOfWeek) return undefined;
+  return [minutes, hours, daysOfMonth, months, daysOfWeek];
+}
 
+export function parseCron(expression: string | undefined): CronSchedule | undefined {
+  const trimmed = expression?.trim() ?? '';
+  const fields = (MACROS[trimmed.toLowerCase()] ?? trimmed).split(/\s+/);
+  if (fields.length !== FIELD_SPECS.length) return undefined;
+  const parsed = parsedFields(fields);
+  if (!parsed) return undefined;
+
+  const [minutes, hours, daysOfMonth, months, daysOfWeek] = parsed;
   if (daysOfWeek[7]) daysOfWeek[0] = true;
-  const [, , dayField, , weekdayField] = fields;
   return {
     minutes,
     hours,
     daysOfMonth,
     months,
     daysOfWeek,
-    dayOfMonthRestricted: !dayField?.startsWith('*'),
-    dayOfWeekRestricted: !weekdayField?.startsWith('*'),
+    dayOfMonthRestricted: !fields[2]?.startsWith('*'),
+    dayOfWeekRestricted: !fields[4]?.startsWith('*'),
   };
 }
 

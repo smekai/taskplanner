@@ -3,7 +3,8 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { FileStore } from '../../src/core/store/fileStore.js';
-import { TaskState } from '../../src/core/model/state.js';
+import { present } from '../present.js';
+import type { TaskState } from '../../src/core/model/state.js';
 
 const BACKLOG: TaskState = { name: 'Backlog', fileName: 'BACKLOG.md', order: 0 };
 const BOARD = `# Backlog
@@ -50,7 +51,7 @@ describe('FileStore.commitWrites', () => {
     const store = new FileStore(tasksDir);
     const [task] = store.readState(BACKLOG).tasks;
 
-    store.writeState(BACKLOG, [{ ...task, title: 'Renamed' }]);
+    store.writeState(BACKLOG, [{ ...present(task), title: 'Renamed' }]);
 
     expect(mtime()).not.toBe(LONG_AGO.getTime());
     expect(fs.readFileSync(filePath, 'utf8')).toContain('## TASK-001: Renamed');

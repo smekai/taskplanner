@@ -2,7 +2,8 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { openBoard, OpenedBoard } from '../../../src/core/store/openBoard.js';
+import type { OpenedBoard } from '../../../src/core/store/openBoard.js';
+import { openBoard } from '../../../src/core/store/openBoard.js';
 import { Priority } from '../../../src/core/model/task.js';
 import { KanbanPanel } from '../src/views/webview/kanbanPanel.js';
 import { TaskListViewProvider } from '../src/views/webview/taskListPanel.js';
@@ -330,7 +331,10 @@ function fakeWebview() {
       onDidReceiveMessage: (handler: Handler) => {
         onMessage = handler;
       },
-      postMessage: async (message: object) => posted.push(message),
+      postMessage: (message: object) => {
+        posted.push(message);
+        return Promise.resolve(true);
+      },
     },
     onDidDispose: (handler: () => void) => {
       onDispose = handler;

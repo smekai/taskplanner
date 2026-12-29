@@ -1,4 +1,5 @@
 import * as fs from 'fs';
+import { errorCode } from '../util/errors.js';
 
 export type RenameFile = (from: string, to: string) => void;
 export type WriteFile = (filePath: string, content: string) => void;
@@ -15,7 +16,7 @@ export function pause(ms: number): void {
 }
 
 export function isBusyError(error: unknown): boolean {
-  return BUSY_CODES.has((error as NodeJS.ErrnoException).code ?? '');
+  return BUSY_CODES.has(errorCode(error) ?? '');
 }
 
 export function tempPathFor(filePath: string): string {

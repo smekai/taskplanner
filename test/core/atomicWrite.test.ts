@@ -2,13 +2,8 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import {
-  RenameFile,
-  WriteFile,
-  renameWithRetry,
-  tempPathFor,
-  writeFileAtomic,
-} from '../../src/core/store/atomicWrite.js';
+import type { RenameFile, WriteFile } from '../../src/core/store/atomicWrite.js';
+import { renameWithRetry, tempPathFor, writeFileAtomic } from '../../src/core/store/atomicWrite.js';
 
 function errorWithCode(code: string): NodeJS.ErrnoException {
   return Object.assign(new Error(`${code}: rename`), { code });

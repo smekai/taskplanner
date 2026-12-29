@@ -8,6 +8,7 @@ import { MAX_RUNS } from '../../src/core/parser/runLog.js';
 import { openBoard } from '../../src/core/store/openBoard.js';
 import { TaskStore } from '../../src/core/store/taskStore.js';
 import { Priority } from '../../src/core/model/task.js';
+import { present } from '../present.js';
 
 describe('TaskStore', () => {
   let tmpDir: string;
@@ -31,94 +32,110 @@ describe('TaskStore', () => {
   });
 
   it('starts with empty states', () => {
-    expect(taskStore.getTasksByState('Backlog')).toHaveLength(0);
-    expect(taskStore.getTasksByState('Next')).toHaveLength(0);
+    // Arrange
+    // The board from beforeEach has no tasks.
+
+    // Act
+    const backlog = taskStore.getTasksByState('Backlog');
+    const next = taskStore.getTasksByState('Next');
+
+    // Assert
+    expect(backlog).toHaveLength(0);
+    expect(next).toHaveLength(0);
   });
 
-  it('creates a task', () => {
-    const task = taskStore.createTask(
-      {
-        title: 'Test task',
-        priority: Priority.P1,
-        tags: ['test'],
-        description: 'A test task.',
-      },
-      'Backlog',
-    );
+  it('assigns the next ID and writes the new task into its state file', () => {
+    // Arrange
+    const draft = { ...plainTask('Test task'), priority: Priority.P1, tags: ['test'] };
 
+    // Act
+    const task = taskStore.createTask(draft, 'Backlog');
+
+    // Assert
     expect(task.id).toBe('TASK-001');
     expect(taskStore.getTasksByState('Backlog')).toHaveLength(1);
-
-    // Verify persisted to file
-    const filePath = path.join(tmpDir, 'BACKLOG.md');
-    const content = fs.readFileSync(filePath, 'utf-8');
+    const content = fs.readFileSync(path.join(tmpDir, 'BACKLOG.md'), 'utf-8');
     expect(content).toContain('TASK-001');
     expect(content).toContain('Test task');
   });
 
-  it('moves a task between states', () => {
-    taskStore.createTask(
-      { title: 'Move me', priority: Priority.P2, tags: [], description: 'Will move.' },
-      'Backlog',
-    );
+  it('moves a task out of its old state and into the target', () => {
+    // Arrange
+    taskStore.createTask(plainTask('Move me'), 'Backlog');
 
+    // Act
     const moved = taskStore.moveTask('TASK-001', 'In Progress');
+
+    // Assert
     expect(moved).not.toBeNull();
     expect(taskStore.getTasksByState('Backlog')).toHaveLength(0);
     expect(taskStore.getTasksByState('In Progress')).toHaveLength(1);
   });
 
-  it('deletes a task', () => {
-    taskStore.createTask(
-      { title: 'Delete me', priority: Priority.P3, tags: [], description: '' },
-      'Backlog',
-    );
+  it('removes a deleted task from its state file', () => {
+    // Arrange
+    taskStore.createTask(plainTask('Delete me'), 'Backlog');
 
-    expect(taskStore.deleteTask('TASK-001')).toBe(true);
+    // Act
+    const deleted = taskStore.deleteTask('TASK-001');
+
+    // Assert
+    expect(deleted).toBe(true);
     expect(taskStore.getTasksByState('Backlog')).toHaveLength(0);
   });
 
-  it('updates a task', () => {
-    taskStore.createTask(
-      { title: 'Original', priority: Priority.P3, tags: [], description: 'Old.' },
-      'Backlog',
-    );
+  it('writes the fields an update names and leaves the rest', () => {
+    // Arrange
+    taskStore.createTask({ ...plainTask('Original'), description: 'Old.' }, 'Backlog');
 
+    // Act
     const updated = taskStore.updateTask('TASK-001', { title: 'Updated', priority: Priority.P1 });
+
+    // Assert
     expect(updated?.title).toBe('Updated');
     expect(updated?.priority).toBe(Priority.P1);
+    expect(updated?.description).toBe('Old.');
   });
 
-  it('finds a task by ID', () => {
-    taskStore.createTask(
-      { title: 'Find me', priority: Priority.P1, tags: ['search'], description: 'Findable.' },
-      'Next',
-    );
+  it('finds a task by ID and names the state it lives in', () => {
+    // Arrange
+    taskStore.createTask({ ...plainTask('Find me'), tags: ['search'] }, 'Next');
 
+    // Act
     const found = taskStore.findTask('TASK-001');
+
+    // Assert
     expect(found?.task.title).toBe('Find me');
     expect(found?.stateName).toBe('Next');
   });
 
-  it('reorders tasks', () => {
-    taskStore.createTask(
-      { title: 'First', priority: Priority.P1, tags: [], description: '' },
-      'Backlog',
-    );
-    taskStore.createTask(
-      { title: 'Second', priority: Priority.P2, tags: [], description: '' },
-      'Backlog',
-    );
+  it('puts a newly created task at the top of its state', () => {
+    // Arrange
+    taskStore.createTask(plainTask('First'), 'Backlog');
 
-    // With insertPosition 'top', Second (TASK-002) is at index 0, First (TASK-001) at index 1
-    const tasks = taskStore.getTasksByState('Backlog');
-    expect(tasks[0].id).toBe('TASK-002');
-    expect(tasks[1].id).toBe('TASK-001');
+    // Act
+    taskStore.createTask(plainTask('Second'), 'Backlog');
 
+    // Assert
+    expect(taskStore.getTasksByState('Backlog').map((task) => task.title)).toEqual([
+      'Second',
+      'First',
+    ]);
+  });
+
+  it('moves a task up past the one above it', () => {
+    // Arrange
+    taskStore.createTask(plainTask('First'), 'Backlog');
+    taskStore.createTask(plainTask('Second'), 'Backlog');
+
+    // Act
     taskStore.reorderTask('TASK-001', 'up');
-    const reordered = taskStore.getTasksByState('Backlog');
-    expect(reordered[0].id).toBe('TASK-001');
-    expect(reordered[1].id).toBe('TASK-002');
+
+    // Assert
+    expect(taskStore.getTasksByState('Backlog').map((task) => task.id)).toEqual([
+      'TASK-001',
+      'TASK-002',
+    ]);
   });
 
   it.each([
@@ -137,89 +154,117 @@ describe('TaskStore', () => {
     expect(allTitles()).toEqual(['Newer', 'Older']);
   });
 
-  it('notifies listeners on change', () => {
+  it('notifies listeners when a task is created', () => {
+    // Arrange
     let changeCount = 0;
     taskStore.onDidChange(() => changeCount++);
 
-    taskStore.createTask(
-      { title: 'Notify', priority: Priority.P1, tags: [], description: '' },
-      'Backlog',
-    );
+    // Act
+    taskStore.createTask(plainTask('Notify'), 'Backlog');
+
+    // Assert
     expect(changeCount).toBe(1);
-
-    taskStore.moveTask('TASK-001', 'Next');
-    expect(changeCount).toBe(2);
   });
 
-  it('reorders a task to a specific index', () => {
-    taskStore.createTask(
-      { title: 'A', priority: Priority.P1, tags: [], description: '' },
-      'Backlog',
-    );
-    taskStore.createTask(
-      { title: 'B', priority: Priority.P2, tags: [], description: '' },
-      'Backlog',
-    );
-    taskStore.createTask(
-      { title: 'C', priority: Priority.P3, tags: [], description: '' },
-      'Backlog',
-    );
-
-    expect(taskStore.reorderTaskToIndex('TASK-003', 2)).toBe(true);
-    let order = taskStore.getTasksByState('Backlog').map((t) => t.id);
-    expect(order).toEqual(['TASK-002', 'TASK-001', 'TASK-003']);
-
-    expect(taskStore.reorderTaskToIndex('TASK-003', 0)).toBe(true);
-    order = taskStore.getTasksByState('Backlog').map((t) => t.id);
-    expect(order).toEqual(['TASK-003', 'TASK-002', 'TASK-001']);
-  });
-
-  it('reorderTaskToIndex is a no-op when index unchanged', () => {
+  it('notifies listeners when a task is moved', () => {
+    // Arrange
+    taskStore.createTask(plainTask('Notify'), 'Backlog');
     let changeCount = 0;
     taskStore.onDidChange(() => changeCount++);
-    taskStore.createTask(
-      { title: 'Only', priority: Priority.P1, tags: [], description: '' },
-      'Backlog',
-    );
+
+    // Act
+    taskStore.moveTask('TASK-001', 'Next');
+
+    // Assert
+    expect(changeCount).toBe(1);
+  });
+
+  it('places a task at the index it is moved to', () => {
+    // Arrange
+    taskStore.createTask(plainTask('A'), 'Backlog');
+    taskStore.createTask(plainTask('B'), 'Backlog');
+    taskStore.createTask(plainTask('C'), 'Backlog');
+
+    // Act
+    const placed = taskStore.reorderTaskToIndex('TASK-003', 2);
+
+    // Assert
+    expect(placed).toBe(true);
+    expect(taskStore.getTasksByState('Backlog').map((task) => task.id)).toEqual([
+      'TASK-002',
+      'TASK-001',
+      'TASK-003',
+    ]);
+  });
+
+  it('places a task at the top when it is moved to index 0', () => {
+    // Arrange
+    taskStore.createTask(plainTask('A'), 'Backlog');
+    taskStore.createTask(plainTask('B'), 'Backlog');
+    taskStore.createTask(plainTask('C'), 'Backlog');
+
+    // Act
+    const placed = taskStore.reorderTaskToIndex('TASK-003', 0);
+
+    // Assert
+    expect(placed).toBe(true);
+    expect(taskStore.getTasksByState('Backlog').map((task) => task.id)).toEqual([
+      'TASK-003',
+      'TASK-002',
+      'TASK-001',
+    ]);
+  });
+
+  it('does not notify listeners when a reorder leaves the task where it was', () => {
+    // Arrange
+    let changeCount = 0;
+    taskStore.onDidChange(() => changeCount++);
+    taskStore.createTask(plainTask('Only'), 'Backlog');
     const before = changeCount;
-    expect(taskStore.reorderTaskToIndex('TASK-001', 0)).toBe(true);
+
+    // Act
+    const placed = taskStore.reorderTaskToIndex('TASK-001', 0);
+
+    // Assert
+    expect(placed).toBe(true);
     expect(changeCount).toBe(before);
   });
 
-  it('moveTask inserts at targetIndex in target state', () => {
-    taskStore.createTask(
-      { title: 'In next', priority: Priority.P1, tags: [], description: '' },
-      'Next',
-    );
-    taskStore.createTask(
-      { title: 'In backlog', priority: Priority.P2, tags: [], description: '' },
-      'Backlog',
-    );
+  it('inserts a moved task at the given index in the target state', () => {
+    // Arrange
+    taskStore.createTask(plainTask('In next'), 'Next');
+    taskStore.createTask(plainTask('In backlog'), 'Backlog');
 
+    // Act
     const moved = taskStore.moveTask('TASK-002', 'Next', 0);
+
+    // Assert
     expect(moved).not.toBeNull();
-    const nextOrder = taskStore.getTasksByState('Next').map((t) => t.title);
-    expect(nextOrder).toEqual(['In backlog', 'In next']);
+    expect(taskStore.getTasksByState('Next').map((task) => task.title)).toEqual([
+      'In backlog',
+      'In next',
+    ]);
     expect(taskStore.getTasksByState('Backlog')).toHaveLength(0);
   });
 
-  it('moveTask with targetIndex reorders within the same state', () => {
-    taskStore.createTask(
-      { title: 'First', priority: Priority.P1, tags: [], description: '' },
-      'Backlog',
-    );
-    taskStore.createTask(
-      { title: 'Second', priority: Priority.P2, tags: [], description: '' },
-      'Backlog',
-    );
+  it('reorders within the same state when a move names an index', () => {
+    // Arrange
+    taskStore.createTask(plainTask('First'), 'Backlog');
+    taskStore.createTask(plainTask('Second'), 'Backlog');
 
+    // Act
     const moved = taskStore.moveTask('TASK-001', 'Backlog', 0);
+
+    // Assert
     expect(moved).not.toBeNull();
-    const order = taskStore.getTasksByState('Backlog').map((t) => t.id);
-    expect(order).toEqual(['TASK-001', 'TASK-002']);
+    expect(taskStore.getTasksByState('Backlog').map((task) => task.id)).toEqual([
+      'TASK-001',
+      'TASK-002',
+    ]);
   });
 
-  it('getMaxTaskIdNumber finds the highest ID in any state', () => {
+  it('finds the highest ID in any state, including one not loaded yet', () => {
+    // Arrange
     fs.writeFileSync(
       path.join(tmpDir, 'DONE.md'),
       `# Done\n\n## TASK-050: Archived\n**Priority:** P3\n\n---\n`,
@@ -232,11 +277,15 @@ describe('TaskStore', () => {
     );
     taskStore.reload();
 
-    expect(taskStore.getMaxTaskIdNumber()).toBe(50);
+    // Act
+    const highest = taskStore.getMaxTaskIdNumber();
+
+    // Assert
+    expect(highest).toBe(50);
   });
 
-  it('createTask reconciles nextId past higher IDs already on disk', () => {
-    // Simulate a post-merge state: config.nextId stale, BACKLOG.md has a higher TASK-050.
+  it('gives a new task an ID past the highest one already on disk', () => {
+    // Arrange
     fs.writeFileSync(
       path.join(tmpDir, 'BACKLOG.md'),
       `# Backlog\n\n## TASK-050: Merged in from another branch\n**Priority:** P2\n\n---\n`,
@@ -245,31 +294,26 @@ describe('TaskStore', () => {
     taskStore.reload();
     expect(configManager.get().nextId).toBe(1);
 
-    const task = taskStore.createTask(
-      { title: 'New', priority: Priority.P1, tags: [], description: '' },
-      'Next',
-    );
+    // Act
+    const task = taskStore.createTask(plainTask('New'), 'Next');
 
+    // Assert
     expect(task.id).toBe('TASK-051');
     expect(configManager.get().nextId).toBe(52);
   });
 
-  it('createTask reloads config.json to pick up another process bumping nextId', () => {
-    taskStore.createTask(
-      { title: 'First', priority: Priority.P1, tags: [], description: '' },
-      'Backlog',
-    );
-    // Another process writes a higher nextId to config.json.
+  it('uses a nextId that another process wrote after this store last loaded', () => {
+    // Arrange
+    taskStore.createTask(plainTask('First'), 'Backlog');
     const other = new ConfigManager(tmpDir);
     other.load();
     other.update({ nextId: 200 });
     other.save();
 
-    const task = taskStore.createTask(
-      { title: 'Second', priority: Priority.P1, tags: [], description: '' },
-      'Backlog',
-    );
+    // Act
+    const task = taskStore.createTask(plainTask('Second'), 'Backlog');
 
+    // Assert
     expect(task.id).toBe('TASK-200');
   });
 
@@ -295,6 +339,7 @@ describe('TaskStore', () => {
   });
 
   it('preserves a task moved into the migrated Rejected state when allocating the next ID', () => {
+    // Arrange
     const legacy = {
       ...configManager.get(),
       version: 1,
@@ -314,11 +359,10 @@ describe('TaskStore', () => {
     const nextStore = new TaskStore(nextConfig, fileStore);
     nextStore.reloadState('Backlog');
 
-    const created = nextStore.createTask(
-      { title: 'New', priority: Priority.P1, tags: [], description: '' },
-      'Backlog',
-    );
+    // Act
+    const created = nextStore.createTask(plainTask('New'), 'Backlog');
 
+    // Assert
     expect(created.id).toBe('TASK-002');
     expect(fs.readFileSync(path.join(tmpDir, 'REJECTED.md'), 'utf8')).toContain('TASK-001');
     const persisted = JSON.parse(fs.readFileSync(path.join(tmpDir, 'config.json'), 'utf8'));
@@ -330,6 +374,7 @@ describe('TaskStore', () => {
   });
 
   it('does not lower a counter already seen when another writer restores an older config', () => {
+    // Arrange
     configManager.update({ nextId: 200 });
     configManager.save();
     const other = new ConfigManager(tmpDir);
@@ -337,27 +382,27 @@ describe('TaskStore', () => {
     other.update({ nextId: 1 });
     other.save();
 
-    const task = taskStore.createTask(
-      { title: 'New', priority: Priority.P1, tags: [], description: '' },
-      'Backlog',
-    );
+    // Act
+    const task = taskStore.createTask(plainTask('New'), 'Backlog');
 
+    // Assert
     expect(task.id).toBe('TASK-200');
   });
 
   it('does not rewrite config on a move when the counter and schema already agree', () => {
-    taskStore.createTask(
-      { title: 'Existing', priority: Priority.P1, tags: [], description: '' },
-      'Backlog',
-    );
+    // Arrange
+    taskStore.createTask(plainTask('Existing'), 'Backlog');
     const save = vi.spyOn(configManager, 'save');
 
+    // Act
     taskStore.moveTask('TASK-001', 'Next');
 
+    // Assert
     expect(save).not.toHaveBeenCalled();
   });
 
   it('uses the new prefix counter without inheriting the previous prefix high water mark', () => {
+    // Arrange
     configManager.update({ nextId: 200 });
     configManager.save();
     const other = new ConfigManager(tmpDir);
@@ -365,11 +410,10 @@ describe('TaskStore', () => {
     other.update({ idPrefix: 'NEW', nextId: 1 });
     other.save();
 
-    const task = taskStore.createTask(
-      { title: 'New prefix', priority: Priority.P1, tags: [], description: '' },
-      'Backlog',
-    );
+    // Act
+    const task = taskStore.createTask(plainTask('New prefix'), 'Backlog');
 
+    // Assert
     expect(task.id).toBe('NEW-001');
   });
 
@@ -466,12 +510,17 @@ describe('TaskStore', () => {
   });
 
   it('takes the plan from the description of a task that has none', () => {
+    // Arrange
     taskStore.createTask(
       { ...plainTask('Task'), description: 'Text.\n\n### Plan\n\nSteps.' },
       'Backlog',
     );
 
-    expect(openBoard(tmpDir).taskStore.findTask('TASK-001')?.task).toMatchObject({
+    // Act
+    const found = openBoard(tmpDir).taskStore.findTask('TASK-001');
+
+    // Assert
+    expect(found?.task).toMatchObject({
       description: 'Text.',
       plan: 'Steps.',
     });
@@ -484,7 +533,10 @@ describe('TaskStore', () => {
       ['a recurring task into In Progress', '@daily', 'Recurring', 'In Progress'],
     ])('refuses to move %s', (_case, repeats, from, to) => {
       // Arrange
-      const { id } = taskStore.createTask({ ...plainTask('Task'), repeats }, from);
+      const { id } = taskStore.createTask(
+        { ...plainTask('Task'), ...(repeats === undefined ? {} : { repeats }) },
+        from,
+      );
 
       // Act
       const move = () => taskStore.moveTask(id, to);
@@ -533,8 +585,13 @@ describe('TaskStore', () => {
     });
 
     it('removes the older copy and keeps the newer one', () => {
+      // Arrange
+      // beforeEach left two copies of TASK-001.
+
+      // Act
       const removed = taskStore.fixDuplicates(['TASK-001']);
 
+      // Assert
       expect(removed).toBe(1);
       expect(allTitles()).toEqual(['Copied', 'Unrelated']);
     });
@@ -644,8 +701,13 @@ describe('TaskStore', () => {
     });
 
     it('writes to the file the state has now', () => {
+      // Arrange
+      // The state was renamed to QUEUE.md before this store writes.
+
+      // Act
       openedEarlier.createTask(plainTask('New'), 'Backlog');
 
+      // Assert
       expect(allTitles()).toEqual(['New', 'Old']);
       expect(fs.existsSync(path.join(tmpDir, 'BACKLOG.md'))).toBe(false);
     });
@@ -773,10 +835,10 @@ describe('TaskStore', () => {
       taskStore.recordRun(created.id, 'newest', new Date('2026-12-31T07:00:00Z'));
 
       // Assert
-      const runs = taskStore.getTasksByState('Recurring')[0].runs ?? [];
+      const runs = present(taskStore.getTasksByState('Recurring')[0]).runs ?? [];
       expect(runs).toHaveLength(MAX_RUNS);
-      expect(runs[0]).toContain('newest');
-      expect(runs[MAX_RUNS - 1]).toContain('run 4');
+      expect(present(runs[0])).toContain('newest');
+      expect(present(runs[MAX_RUNS - 1])).toContain('run 4');
     });
 
     it('records a run with no result as the timestamp alone', () => {
@@ -805,7 +867,14 @@ describe('TaskStore', () => {
     });
 
     it('returns null for an unknown task', () => {
-      expect(taskStore.recordRun('TASK-999', 'ok')).toBeNull();
+      // Arrange
+      // No task TASK-999 is on the board.
+
+      // Act
+      const recorded = taskStore.recordRun('TASK-999', 'ok');
+
+      // Assert
+      expect(recorded).toBeNull();
     });
   });
 

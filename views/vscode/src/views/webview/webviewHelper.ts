@@ -1,4 +1,4 @@
-import * as vscode from 'vscode';
+import type * as vscode from 'vscode';
 import { randomBytes } from 'crypto';
 import { scriptJson } from './scriptJson.js';
 

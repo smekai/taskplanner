@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import type { BoardSnapshot } from '../src/boardModel.js';
 import {
-  BoardSnapshot,
   boardDigestText,
   boardSignature,
   describeError,

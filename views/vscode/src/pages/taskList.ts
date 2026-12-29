@@ -17,9 +17,9 @@ const sendFilter = debounced(() => {
   post<TaskListMessage>({
     type: 'applyFilter',
     filter: {
-      status: shown.status || undefined,
-      tag: shown.tag || undefined,
-      query: search.value || undefined,
+      ...(shown.status ? { status: shown.status } : {}),
+      ...(shown.tag ? { tag: shown.tag } : {}),
+      ...(search.value ? { query: search.value } : {}),
       groupBy: shown.groupBy,
     },
     sortBy: shown.sortBy,
