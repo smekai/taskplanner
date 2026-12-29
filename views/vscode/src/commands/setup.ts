@@ -1,35 +1,15 @@
 import * as vscode from 'vscode';
 import * as fs from 'fs';
-import { ConfigManager } from '../../../../src/core/config/configManager.js';
+import { TaskPlannerConfig } from '../../../../src/core/model/config.js';
 import { TaskListSortBy } from '../../../../src/core/filter/taskFilter.js';
-import { SORT_LABELS, getSortBy, setSortBy } from '../config/extensionConfig.js';
-import { synchronizeTaskPlannerProject } from '../project/projectSync.js';
 import { CODEX_CONFIG_FILE, MCP_CONFIG_FILE } from '../ai/aiInstructions.js';
+import { SORT_LABELS, getSortBy, setSortBy } from '../config/extensionConfig.js';
+import { Project } from '../project/project.js';
+import { synchronizeTaskPlannerProject } from '../project/projectSync.js';
 import { writeCodexConfigNow, writeMcpConfigNow } from './mcpConfigPrompt.js';
-import { TaskStore } from '../../../../src/core/store/taskStore.js';
-
-export interface SetupContext {
-  tasksDir: string;
-  configManager: ConfigManager;
-  workspaceRoot: string;
-  installedVersion: string;
-  taskStore: TaskStore;
-}
-
-type SetupAction =
-  | 'init'
-  | 'initAi'
-  | 'archiveDone'
-  | 'writeMcpConfig'
-  | 'writeCodexConfig'
-  | 'togglePlan'
-  | 'toggleAttribution'
-  | 'configureAi'
-  | 'sortBy'
-  | 'settings';
 
 interface SetupItem extends vscode.QuickPickItem {
-  action: SetupAction;
+  run: () => unknown;
 }
 
 const SORT_DESCRIPTIONS: Record<TaskListSortBy, string> = {
@@ -39,182 +19,153 @@ const SORT_DESCRIPTIONS: Record<TaskListSortBy, string> = {
   file: 'Order as in markdown (for drag-reorder in the task list)',
 };
 
-export function registerSetupCommand(context: vscode.ExtensionContext, setup: SetupContext) {
+export function registerSetupCommand(context: vscode.ExtensionContext, project: Project): void {
   context.subscriptions.push(
     vscode.commands.registerCommand('taskplanner.setup', async () => {
       if (!vscode.workspace.workspaceFolders?.[0]) {
         vscode.window.showErrorMessage('No workspace folder open.');
         return;
       }
-      const picked = await vscode.window.showQuickPick(setupItems(setup), {
+      const picked = await vscode.window.showQuickPick(setupItems(project), {
         placeHolder: 'TaskPlanner Setup',
       });
-      if (picked) await runSetupAction(picked.action, setup);
+      await picked?.run();
     }),
   );
 }
 
-function setupItems({ tasksDir, configManager }: SetupContext): SetupItem[] {
-  const isInitialized = fs.existsSync(tasksDir);
-  const config = configManager.get();
-  const items: SetupItem[] = [];
-
-  if (!isInitialized) {
-    items.push({
-      label: '$(folder-opened) Initialize Project',
-      description: 'Create .tasks/ folder with task board files',
-      action: 'init',
-    });
-  }
-
-  items.push({
+function setupItems(project: Project): SetupItem[] {
+  const config = project.configManager.get();
+  const isInitialized = fs.existsSync(project.tasksDir);
+  const initAi: SetupItem = {
     label: '$(hubot) Initialize AI Instructions',
     description: 'Create/update AGENTS.md, CLAUDE.md, and .cursorrules',
-    action: 'initAi',
-  });
+    run: () => vscode.commands.executeCommand('taskplanner.initAi'),
+  };
+  return [
+    ...(isInitialized ? [initAi, ...boardItems(project, config)] : [INIT_PROJECT, initAi]),
+    ...toggleItems(project, config),
+    ...preferenceItems(),
+  ];
+}
 
-  if (isInitialized) {
-    items.push(
-      {
-        label: '$(archive) Archive completed tasks',
-        description: config.archiveDoneAfterDays
-          ? `Move Done tasks older than ${config.archiveDoneAfterDays} days into .tasks/archive/`
-          : 'Set archiveDoneAfterDays in .tasks/config.json first',
-        action: 'archiveDone',
-      },
-      {
-        label: `$(plug) Write ${MCP_CONFIG_FILE}`,
-        description: 'Let hosts that read this file reach the TaskPlanner MCP tools',
-        action: 'writeMcpConfig',
-      },
-      {
-        label: `$(plug) Write ${CODEX_CONFIG_FILE}`,
-        description:
-          'Let Codex reach the TaskPlanner MCP tools; not needed with the plugin from the TaskPlanner repository',
-        action: 'writeCodexConfig',
-      },
-    );
-  }
+const INIT_PROJECT: SetupItem = {
+  label: '$(folder-opened) Initialize Project',
+  description: 'Create .tasks/ folder with task board files',
+  run: () => vscode.commands.executeCommand('taskplanner.init'),
+};
 
-  items.push(
+function boardItems(project: Project, { archiveDoneAfterDays }: TaskPlannerConfig): SetupItem[] {
+  return [
     {
-      label: config.aiPlanRequired
-        ? '$(check) AI Planning: Enabled'
-        : '$(circle-outline) AI Planning: Disabled',
-      description: config.aiPlanRequired
+      label: '$(archive) Archive completed tasks',
+      description: archiveDoneAfterDays
+        ? `Move Done tasks older than ${archiveDoneAfterDays} days into .tasks/archive/`
+        : 'Set archiveDoneAfterDays in .tasks/config.json first',
+      run: () => archiveDone(project),
+    },
+    {
+      label: `$(plug) Write ${MCP_CONFIG_FILE}`,
+      description: 'Let hosts that read this file reach the TaskPlanner MCP tools',
+      run: () => writeMcpConfigNow(project.workspaceRoot, project.configManager),
+    },
+    {
+      label: `$(plug) Write ${CODEX_CONFIG_FILE}`,
+      description:
+        'Let Codex reach the TaskPlanner MCP tools; not needed with the plugin from the TaskPlanner repository',
+      run: () => writeCodexConfigNow(project.workspaceRoot),
+    },
+  ];
+}
+
+function toggleItems(
+  project: Project,
+  { aiPlanRequired, readmeAttribution }: TaskPlannerConfig,
+): SetupItem[] {
+  return [
+    {
+      label: toggleLabel('AI Planning', aiPlanRequired),
+      description: aiPlanRequired
         ? 'AI agents must write a plan before coding (click to disable)'
         : 'AI agents skip the planning step (click to enable)',
-      action: 'togglePlan',
+      run: () => setPlanning(project, !aiPlanRequired),
     },
     {
-      label: config.readmeAttribution
-        ? '$(check) README Attribution: Enabled'
-        : '$(circle-outline) README Attribution: Disabled',
-      description: config.readmeAttribution
+      label: toggleLabel('README Attribution', readmeAttribution),
+      description: readmeAttribution
         ? 'Add voluntary TaskPlanner attribution during managed updates (click to disable)'
         : 'Do not add TaskPlanner attribution during managed updates (click to enable)',
-      action: 'toggleAttribution',
+      run: () => setAttribution(project, !readmeAttribution),
     },
+  ];
+}
+
+function toggleLabel(name: string, isEnabled: boolean | undefined): string {
+  return isEnabled ? `$(check) ${name}: Enabled` : `$(circle-outline) ${name}: Disabled`;
+}
+
+function preferenceItems(): SetupItem[] {
+  return [
     {
       label: '$(hubot) Configure AI Provider',
       description:
         "Choose Codex, Cursor, Claude Code, VS Code Chat, CLI, or clipboard for 'Implement with AI'",
-      action: 'configureAi',
+      run: () => vscode.commands.executeCommand('taskplanner.configureAiProvider'),
     },
     {
       label: `$(list-ordered) Sort By: ${SORT_LABELS[getSortBy()]}`,
       description: 'Change task sort order',
-      action: 'sortBy',
+      run: pickSortOrder,
     },
     {
       label: '$(gear) Open Settings',
       description: 'Configure TaskPlanner extension settings',
-      action: 'settings',
+      run: () => vscode.commands.executeCommand('workbench.action.openSettings', 'taskplanner'),
     },
-  );
-  return items;
+  ];
 }
 
-async function runSetupAction(action: SetupAction, setup: SetupContext): Promise<void> {
-  switch (action) {
-    case 'init':
-      await vscode.commands.executeCommand('taskplanner.init');
-      return;
-    case 'initAi':
-      await vscode.commands.executeCommand('taskplanner.initAi');
-      return;
-    case 'togglePlan':
-      togglePlanning(setup.configManager);
-      return;
-    case 'toggleAttribution':
-      toggleAttribution(setup);
-      return;
-    case 'archiveDone':
-      archiveDone(setup);
-      return;
-    case 'writeMcpConfig':
-      writeMcpConfigNow(setup.workspaceRoot, setup.configManager);
-      return;
-    case 'writeCodexConfig':
-      writeCodexConfigNow(setup.workspaceRoot);
-      return;
-    case 'configureAi':
-      await vscode.commands.executeCommand('taskplanner.configureAiProvider');
-      return;
-    case 'sortBy':
-      await pickSortOrder();
-      return;
-    case 'settings':
-      await vscode.commands.executeCommand('workbench.action.openSettings', 'taskplanner');
-      return;
-    default: {
-      const unhandled: never = action;
-      return unhandled;
-    }
-  }
-}
-
-function togglePlanning(configManager: ConfigManager): void {
-  const enabled = !configManager.get().aiPlanRequired;
-  configManager.change({ aiPlanRequired: enabled });
+function setPlanning({ configManager }: Project, isEnabled: boolean): void {
+  configManager.change({ aiPlanRequired: isEnabled });
   vscode.window.showInformationMessage(
-    `AI Planning ${enabled ? 'enabled' : 'disabled'}. Run "Initialize AI Instructions" to update AI files.`,
+    `AI Planning ${isEnabled ? 'enabled' : 'disabled'}. Run "Initialize AI Instructions" to update AI files.`,
   );
 }
 
-function toggleAttribution({ configManager, workspaceRoot, installedVersion }: SetupContext): void {
-  const enabled = !configManager.get().readmeAttribution;
-  configManager.change({ readmeAttribution: enabled });
-  if (enabled) {
-    try {
-      synchronizeTaskPlannerProject(workspaceRoot, configManager, installedVersion, {
-        force: true,
-        syncInstructions: false,
-      });
-    } catch (error) {
-      vscode.window.showWarningMessage(`README attribution update failed: ${error}`);
-    }
-  }
+function setAttribution(project: Project, isEnabled: boolean): void {
+  project.configManager.change({ readmeAttribution: isEnabled });
+  if (isEnabled) addAttribution(project);
   vscode.window.showInformationMessage(
-    enabled
+    isEnabled
       ? 'Voluntary README attribution enabled.'
       : 'README attribution disabled. Existing attribution text was left unchanged.',
   );
 }
 
-function archiveDone({ taskStore, configManager }: SetupContext): void {
-  const result = taskStore.archiveCompleted();
-  if (result.archived > 0) {
-    vscode.window.showInformationMessage(
-      `Archived ${result.archived} task(s) into ${result.files.join(', ')}.`,
-    );
-    return;
+function addAttribution({ workspaceRoot, configManager, installedVersion }: Project): void {
+  try {
+    synchronizeTaskPlannerProject(workspaceRoot, configManager, installedVersion, {
+      force: true,
+      syncInstructions: false,
+    });
+  } catch (error) {
+    vscode.window.showWarningMessage(`README attribution update failed: ${error}`);
   }
+}
+
+function archiveDone({ taskStore }: Project): void {
+  const { archived, files } = taskStore.archiveCompleted();
   vscode.window.showInformationMessage(
-    configManager.get().archiveDoneAfterDays
-      ? 'Nothing old enough to archive yet.'
-      : 'Archiving is off. Set "archiveDoneAfterDays" in .tasks/config.json to enable it.',
+    archived > 0
+      ? `Archived ${archived} task(s) into ${files.join(', ')}.`
+      : nothingArchivedText(taskStore.config),
   );
+}
+
+function nothingArchivedText({ archiveDoneAfterDays }: TaskPlannerConfig): string {
+  return archiveDoneAfterDays
+    ? 'Nothing old enough to archive yet.'
+    : 'Archiving is off. Set "archiveDoneAfterDays" in .tasks/config.json to enable it.';
 }
 
 async function pickSortOrder(): Promise<void> {
@@ -223,9 +174,7 @@ async function pickSortOrder(): Promise<void> {
     description: SORT_DESCRIPTIONS[value],
     value,
   }));
-  const picked = await vscode.window.showQuickPick(options, {
-    placeHolder: 'Select sort order',
-  });
+  const picked = await vscode.window.showQuickPick(options, { placeHolder: 'Select sort order' });
   if (!picked) return;
   await setSortBy(picked.value);
   vscode.window.showInformationMessage(`Sort order set to: ${picked.label}`);

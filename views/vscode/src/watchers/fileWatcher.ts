@@ -1,53 +1,45 @@
 import * as vscode from 'vscode';
-import { ConfigManager } from '../../../../src/core/config/configManager.js';
 import { RUN_LOG_FILE } from '../../../../src/core/parser/runLog.js';
-import { TaskStore } from '../../../../src/core/store/taskStore.js';
 import { checkAndPromptDuplicateConflicts } from '../commands/resolveConflicts.js';
+import { getTaskDirectory } from '../config/extensionConfig.js';
+import { Project } from '../project/project.js';
 
-export function createFileWatcher(
-  workspacePath: string,
-  taskDirName: string,
-  configManager: ConfigManager,
-  taskStore: TaskStore,
-  logChannel?: vscode.OutputChannel,
-): vscode.Disposable {
-  const pattern = new vscode.RelativePattern(
-    workspacePath,
-    `${taskDirName}/{*.md,config.json,${RUN_LOG_FILE}}`,
+const RELOAD_DELAY_MS = 300;
+
+export function createFileWatcher(project: Project, log: vscode.OutputChannel): vscode.Disposable {
+  const boardFiles = `${getTaskDirectory()}/{*.md,config.json,${RUN_LOG_FILE}}`;
+  const watcher = vscode.workspace.createFileSystemWatcher(
+    new vscode.RelativePattern(project.workspaceRoot, boardFiles),
   );
-  const watcher = vscode.workspace.createFileSystemWatcher(pattern);
-
-  let debounceTimer: ReturnType<typeof setTimeout> | null = null;
-
-  function scheduleReload() {
-    if (debounceTimer) {
-      clearTimeout(debounceTimer);
-    }
-    debounceTimer = setTimeout(async () => {
-      try {
-        configManager.load({ persistMigration: false });
-        await taskStore.reloadAsync();
-        await checkAndPromptDuplicateConflicts(taskStore);
-      } catch (err) {
-        const message = err instanceof Error ? err.message : String(err);
-        logChannel?.appendLine(`[TaskPlanner] Reload failed after .tasks change: ${message}`);
-      }
-    }, 300);
-  }
-
-  const changeDisposable = watcher.onDidChange(scheduleReload);
-  const createDisposable = watcher.onDidCreate(scheduleReload);
-  const deleteDisposable = watcher.onDidDelete(scheduleReload);
-
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const scheduleReload = () => {
+    clearTimeout(timer);
+    timer = setTimeout(() => void reload(project, log), RELOAD_DELAY_MS);
+  };
+  const disposables = [
+    watcher.onDidChange(scheduleReload),
+    watcher.onDidCreate(scheduleReload),
+    watcher.onDidDelete(scheduleReload),
+    watcher,
+  ];
   return {
-    dispose() {
-      if (debounceTimer) {
-        clearTimeout(debounceTimer);
-      }
-      changeDisposable.dispose();
-      createDisposable.dispose();
-      deleteDisposable.dispose();
-      watcher.dispose();
+    dispose: () => {
+      clearTimeout(timer);
+      disposables.forEach((disposable) => disposable.dispose());
     },
   };
+}
+
+async function reload(
+  { configManager, taskStore }: Project,
+  log: vscode.OutputChannel,
+): Promise<void> {
+  try {
+    configManager.load({ persistMigration: false });
+    await taskStore.reloadAsync();
+    await checkAndPromptDuplicateConflicts(taskStore);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    log.appendLine(`[TaskPlanner] Reload failed after .tasks change: ${message}`);
+  }
 }
