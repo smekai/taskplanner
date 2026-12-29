@@ -78,13 +78,20 @@ function planByDate<T>(
   afterDays: number,
   now: Date,
 ): ArchivePlan<T> {
-  const isMoving = (item: T) => isDateArchivable(dateOf(item), afterDays, now);
-  const byFile = new Map<string, T[]>();
-  for (const item of items.filter(isMoving)) {
-    const fileName = archiveFileName(kind, dateOf(item));
-    byFile.set(fileName, [...(byFile.get(fileName) ?? []), item]);
+  const plan: ArchivePlan<T> = { keep: [], byFile: new Map() };
+  for (const item of items) {
+    const date = dateOf(item);
+    const isMoving = isDateArchivable(date, afterDays, now);
+    listFor(plan, isMoving ? archiveFileName(kind, date) : null).push(item);
   }
-  return { keep: items.filter((item) => !isMoving(item)), byFile };
+  return plan;
+}
+
+function listFor<T>({ keep, byFile }: ArchivePlan<T>, fileName: string | null): T[] {
+  if (fileName === null) return keep;
+  const moving = byFile.get(fileName) ?? [];
+  byFile.set(fileName, moving);
+  return moving;
 }
 
 export function planArchive(tasks: Task[], afterDays: number, now = new Date()): ArchivePlan<Task> {

@@ -220,11 +220,16 @@ export class TaskStore {
   }
 
   private highestLoadedId(): number {
-    const numbers = [...this.board.byState().values()].flat().map(({ id }) => {
-      const parsed = this.idGenerator.parseId(id);
-      return parsed?.prefix === this.config.idPrefix ? parsed.number : 0;
-    });
-    return Math.max(0, ...numbers);
+    let highest = 0;
+    for (const tasks of this.board.byState().values()) {
+      for (const { id } of tasks) highest = Math.max(highest, this.numberOf(id));
+    }
+    return highest;
+  }
+
+  private numberOf(id: string): number {
+    const parsed = this.idGenerator.parseId(id);
+    return parsed?.prefix === this.config.idPrefix ? parsed.number : 0;
   }
 
   private write(writes: StateTasks[]): void {
