@@ -1,6 +1,5 @@
 import * as vscode from 'vscode';
-import { Task } from '../../../../../src/core/model/task.js';
-import { TaskState } from '../../../../../src/core/model/state.js';
+import taskListPage from 'page:taskList';
 import { TaskListSortBy } from '../../../../../src/core/filter/taskFilter.js';
 import {
   GROUP_BY_VALUES,
@@ -9,15 +8,18 @@ import {
   TaskFilter,
   TaskViewItem,
 } from '../../../../../src/core/model/messages.js';
-import { getWebviewHtml } from './webviewHelper.js';
-import { SPARKLE_ICON, sortByMenuItems } from './sharedUi.js';
-import { scriptJson } from './scriptJson.js';
+import { TaskState } from '../../../../../src/core/model/state.js';
+import { Task } from '../../../../../src/core/model/task.js';
 import { escapeAttr, escapeHtml } from './htmlEscape.js';
+import { TaskListPageData } from './messages.js';
+import { popupMenu, sortMenu } from './popupMenu.js';
+import { NO_TASKS, SPARKLE_ICON, metaItems, tagList } from './taskCard.js';
+import { getWebviewHtml } from './webviewHelper.js';
 
 export interface TaskListPage {
   webview: vscode.Webview;
   groups: GroupViewData[];
-  groupBy: string;
+  groupBy: GroupBy;
   states: TaskState[];
   configTags: string[];
   tasksByState: Map<string, Task[]>;
@@ -35,570 +37,143 @@ const GROUP_BY_LABELS: Record<GroupBy, string> = {
   none: 'No grouping',
 };
 
-export function welcomeHtml(webview: vscode.Webview): string {
-  const body = `
-      <div class="welcome">
-        <p>No TaskPlanner project found in this workspace.</p>
-        <button class="welcome-btn" data-command="taskplanner.init">Initialize Project</button>
-        <button class="welcome-btn" data-command="taskplanner.setup">Setup</button>
-      </div>
-    `;
-
-  const extraStyles = `
-      <style>
-        body { padding: 8px; }
-        .welcome {
-          display: flex;
-          flex-direction: column;
-          align-items: center;
-          gap: 8px;
-          padding: 16px 8px;
-          text-align: center;
-          color: var(--muted-fg);
-        }
-        .welcome-btn {
-          background: var(--vscode-button-background);
-          color: var(--vscode-button-foreground);
-          border: none;
-          padding: 6px 14px;
-          border-radius: 3px;
-          cursor: pointer;
-          font-family: inherit;
-          font-size: inherit;
-        }
-        .welcome-btn:hover {
-          background: var(--vscode-button-hoverBackground);
-        }
-      </style>
-    `;
-
-  const script = `
-      document.querySelectorAll('[data-command]').forEach((button) => {
-        button.addEventListener('click', () => {
-          vscode.postMessage({ type: 'command', command: button.dataset.command });
-        });
-      });
-    `;
-
-  return getWebviewHtml(webview, 'Tasks', extraStyles + body, script);
-}
+const GROUP_ICON = 'M1 3h14v1H1zm0 4h10v1H1zm0 4h14v1H1zm0-2h10v1H1z';
+const TAG_ICON =
+  'M2 2h5.5l1 1H14v8.5l-1 1H2V2zm1 1v7h7.8l.7-.7V4.5l-.7-.7H7.5L6.5 3H3zm2.5 2.5a1 1 0 100 2 1 1 0 000-2z';
+const STATUS_ICON = 'M2 2h12v1l-5 6v5l-2-1V9L2 3V2z';
 
 export function taskListHtml(page: TaskListPage): string {
-  const {
-    webview,
-    groups,
+  const { webview, groups, groupBy, filter, sortBy } = page;
+  const body = `
+      ${filterBar(page)}
+      ${page.parseWarningBanner}
+      <div id="taskSections">${groups.map((group) => groupSection(group, page)).join('\n')}</div>
+    `;
+  const data: TaskListPageData = {
+    view: { slot: 'list' },
     groupBy,
-    states,
-    configTags,
-    tasksByState,
-    filter,
     sortBy,
-    parseWarningBanner,
-  } = page;
-  const availableTags = collectAvailableTags(configTags, tasksByState);
-  const statusFilterItems = [
-    { value: '', label: 'All statuses' },
-    ...states.map((s) => ({ value: s.name, label: s.name })),
-  ]
-    .map((o) => {
-      const isActive = o.value === '' ? !filter.status : filter.status === o.value;
-      return `<div class="popup-item${isActive ? ' active' : ''}" data-action="setStatus" data-value="${escapeAttr(o.value)}">${escapeHtml(o.label)}</div>`;
-    })
-    .join('\n');
+    status: filter.status ?? '',
+    tag: filter.tag ?? '',
+  };
+  return getWebviewHtml(webview, { title: 'Tasks', page: taskListPage, body, data });
+}
 
-  const tagFilterItems = [
-    { value: '', label: 'All tags' },
-    ...availableTags.map((tag) => ({ value: tag, label: tag })),
-  ]
-    .map((o) => {
-      const isActive = o.value === '' ? !filter.tag : filter.tag === o.value;
-      return `<div class="popup-item${isActive ? ' active' : ''}" data-action="setTag" data-value="${escapeAttr(o.value)}">${escapeHtml(o.label)}</div>`;
-    })
-    .join('\n');
-
-  const groupByItems = GROUP_BY_VALUES.map(
-    (value) =>
-      `<div class="popup-item${groupBy === value ? ' active' : ''}" data-action="setGroupBy" data-value="${value}">${GROUP_BY_LABELS[value]}</div>`,
-  ).join('\n');
-
-  const filterBar = `
+function filterBar(page: TaskListPage): string {
+  return `
       <div class="filter-bar">
         <div class="filter-search-row">
           <input type="text" id="queryFilter" placeholder="Search..."
-            value="${escapeAttr(filter.query ?? '')}" />
+            value="${escapeAttr(page.filter.query ?? '')}" />
         </div>
         <div class="filter-controls">
-          <div class="icon-btn-wrap">
-            <button class="icon-btn${groupBy !== 'status' ? ' icon-btn-active' : ''}" id="groupByBtn" title="Group by: ${escapeAttr(groupBy)}">
-              <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor"><path d="M1 3h14v1H1zm0 4h10v1H1zm0 4h14v1H1zm0-2h10v1H1z"/></svg>
-            </button>
-            <div class="popup-menu" id="groupByMenu">
-              <div class="popup-label">Group by</div>
-              ${groupByItems}
-            </div>
-          </div>
-          <div class="icon-btn-wrap">
-            <button class="icon-btn${sortBy !== 'priority' ? ' icon-btn-active' : ''}" id="sortByBtn" title="Sort by: ${escapeAttr(sortBy)}">
-              <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor"><path d="M3 1l3 4H4v6h2l-3 4-3-4h2V5H0l3-4zm6 1h7v2H9V2zm0 4h5v2H9V6zm0 4h3v2H9v-2z"/></svg>
-            </button>
-            <div class="popup-menu" id="sortByMenu">
-              <div class="popup-label">Sort by</div>
-              ${sortByMenuItems(sortBy)}
-            </div>
-          </div>
-          <div class="icon-btn-wrap">
-            <button class="icon-btn${filter.tag ? ' icon-btn-active' : ''}" id="tagBtn" title="Tag: ${escapeAttr(filter.tag ?? 'All tags')}">
-              <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor"><path d="M2 2h5.5l1 1H14v8.5l-1 1H2V2zm1 1v7h7.8l.7-.7V4.5l-.7-.7H7.5L6.5 3H3zm2.5 2.5a1 1 0 100 2 1 1 0 000-2z"/></svg>
-            </button>
-            <div class="popup-menu" id="tagMenu">
-              <div class="popup-label">Tag</div>
-              ${tagFilterItems}
-            </div>
-          </div>
-          <div class="icon-btn-wrap">
-            <button class="icon-btn${filter.status ? ' icon-btn-active' : ''}" id="statusBtn" title="Status: ${escapeAttr(filter.status ?? 'All statuses')}">
-              <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor"><path d="M2 2h12v1l-5 6v5l-2-1V9L2 3V2z"/></svg>
-            </button>
-            <div class="popup-menu" id="statusMenu">
-              <div class="popup-label">Status</div>
-              ${statusFilterItems}
-            </div>
-          </div>
+          ${groupMenu(page.groupBy)}
+          ${sortMenu(page.sortBy)}
+          ${tagMenu(page)}
+          ${statusMenu(page)}
         </div>
       </div>
     `;
+}
 
-  const sections = groups.map((g) => groupSection(g, page)).join('\n');
+function groupMenu(groupBy: GroupBy): string {
+  return popupMenu({
+    id: 'groupBy',
+    label: 'Group by',
+    tooltip: groupBy,
+    iconPath: GROUP_ICON,
+    action: 'setGroupBy',
+    items: GROUP_BY_VALUES.map((value) => ({ value, label: GROUP_BY_LABELS[value] })),
+    selected: groupBy,
+    isHighlighted: groupBy !== 'status',
+  });
+}
 
-  const body = `
-      ${filterBar}
-      ${parseWarningBanner}
-      <div id="taskSections">${sections}</div>
-    `;
+function tagMenu({ filter: { tag = '' }, configTags, tasksByState }: TaskListPage): string {
+  return popupMenu({
+    id: 'tag',
+    label: 'Tag',
+    tooltip: tag || 'All tags',
+    iconPath: TAG_ICON,
+    action: 'setTag',
+    items: withAll('All tags', availableTags(configTags, tasksByState)),
+    selected: tag,
+    isHighlighted: tag !== '',
+  });
+}
 
-  const script = `
-      const queryEl = document.getElementById('queryFilter');
+function statusMenu({ filter: { status = '' }, states }: TaskListPage): string {
+  return popupMenu({
+    id: 'status',
+    label: 'Status',
+    tooltip: status || 'All statuses',
+    iconPath: STATUS_ICON,
+    action: 'setStatus',
+    items: withAll(
+      'All statuses',
+      states.map(({ name }) => name),
+    ),
+    selected: status,
+    isHighlighted: status !== '',
+  });
+}
 
-      let currentGroupBy = ${scriptJson(groupBy)};
-      let currentSortBy = ${scriptJson(sortBy)};
-      let currentStatus = ${scriptJson(filter.status ?? '')};
-      let currentTag = ${scriptJson(filter.tag ?? '')};
-      let taskListSuppressClickUntil = 0;
+function withAll(allLabel: string, values: string[]) {
+  return [{ value: '', label: allLabel }, ...values.map((value) => ({ value, label: value }))];
+}
 
-      let debounceTimer;
-      function applyFilter() {
-        clearTimeout(debounceTimer);
-        debounceTimer = setTimeout(() => {
-          vscode.postMessage({
-            type: 'applyFilter',
-            filter: {
-              status: currentStatus || undefined,
-              tag: currentTag || undefined,
-              query: queryEl.value || undefined,
-              groupBy: currentGroupBy
-            },
-            sortBy: currentSortBy
-          });
-        }, 200);
-      }
-
-      queryEl.addEventListener('input', applyFilter);
-
-      document.addEventListener('click', (e) => {
-        const btn = e.target.closest('[data-action]');
-        if (!btn) return;
-        const action = btn.dataset.action;
-
-        if (action === 'viewTask') {
-          if (Date.now() < taskListSuppressClickUntil) return;
-          vscode.postMessage({ type: 'viewTask', taskId: btn.dataset.taskId });
-        } else if (action === 'showAll') {
-          vscode.postMessage({ type: 'showAll', groupLabel: btn.dataset.groupLabel });
-        } else if (action === 'toggleGroup') {
-          vscode.postMessage({ type: 'toggleGroup', groupLabel: btn.dataset.groupLabel });
-        } else if (action === 'setGroupBy') {
-          currentGroupBy = btn.dataset.value;
-          applyFilter();
-        } else if (action === 'setSortBy') {
-          currentSortBy = btn.dataset.value;
-          applyFilter();
-        } else if (action === 'setStatus') {
-          currentStatus = btn.dataset.value ?? '';
-          applyFilter();
-        } else if (action === 'setTag') {
-          currentTag = btn.dataset.value ?? '';
-          applyFilter();
-        } else if (action === 'implementWithAi') {
-          e.stopPropagation();
-          vscode.postMessage({ type: 'implementWithAi', taskId: btn.dataset.taskId });
-        }
-      });
-      ${
-        groupBy === 'status'
-          ? `
-      (function () {
-        let draggedTaskId = null;
-        let dragSourceState = null;
-
-        function getDropZone(el) {
-          return el && el.closest('[data-state-name]');
-        }
-
-        function isHeaderDropZone(zone) {
-          return zone && zone.classList && zone.classList.contains('group-header-dnd');
-        }
-
-        function cardsInZone(zone, excludeId) {
-          return [...zone.querySelectorAll('.task-card')].filter((c) => c.dataset.taskId !== excludeId);
-        }
-
-        const APPEND_INDEX = 999999;
-
-        function insertIndexFromY(zone, clientY, excludeId) {
-          const cards = cardsInZone(zone, excludeId);
-          for (let i = 0; i < cards.length; i++) {
-            const r = cards[i].getBoundingClientRect();
-            const mid = r.top + r.height / 2;
-            if (clientY < mid) return i;
-          }
-          return cards.length;
-        }
-
-        function effectiveInsertIndex(zone, clientY, excludeId) {
-          if (isHeaderDropZone(zone)) return APPEND_INDEX;
-          return insertIndexFromY(zone, clientY, excludeId);
-        }
-
-        let indicator = document.getElementById('task-list-drop-indicator');
-        if (!indicator) {
-          indicator = document.createElement('div');
-          indicator.id = 'task-list-drop-indicator';
-          indicator.className = 'drop-indicator';
-          indicator.style.display = 'none';
-          document.body.appendChild(indicator);
-        }
-
-        function hideIndicator() {
-          indicator.style.display = 'none';
-        }
-
-        function showIndicator(zone, insertIdx, excludeId) {
-          const cards = cardsInZone(zone, excludeId);
-          const zr = zone.getBoundingClientRect();
-          let top;
-          if (insertIdx >= cards.length) {
-            if (cards.length === 0) {
-              top = zr.top + 4;
-            } else {
-              const last = cards[cards.length - 1].getBoundingClientRect();
-              top = last.bottom + 2;
-            }
-          } else {
-            const r = cards[insertIdx].getBoundingClientRect();
-            top = r.top - 2;
-          }
-          indicator.style.display = 'block';
-          indicator.style.position = 'fixed';
-          indicator.style.left = zr.left + 'px';
-          indicator.style.width = Math.max(0, zr.width) + 'px';
-          indicator.style.top = top + 'px';
-          indicator.style.zIndex = '10000';
-        }
-
-        function showHeaderAppendIndicator(zone) {
-          const zr = zone.getBoundingClientRect();
-          indicator.style.display = 'block';
-          indicator.style.position = 'fixed';
-          indicator.style.left = zr.left + 'px';
-          indicator.style.width = Math.max(0, zr.width) + 'px';
-          indicator.style.top = zr.bottom - 1 + 'px';
-          indicator.style.zIndex = '10000';
-        }
-
-        document.addEventListener('dragstart', (e) => {
-          const card = e.target.closest('.task-card[draggable="true"]');
-          if (!card) return;
-          draggedTaskId = card.dataset.taskId;
-          const z = getDropZone(card);
-          dragSourceState = z ? z.dataset.stateName : null;
-          card.classList.add('dragging');
-          e.dataTransfer.effectAllowed = 'move';
-          e.dataTransfer.setData('text/plain', draggedTaskId);
-        });
-
-        document.addEventListener('dragend', (e) => {
-          const card = e.target.closest('.task-card');
-          if (card) card.classList.remove('dragging');
-          document.querySelectorAll('[data-state-name].drag-over').forEach((el) => el.classList.remove('drag-over'));
-          hideIndicator();
-          taskListSuppressClickUntil = Date.now() + 250;
-          draggedTaskId = null;
-          dragSourceState = null;
-        });
-
-        document.addEventListener('dragover', (e) => {
-          if (!draggedTaskId) return;
-          const zone = getDropZone(e.target);
-          if (!zone) {
-            document.querySelectorAll('[data-state-name].drag-over').forEach((el) => el.classList.remove('drag-over'));
-            hideIndicator();
-            return;
-          }
-          e.preventDefault();
-          e.dataTransfer.dropEffect = 'move';
-          document.querySelectorAll('[data-state-name].drag-over').forEach((el) => el.classList.remove('drag-over'));
-          zone.classList.add('drag-over');
-          if (isHeaderDropZone(zone)) {
-            showHeaderAppendIndicator(zone);
-          } else {
-            const idx = insertIndexFromY(zone, e.clientY, draggedTaskId);
-            showIndicator(zone, idx, draggedTaskId);
-          }
-        });
-
-        document.addEventListener('dragleave', (e) => {
-          const zone = getDropZone(e.target);
-          if (zone && !zone.contains(e.relatedTarget)) {
-            zone.classList.remove('drag-over');
-          }
-        });
-
-        document.addEventListener('drop', (e) => {
-          if (!draggedTaskId) return;
-          e.preventDefault();
-          const zone = getDropZone(e.target);
-          if (!zone) return;
-          zone.classList.remove('drag-over');
-          hideIndicator();
-          const targetState = zone.dataset.stateName;
-          const insertIdx = effectiveInsertIndex(zone, e.clientY, draggedTaskId);
-          if (dragSourceState === targetState) {
-            vscode.postMessage({ type: 'reorderTask', taskId: draggedTaskId, newIndex: insertIdx });
-          } else {
-            vscode.postMessage({
-              type: 'moveTask',
-              taskId: draggedTaskId,
-              targetState,
-              targetIndex: insertIdx,
-            });
-          }
-          if (isHeaderDropZone(zone) && zone.dataset.collapsed === 'true') {
-            vscode.postMessage({ type: 'expandGroup', groupLabel: targetState });
-          }
-        });
-      })();
-      `
-          : ''
-      }
-    `;
-
-  const extraStyles = `
-      <style>
-        body { padding: 8px; }
-        .filter-search-row {
-          width: 100%;
-        }
-        .filter-search-row #queryFilter {
-          width: 100%;
-        }
-        .filter-controls {
-          display: flex;
-          align-items: center;
-          gap: 6px;
-        }
-        .filter-bar {
-          margin-bottom: 8px;
-          display: flex;
-          flex-direction: column;
-          gap: 6px;
-        }
-        .group-section {
-          margin-bottom: 8px;
-        }
-        .group-header {
-          display: flex;
-          align-items: center;
-          gap: 6px;
-          cursor: pointer;
-          padding: 4px 6px;
-          border-radius: 4px;
-          user-select: none;
-        }
-        .group-header:hover {
-          background: var(--card-hover);
-        }
-        .group-header h2 {
-          font-size: 0.95em;
-          margin: 0;
-        }
-        .group-chevron {
-          font-size: 0.7em;
-          transition: transform 0.15s;
-          color: var(--muted-fg);
-        }
-        .group-chevron.collapsed {
-          transform: rotate(-90deg);
-        }
-        .group-tasks {
-          margin-top: 2px;
-        }
-        .group-tasks.hidden {
-          display: none;
-        }
-        [data-state-name].group-tasks {
-          border: 2px solid transparent;
-          border-radius: 4px;
-          padding: 2px;
-          transition: border-color 0.15s;
-          min-height: 4px;
-        }
-        [data-state-name].group-tasks.drag-over {
-          border-color: var(--accent);
-          border-style: dashed;
-        }
-        .group-header.group-header-dnd[data-state-name] {
-          border: 2px solid transparent;
-          border-radius: 4px;
-          transition: border-color 0.15s;
-        }
-        .group-header.group-header-dnd[data-state-name].drag-over {
-          border-color: var(--accent);
-          border-style: dashed;
-        }
-        .drop-indicator {
-          height: 2px;
-          background: var(--accent);
-          border-radius: 1px;
-          margin: 0;
-          pointer-events: none;
-        }
-        .task-card[draggable="true"] {
-          cursor: grab;
-        }
-        .task-card.dragging {
-          opacity: 0.4;
-        }
-        .task-card {
-          position: relative;
-          padding: 6px 8px;
-          margin-bottom: 4px;
-          gap: 6px;
-          cursor: pointer;
-        }
-        .task-card:hover .card-ai-btn {
-          display: inline-flex;
-        }
-        .task-content {
-          min-width: 0;
-          flex: 1;
-        }
-        .task-header {
-          gap: 4px;
-        }
-        .task-id {
-          font-size: 0.8em;
-        }
-        .task-title {
-          font-size: 0.9em;
-        }
-        .task-meta {
-          display: flex;
-          gap: 6px;
-          margin-top: 2px;
-          font-size: 0.75em;
-          color: var(--muted-fg);
-        }
-        .task-meta-item {
-          display: flex;
-          align-items: center;
-          gap: 2px;
-        }
-      </style>
-    `;
-
-  return getWebviewHtml(webview, 'Tasks', extraStyles + body, script, { slot: 'list' });
+function availableTags(configTags: string[], tasksByState: Map<string, Task[]>): string[] {
+  const used = [...tasksByState.values()].flat().flatMap(({ tags }) => tags);
+  return [...new Set([...configTags, ...used])].sort((a, b) => a.localeCompare(b));
 }
 
 function groupSection(
   group: GroupViewData,
   { groupBy, filter, toggledGroups }: TaskListPage,
 ): string {
-  const userToggled = toggledGroups.has(group.label);
-  const isHidden = !!group.collapsed !== userToggled && !filter.query;
-  const chevronClass = isHidden ? 'group-chevron collapsed' : 'group-chevron';
-  const tasksClass = isHidden ? 'group-tasks hidden' : 'group-tasks';
-  const dndByStatus = groupBy === 'status';
-  const stateAttr = dndByStatus ? ` data-state-name="${escapeAttr(group.label)}"` : '';
-
-  const cards = group.tasks.map((t) => taskCard(t, dndByStatus)).join('\n');
-  const showMore = group.hasMore
-    ? `<div class="show-more" data-action="showAll" data-group-label="${escapeAttr(group.label)}">Showing ${group.tasks.length} of ${group.totalCount} — Show all</div>`
-    : '';
-
-  const empty =
-    group.tasks.length === 0 && !filter.query ? '<div class="empty-state">No tasks</div>' : '';
-
-  const headerDndClass = dndByStatus ? ' group-header-dnd' : '';
-  const headerStateAttr = dndByStatus ? ` data-state-name="${escapeAttr(group.label)}"` : '';
-  const headerCollapsedAttr = dndByStatus ? ` data-collapsed="${isHidden ? 'true' : 'false'}"` : '';
-
+  const { label, tasks, totalCount } = group;
+  const isHidden = !filter.query && Boolean(group.collapsed) !== toggledGroups.has(label);
+  const isDropZone = groupBy === 'status';
+  const stateAttr = isDropZone ? ` data-state-name="${escapeAttr(label)}"` : '';
+  const cards = tasks.map((task) => taskCard(task, isDropZone)).join('\n');
   return `
       <div class="group-section">
-        <div class="group-header${headerDndClass}" data-action="toggleGroup" data-group-label="${escapeAttr(group.label)}"${headerStateAttr}${headerCollapsedAttr}>
-          <span class="${chevronClass}">&#9660;</span>
-          <h2>${escapeHtml(group.label)} <span class="count-badge">(${group.totalCount})</span></h2>
+        <div class="group-header${isDropZone ? ' group-header-dnd' : ''}" data-action="toggleGroup" data-group-label="${escapeAttr(label)}"${stateAttr}${isDropZone ? ` data-collapsed="${isHidden}"` : ''}>
+          <span class="group-chevron${isHidden ? ' collapsed' : ''}">&#9660;</span>
+          <h2>${escapeHtml(label)} <span class="count-badge">(${totalCount})</span></h2>
         </div>
-        <div class="${tasksClass}"${stateAttr}>
-          ${cards}
-          ${empty}
-          ${showMore}
+        <div class="group-tasks${isHidden ? ' hidden' : ''}"${stateAttr}>
+          ${cards || (filter.query ? '' : NO_TASKS)}
+          ${showMore(group)}
         </div>
       </div>
     `;
 }
 
-function taskCard(task: TaskViewItem, draggable: boolean): string {
-  const tags = task.tags.map((t) => `<span class="tag">${escapeHtml(t)}</span>`).join('');
+function showMore({ label, tasks, totalCount, hasMore }: GroupViewData): string {
+  if (!hasMore) return '';
+  return `<div class="show-more" data-action="showAll" data-group-label="${escapeAttr(label)}">Showing ${tasks.length} of ${totalCount} — Show all</div>`;
+}
 
-  const metaParts: string[] = [];
-  if (task.repeats) {
-    metaParts.push(
-      `<span class="task-meta-item" title="Repeats (UTC)">&#128257; ${escapeHtml(task.repeats)}${task.due ? ' · <strong>due</strong>' : ''}</span>`,
-    );
-  }
-  if (task.assignee) {
-    metaParts.push(`<span class="task-meta-item">&#128100; ${escapeHtml(task.assignee)}</span>`);
-  }
-  if (task.updatedAt) {
-    metaParts.push(`<span class="task-meta-item">&#128339; ${escapeHtml(task.updatedAt)}</span>`);
-  }
-  const metaHtml = metaParts.length > 0 ? `<div class="task-meta">${metaParts.join('')}</div>` : '';
-
-  const dragAttr = draggable ? ' draggable="true"' : '';
+function taskCard(task: TaskViewItem, isDraggable: boolean): string {
+  const meta = metaItems(task)
+    .map(
+      ({ html, title }) =>
+        `<span class="task-meta-item"${title ? ` title="${title}"` : ''}>${html}</span>`,
+    )
+    .join('');
   return `
-      <div class="task-card" data-action="viewTask" data-task-id="${task.id}"${dragAttr}>
+      <div class="task-card" data-action="viewTask" data-task-id="${task.id}"${isDraggable ? ' draggable="true"' : ''}>
         <div class="priority-bar priority-${task.priority}"></div>
         <div class="task-content">
           <div class="task-header">
             <span class="task-id">${task.id}</span>
             <span class="task-title">${escapeHtml(task.title)}</span>
           </div>
-          ${tags ? `<div class="task-tags">${tags}</div>` : ''}
-          ${metaHtml}
+          ${tagList(task)}
+          ${meta ? `<div class="task-meta">${meta}</div>` : ''}
         </div>
         <button type="button" class="card-ai-btn" draggable="false" data-action="implementWithAi" data-task-id="${task.id}" title="Implement with AI">${SPARKLE_ICON}</button>
       </div>
     `;
-}
-
-function collectAvailableTags(configTags: string[], tasksByState: Map<string, Task[]>): string[] {
-  const tags = new Set<string>(configTags);
-  for (const tasks of tasksByState.values()) {
-    for (const task of tasks) {
-      for (const tag of task.tags) {
-        tags.add(tag);
-      }
-    }
-  }
-  return [...tags].sort((a, b) => a.localeCompare(b));
 }

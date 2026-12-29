@@ -1,6 +1,7 @@
 const esbuild = require('esbuild');
 const fs = require('fs');
 const path = require('path');
+const { webviewPagesPlugin } = require('./scripts/webview-pages.js');
 
 const production = process.argv.includes('--production');
 const watch = process.argv.includes('--watch');
@@ -195,6 +196,7 @@ async function main() {
     outfile: 'dist/extension.js',
     external: ['vscode'],
     plugins: [
+      webviewPagesPlugin({ minify: production }),
       {
         name: 'watch-plugin',
         setup(build) {

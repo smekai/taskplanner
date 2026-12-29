@@ -1,8 +1,9 @@
 import * as vscode from 'vscode';
+import kanbanPage from 'page:kanban';
 import { TaskListSortBy } from '../../../../../src/core/filter/taskFilter.js';
 import {
-  TaskViewData,
   StateViewData,
+  TaskViewData,
   TaskViewItem,
 } from '../../../../../src/core/model/messages.js';
 import {
@@ -10,9 +11,10 @@ import {
   STATE_NAMES,
   takesNewTasks,
 } from '../../../../../src/core/model/state.js';
-import { getWebviewHtml } from './webviewHelper.js';
-import { SPARKLE_ICON, sortByMenuItems } from './sharedUi.js';
 import { escapeAttr, escapeHtml } from './htmlEscape.js';
+import { sortMenu } from './popupMenu.js';
+import { NO_TASKS, SPARKLE_ICON, metaItems, tagList } from './taskCard.js';
+import { getWebviewHtml } from './webviewHelper.js';
 
 export interface KanbanPage {
   webview: vscode.Webview;
@@ -23,669 +25,148 @@ export interface KanbanPage {
   parseWarningBanner: string;
 }
 
-export function kanbanHtml({
-  webview,
-  data,
-  searchQuery,
-  sortBy,
-  showAllForState,
-  parseWarningBanner,
-}: KanbanPage): string {
-  const stateMap = new Map(data.states.map((s) => [s.name, s]));
-  const nextState = stateMap.get(STATE_NAMES.next);
-  const backlogState = stateMap.get(STATE_NAMES.backlog);
-  const inProgressState = stateMap.get(STATE_NAMES.inProgress);
-  const doneState = stateMap.get(STATE_NAMES.done);
-  const rejectedState = stateMap.get(STATE_NAMES.rejected);
+const ACTIVE_STATE_NAMES: readonly string[] = [STATE_NAMES.inProgress, STATE_NAMES.next];
+const TOOLS_STYLE = 'display:flex; align-items:center; gap:6px;';
+const META_STYLE = 'font-size:0.8em;color:var(--muted-fg);';
 
-  const knownNames = new Set<string>([
-    STATE_NAMES.next,
-    STATE_NAMES.backlog,
-    STATE_NAMES.inProgress,
-    ...COMPLETED_STATE_NAMES,
-  ]);
-  const customStates = data.states.filter((s) => !knownNames.has(s.name));
-
-  let columns = '';
-  if (backlogState) {
-    columns += standardColumn(backlogState, 'backlog');
-  }
-  if (nextState || inProgressState) {
-    columns += activeColumn(nextState, inProgressState);
-  }
-  for (const cs of customStates) {
-    const key = `state-${cs.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`;
-    columns += standardColumn(cs, key);
-  }
-  if (doneState || rejectedState) {
-    columns += completedColumn(showAllForState, doneState, rejectedState);
-  }
-
+export function kanbanHtml(page: KanbanPage): string {
   const body = `
       <h1>Kanban Board</h1>
-      ${parseWarningBanner}
+      ${page.parseWarningBanner}
       <div class="kanban-toolbar">
-        <input type="text" id="queryFilter" placeholder="Search..." value="${escapeAttr(searchQuery)}" />
-        <div class="icon-btn-wrap">
-          <button class="icon-btn${sortBy !== 'priority' ? ' icon-btn-active' : ''}" id="sortByBtn" title="Sort by: ${sortBy}">
-            <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor"><path d="M3 1l3 4H4v6h2l-3 4-3-4h2V5H0l3-4zm6 1h7v2H9V2zm0 4h5v2H9V6zm0 4h3v2H9v-2z"/></svg>
-          </button>
-          <div class="popup-menu" id="sortByMenu">
-            <div class="popup-label">Sort by</div>
-            ${sortByMenuItems(sortBy)}
+        <input type="text" id="queryFilter" placeholder="Search..." value="${escapeAttr(page.searchQuery)}" />
+        ${sortMenu(page.sortBy)}
+      </div>
+      <div class="kanban-board" data-keep-scroll>${columns(page)}</div>
+    `;
+  return getWebviewHtml(page.webview, { title: 'Tasks: Kanban Board', page: kanbanPage, body });
+}
+
+function columns({ data: { states }, showAllForState }: KanbanPage): string {
+  const named = (names: readonly string[]) =>
+    names.flatMap((name) => states.filter((state) => state.name === name));
+  const active = named(ACTIVE_STATE_NAMES);
+  const completed = named(COMPLETED_STATE_NAMES);
+  const grouped = new Set<string>([
+    STATE_NAMES.backlog,
+    ...ACTIVE_STATE_NAMES,
+    ...COMPLETED_STATE_NAMES,
+  ]);
+  const custom = states.filter(({ name }) => !grouped.has(name));
+  return [
+    ...named([STATE_NAMES.backlog]).map((state) => stateColumn(state, 'backlog')),
+    ...(active.length > 0 ? [activeColumn(active)] : []),
+    ...custom.map((state) => stateColumn(state, customKey(state.name))),
+    ...(completed.length > 0 ? [completedColumn(completed, showAllForState)] : []),
+  ].join('');
+}
+
+function customKey(stateName: string): string {
+  return `state-${stateName.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`;
+}
+
+interface Column {
+  key: string;
+  title: string;
+  count: number;
+  content: string;
+  stateName?: string;
+}
+
+function column({ key, title, count, content, stateName }: Column): string {
+  const isDropZone = stateName !== undefined;
+  return `
+      <div class="kanban-column"${isDropZone ? stateAttr(stateName) : ''} data-column-key="${key}">
+        <div class="column-header" data-column-key="${key}" role="button" tabindex="0">
+          <span class="column-title">${escapeHtml(title)}</span>
+          <div class="column-header-right">
+            ${countBadge(count)}
+            ${isDropZone ? addButton(stateName) : ''}
+            <span class="column-collapse-indicator" aria-expanded="true"><span class="column-collapse-chevron">▾</span><span class="column-collapse-label">${escapeHtml(title)} <span class="column-collapse-count">(${count})</span></span></span>
           </div>
         </div>
+        <div class="kanban-column-body">
+          ${content}
+        </div>
       </div>
-      <div class="kanban-board" data-keep-scroll>${columns}</div>
     `;
+}
 
-  const script = `
-      const NARROW_BREAKPOINT = 900;
-      const COLLAPSE_STORAGE_KEY = 'taskplanner.kanban.collapsedColumns.v1';
-      const boardEl = document.querySelector('.kanban-board');
+function stateColumn(state: StateViewData, key: string): string {
+  const { name, totalCount } = state;
+  return column({ key, title: name, count: totalCount, content: cardsOf(state), stateName: name });
+}
 
-      function loadCollapsedColumns() {
-        try {
-          const raw = sessionStorage.getItem(COLLAPSE_STORAGE_KEY);
-          if (!raw) return new Set();
-          const parsed = JSON.parse(raw);
-          if (!Array.isArray(parsed)) return new Set();
-          return new Set(parsed.filter(v => typeof v === 'string'));
-        } catch {
-          return new Set();
-        }
-      }
-
-      function saveCollapsedColumns(set) {
-        try {
-          sessionStorage.setItem(COLLAPSE_STORAGE_KEY, JSON.stringify(Array.from(set)));
-        } catch {
-          // ignore storage failures
-        }
-      }
-
-      let collapsedColumns = loadCollapsedColumns();
-
-      function applyColumnCollapseState() {
-        const columns = Array.from(document.querySelectorAll('.kanban-column[data-column-key]'));
-        columns.forEach((col) => {
-          const key = col.dataset.columnKey;
-          const isCollapsed = key ? collapsedColumns.has(key) : false;
-          col.classList.toggle('collapsed', isCollapsed);
-          const indicator = col.querySelector('.column-collapse-indicator');
-          if (indicator) {
-            indicator.querySelector('.column-collapse-chevron').classList.toggle('collapsed', isCollapsed);
-            indicator.setAttribute('aria-expanded', String(!isCollapsed));
-          }
-        });
-      }
-
-      function applyCompactLayout() {
-        if (!boardEl) return;
-        const isCompact = window.innerWidth <= NARROW_BREAKPOINT;
-        boardEl.classList.toggle('compact', isCompact);
-        if (!isCompact) {
-          document.querySelectorAll('.kanban-column').forEach((col) => col.classList.remove('collapsed'));
-          return;
-        }
-
-        if (collapsedColumns.size === 0) {
-          const columns = Array.from(document.querySelectorAll('.kanban-column[data-column-key]'));
-          columns.forEach((col) => {
-            const key = col.dataset.columnKey;
-            if (key && key !== 'active') {
-              collapsedColumns.add(key);
-            }
-          });
-          saveCollapsedColumns(collapsedColumns);
-        }
-        applyColumnCollapseState();
-      }
-
-      applyCompactLayout();
-
-      // Search with debounce
-      const queryEl = document.getElementById('queryFilter');
-      let searchTimer;
-      queryEl.addEventListener('input', () => {
-        clearTimeout(searchTimer);
-        searchTimer = setTimeout(() => {
-          vscode.postMessage({ type: 'search', query: queryEl.value });
-        }, 200);
-      });
-      // Drag and drop — drop targets are elements with [data-state-name]
-      let draggedTaskId = null;
-
-      document.addEventListener('dragstart', (e) => {
-        const card = e.target.closest('.kanban-card');
-        if (!card) return;
-        draggedTaskId = card.dataset.taskId;
-        card.classList.add('dragging');
-        e.dataTransfer.effectAllowed = 'move';
-        e.dataTransfer.setData('text/plain', draggedTaskId);
-      });
-
-      document.addEventListener('dragend', (e) => {
-        const card = e.target.closest('.kanban-card');
-        if (card) card.classList.remove('dragging');
-        document.querySelectorAll('[data-state-name]').forEach(el => el.classList.remove('drag-over'));
-        draggedTaskId = null;
-      });
-
-      document.addEventListener('dragover', (e) => {
-        const zone = e.target.closest('[data-state-name]');
-        if (!zone) return;
-        e.preventDefault();
-        e.dataTransfer.dropEffect = 'move';
-        document.querySelectorAll('[data-state-name]').forEach(el => el.classList.remove('drag-over'));
-        zone.classList.add('drag-over');
-      });
-
-      document.addEventListener('dragleave', (e) => {
-        const zone = e.target.closest('[data-state-name]');
-        if (zone && !zone.contains(e.relatedTarget)) {
-          zone.classList.remove('drag-over');
-        }
-      });
-
-      document.addEventListener('drop', (e) => {
-        e.preventDefault();
-        const zone = e.target.closest('[data-state-name]');
-        if (!zone || !draggedTaskId) return;
-        zone.classList.remove('drag-over');
-        const targetState = zone.dataset.stateName;
-        vscode.postMessage({ type: 'moveTask', taskId: draggedTaskId, targetState });
-        draggedTaskId = null;
-      });
-
-      // Button actions
-      document.addEventListener('click', (e) => {
-        const compactHeader = e.target.closest('.kanban-board.compact .column-header[data-column-key]');
-        if (compactHeader && !e.target.closest('[data-action="addTask"]')) {
-          const key = compactHeader.dataset.columnKey;
-          if (key) {
-            if (collapsedColumns.has(key)) {
-              collapsedColumns.delete(key);
-            } else {
-              collapsedColumns.add(key);
-            }
-            saveCollapsedColumns(collapsedColumns);
-            applyColumnCollapseState();
-            return;
-          }
-        }
-
-        const btn = e.target.closest('[data-action]');
-        if (!btn) return;
-        const action = btn.dataset.action;
-        const taskId = btn.dataset.taskId;
-
-        if (action === 'open') {
-          vscode.postMessage({ type: 'openTask', taskId });
-        } else if (action === 'showAll') {
-          vscode.postMessage({ type: 'showAll', stateName: btn.dataset.stateName });
-        } else if (action === 'showCompleted') {
-          vscode.postMessage({ type: 'showCompleted' });
-        } else if (action === 'addTask') {
-          vscode.postMessage({ type: 'addTask', stateName: btn.dataset.stateName });
-        } else if (action === 'setSortBy') {
-          vscode.postMessage({ type: 'sortBy', sortBy: btn.dataset.value });
-        } else if (action === 'implementWithAi') {
-          vscode.postMessage({ type: 'implementWithAi', taskId });
-        }
-      });
-
-      document.addEventListener('keydown', (e) => {
-        if (e.key !== 'Enter' && e.key !== ' ') return;
-        const active = document.activeElement;
-        if (!(active instanceof HTMLElement)) return;
-        if (!active.matches('.kanban-board.compact .column-header[data-column-key]')) return;
-        e.preventDefault();
-        active.click();
-      });
-
-      window.addEventListener('resize', () => {
-        applyCompactLayout();
-      });
-    `;
-
-  const kanbanStyles = `
-      <style>
-        .kanban-toolbar {
-          display: flex;
-          align-items: center;
-          gap: 8px;
-          margin-bottom: 12px;
-        }
-        .kanban-toolbar .popup-menu {
-          left: auto;
-          right: 0;
-        }
-        #queryFilter {
-          flex: 1;
-          min-width: 120px;
-        }
-        .kanban-board {
-          display: flex;
-          gap: 6px;
-          overflow-x: auto;
-          padding-bottom: 12px;
-          min-height: calc(100vh - 80px);
-          align-items: flex-start;
-        }
-        .kanban-board.compact {
-          gap: 8px;
-        }
-        .kanban-column {
-          flex: 0 0 260px;
-          min-width: 220px;
-          background: var(--vscode-sideBar-background, var(--card-bg));
-          border: 1px solid var(--card-border);
-          border-radius: 6px;
-          padding: 10px;
-          transition: border-color 0.15s;
-        }
-        .kanban-board.compact .kanban-column {
-          flex-basis: 210px;
-          min-width: 180px;
-          padding: 7px;
-        }
-        .kanban-board.compact .kanban-column.collapsed {
-          flex-basis: 120px;
-          min-width: 120px;
-          max-width: 120px;
-          padding: 6px 5px;
-        }
-        .kanban-column.collapsed .kanban-column-body {
-          display: none;
-        }
-        [data-state-name].drag-over {
-          border-color: var(--accent);
-          border-style: dashed;
-          border-width: 2px;
-          padding: 9px;
-        }
-        .column-header {
-          display: flex;
-          justify-content: space-between;
-          align-items: center;
-          margin-bottom: 10px;
-          padding-bottom: 6px;
-          border-bottom: 1px solid var(--card-border);
-        }
-        .kanban-board.compact .column-header[data-column-key] {
-          cursor: pointer;
-          user-select: none;
-          border-radius: 6px;
-          padding-left: 8px;
-          padding-right: 8px;
-        }
-        .kanban-board.compact .column-header[data-column-key]:hover {
-          background: var(--card-hover);
-        }
-        .kanban-board.compact .column-header[data-column-key]:focus-visible {
-          outline: 1px solid var(--accent);
-          outline-offset: 1px;
-        }
-        .kanban-column.collapsed .column-header {
-          display: flex;
-          flex-direction: row;
-          align-items: center;
-          justify-content: flex-start;
-          gap: 6px;
-          margin-bottom: 0;
-          padding: 2px 8px 2px;
-          border-bottom: none;
-        }
-        .column-header-right {
-          display: inline-flex;
-          align-items: center;
-          gap: 6px;
-        }
-        .kanban-column.collapsed .column-title {
-          font-size: 11px;
-          line-height: 1.2;
-          text-align: center;
-          word-break: break-word;
-        }
-        .kanban-column.collapsed .column-header-right {
-          display: inline-flex;
-          align-items: center;
-          gap: 0;
-        }
-        .kanban-column.collapsed .add-btn {
-          display: none;
-        }
-        .column-title {
-          font-weight: 600;
-          font-size: 0.95em;
-        }
-        .column-collapse-indicator {
-          display: inline-flex;
-          align-items: center;
-          gap: 4px;
-        }
-        .column-collapse-chevron {
-          display: inline-block;
-          transition: transform 0.15s ease;
-          font-size: 18px;
-          line-height: 1;
-        }
-        .column-collapse-chevron.collapsed {
-          transform: rotate(-90deg);
-        }
-        .column-collapse-count {
-          color: var(--muted-fg);
-        }
-        .kanban-board:not(.compact) .column-collapse-indicator {
-          display: none;
-        }
-        .kanban-column.collapsed .column-collapse-indicator {
-          font-size: 11px;
-          padding: 0;
-          justify-content: flex-start;
-        }
-        .kanban-column.collapsed .column-collapse-label {
-          white-space: nowrap;
-          overflow: hidden;
-          text-overflow: ellipsis;
-        }
-        .kanban-board.compact > .kanban-column > .column-header .column-title,
-        .kanban-board.compact > .kanban-column > .column-header .count-badge {
-          display: none;
-        }
-        .kanban-card {
-          position: relative;
-          padding: 8px;
-          margin-bottom: 6px;
-          background: var(--card-bg);
-          border: 1px solid var(--card-border);
-          border-radius: 4px;
-          cursor: grab;
-          transition: background 0.1s, opacity 0.15s;
-        }
-        .kanban-board.compact .kanban-card {
-          padding: 6px;
-        }
-        .kanban-board.compact .task-title {
-          font-size: 0.86em;
-          line-height: 1.2;
-        }
-        .kanban-board.compact .task-tags {
-          display: none;
-        }
-        .kanban-card:hover {
-          background: var(--card-hover);
-        }
-        .kanban-card:hover .card-ai-btn {
-          display: inline-flex;
-        }
-        .kanban-card.dragging {
-          opacity: 0.4;
-        }
-        .card-top {
-          display: flex;
-          align-items: flex-start;
-          gap: 6px;
-        }
-        .add-btn {
-          background: none;
-          border: 1px solid var(--card-border);
-          color: var(--vscode-foreground, #ccc);
-          border-radius: 4px;
-          width: 22px;
-          height: 22px;
-          font-size: 16px;
-          line-height: 1;
-          cursor: pointer;
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          padding: 0;
-        }
-        .add-btn:hover {
-          background: var(--accent);
-          color: #fff;
-          border-color: var(--accent);
-        }
-        .sub-zone {
-          margin-top: 8px;
-          padding: 8px;
-          border: 1px solid var(--card-border);
-          border-radius: 4px;
-          min-height: 36px;
-          transition: border-color 0.15s;
-        }
-        .sub-zone-header {
-          display: flex;
-          justify-content: space-between;
-          align-items: center;
-          margin-bottom: 6px;
-        }
-        .sub-zone-title {
-          font-weight: 600;
-          font-size: 0.85em;
-          color: var(--muted-fg);
-        }
-        .show-collapsed-btn {
-          display: block;
-          width: 100%;
-          padding: 6px 8px;
-          margin-top: 6px;
-          background: none;
-          border: 1px dashed var(--card-border);
-          border-radius: 4px;
-          color: var(--muted-fg);
-          cursor: pointer;
-          font-size: 0.8em;
-          text-align: center;
-        }
-        .show-collapsed-btn:hover {
-          border-color: var(--accent);
-          color: var(--accent);
-        }
-      </style>
-    `;
-
-  return getWebviewHtml(webview, 'Tasks: Kanban Board', kanbanStyles + body, script, {
-    slot: 'kanban',
+function activeColumn(states: StateViewData[]): string {
+  const zones = states.map((state) =>
+    subZone(state, cardsOf(state), state.name === STATE_NAMES.next ? addButton(state.name) : ''),
+  );
+  return column({
+    key: 'active',
+    title: 'Active',
+    count: totalOf(states),
+    content: zones.join(''),
   });
 }
 
-function standardColumn(state: StateViewData, columnKey: string, title = state.name): string {
-  const cards = state.tasks.map((t) => card(t)).join('\n');
-  const showMore = state.hasMore
-    ? `<div class="show-more" data-action="showAll" data-state-name="${escapeAttr(state.name)}">Showing ${state.tasks.length} of ${state.totalCount} — Show all</div>`
-    : '';
-  const empty = state.tasks.length === 0 ? '<div class="empty-state">No tasks</div>' : '';
-  const addButton = takesNewTasks(state.name)
-    ? `<button class="add-btn" data-action="addTask" data-state-name="${escapeAttr(state.name)}" title="Add task to ${escapeAttr(state.name)}">+</button>`
-    : '';
-
-  return `
-      <div class="kanban-column" data-state-name="${escapeAttr(state.name)}" data-column-key="${columnKey}">
-        <div class="column-header" data-column-key="${columnKey}" role="button" tabindex="0">
-          <span class="column-title">${escapeHtml(title)}</span>
-          <div class="column-header-right">
-            <span class="count-badge">${state.totalCount}</span>
-            ${addButton}
-            <span class="column-collapse-indicator" aria-expanded="true"><span class="column-collapse-chevron">▾</span><span class="column-collapse-label">${escapeHtml(title)} <span class="column-collapse-count">(${state.totalCount})</span></span></span>
-          </div>
-        </div>
-        <div class="kanban-column-body">
-          ${cards}
-          ${empty}
-          ${showMore}
-        </div>
-      </div>
-    `;
-}
-
-function activeColumn(nextState?: StateViewData, inProgressState?: StateViewData): string {
-  const nextCount = nextState?.totalCount ?? 0;
-  const inProgressCount = inProgressState?.totalCount ?? 0;
-  const totalActive = nextCount + inProgressCount;
-
-  let inProgressHtml = '';
-  if (inProgressState) {
-    const cards = inProgressState.tasks.map((t) => card(t)).join('\n');
-    const empty =
-      inProgressState.tasks.length === 0 ? '<div class="empty-state">No tasks</div>' : '';
-    const showMore = inProgressState.hasMore
-      ? `<div class="show-more" data-action="showAll" data-state-name="In Progress">Showing ${inProgressState.tasks.length} of ${inProgressCount} — Show all</div>`
-      : '';
-    inProgressHtml = `
-        <div class="sub-zone" data-state-name="In Progress">
-          <div class="sub-zone-header">
-            <span class="sub-zone-title">In Progress</span>
-            <span class="count-badge">${inProgressCount}</span>
-          </div>
-          ${cards}${empty}${showMore}
-        </div>`;
-  }
-
-  let nextHtml = '';
-  if (nextState) {
-    const cards = nextState.tasks.map((t) => card(t)).join('\n');
-    const empty = nextState.tasks.length === 0 ? '<div class="empty-state">No tasks</div>' : '';
-    const showMore = nextState.hasMore
-      ? `<div class="show-more" data-action="showAll" data-state-name="Next">Showing ${nextState.tasks.length} of ${nextCount} — Show all</div>`
-      : '';
-    nextHtml = `
-        <div class="sub-zone" data-state-name="Next">
-          <div class="sub-zone-header">
-            <span class="sub-zone-title">Next</span>
-            <div style="display:flex; align-items:center; gap:6px;">
-              <span class="count-badge">${nextCount}</span>
-              <button class="add-btn" data-action="addTask" data-state-name="Next" title="Add task to Next">+</button>
-            </div>
-          </div>
-          ${cards}${empty}${showMore}
-        </div>`;
-  }
-
-  return `
-      <div class="kanban-column" data-column-key="active">
-        <div class="column-header" data-column-key="active" role="button" tabindex="0">
-          <span class="column-title">Active</span>
-          <div class="column-header-right">
-            <span class="count-badge">${totalActive}</span>
-            <span class="column-collapse-indicator" aria-expanded="true"><span class="column-collapse-chevron">▾</span><span class="column-collapse-label">Active <span class="column-collapse-count">(${totalActive})</span></span></span>
-          </div>
-        </div>
-        <div class="kanban-column-body">
-          ${inProgressHtml}
-          ${nextHtml}
-        </div>
-      </div>
-    `;
-}
-
-function completedColumn(
-  showAllForState: ReadonlySet<string>,
-  doneState?: StateViewData,
-  rejectedState?: StateViewData,
-): string {
-  const doneCount = doneState?.totalCount ?? 0;
-  const rejectedCount = rejectedState?.totalCount ?? 0;
-  const totalCompleted = doneCount + rejectedCount;
+function completedColumn(states: StateViewData[], showAllForState: ReadonlySet<string>): string {
+  const count = totalOf(states);
   const isExpanded = COMPLETED_STATE_NAMES.some((name) => showAllForState.has(name));
+  const showButton =
+    count > 0 && !isExpanded
+      ? `<button class="show-collapsed-btn" data-action="showCompleted">Show ${count} completed tasks</button>`
+      : '';
+  const zones = states.map((state) => subZone(state, isExpanded ? cardsOf(state) : ''));
+  return column({
+    key: 'completed',
+    title: 'Completed',
+    count,
+    content: `${zones.join('')}${showButton}`,
+  });
+}
 
-  let innerContent: string;
+function totalOf(states: StateViewData[]): number {
+  return states.reduce((sum, { totalCount }) => sum + totalCount, 0);
+}
 
-  if (isExpanded) {
-    let doneHtml = '';
-    if (doneState) {
-      const cards = doneState.tasks.map((t) => card(t)).join('\n');
-      const empty = doneState.tasks.length === 0 ? '<div class="empty-state">No tasks</div>' : '';
-      doneHtml = `
-          <div class="sub-zone" data-state-name="Done">
-            <div class="sub-zone-header">
-              <span class="sub-zone-title">Done</span>
-              <span class="count-badge">${doneCount}</span>
-            </div>
-            ${cards}${empty}
-          </div>`;
-    }
-
-    let rejectedHtml = '';
-    if (rejectedState) {
-      const cards = rejectedState.tasks.map((t) => card(t)).join('\n');
-      const empty =
-        rejectedState.tasks.length === 0 ? '<div class="empty-state">No tasks</div>' : '';
-      rejectedHtml = `
-          <div class="sub-zone" data-state-name="Rejected">
-            <div class="sub-zone-header">
-              <span class="sub-zone-title">Rejected</span>
-              <span class="count-badge">${rejectedCount}</span>
-            </div>
-            ${cards}${empty}
-          </div>`;
-    }
-
-    innerContent = `${doneHtml}${rejectedHtml}`;
-  } else {
-    const showButton =
-      totalCompleted > 0
-        ? `<button class="show-collapsed-btn" data-action="showCompleted">Show ${totalCompleted} completed tasks</button>`
-        : '';
-
-    innerContent = `
-        <div class="sub-zone" data-state-name="Done">
-          <div class="sub-zone-header">
-            <span class="sub-zone-title">Done</span>
-            <span class="count-badge">${doneCount}</span>
-          </div>
-        </div>
-        <div class="sub-zone" data-state-name="Rejected">
-          <div class="sub-zone-header">
-            <span class="sub-zone-title">Rejected</span>
-            <span class="count-badge">${rejectedCount}</span>
-          </div>
-        </div>
-        ${showButton}`;
-  }
-
+function subZone({ name, totalCount }: StateViewData, cards: string, button = ''): string {
   return `
-      <div class="kanban-column" data-column-key="completed">
-        <div class="column-header" data-column-key="completed" role="button" tabindex="0">
-          <span class="column-title">Completed</span>
-          <div class="column-header-right">
-            <span class="count-badge">${totalCompleted}</span>
-            <span class="column-collapse-indicator" aria-expanded="true"><span class="column-collapse-chevron">▾</span><span class="column-collapse-label">Completed <span class="column-collapse-count">(${totalCompleted})</span></span></span>
+        <div class="sub-zone"${stateAttr(name)}>
+          <div class="sub-zone-header">
+            <span class="sub-zone-title">${name}</span>
+            ${button ? `<div style="${TOOLS_STYLE}">${countBadge(totalCount)}${button}</div>` : countBadge(totalCount)}
           </div>
-        </div>
-        <div class="kanban-column-body">
-          ${innerContent}
-        </div>
-      </div>
-    `;
+          ${cards}
+        </div>`;
+}
+
+function cardsOf({ name, tasks, totalCount, hasMore }: StateViewData): string {
+  const showMore = hasMore
+    ? `<div class="show-more" data-action="showAll"${stateAttr(name)}>Showing ${tasks.length} of ${totalCount} — Show all</div>`
+    : '';
+  return `${tasks.map(card).join('\n') || NO_TASKS}${showMore}`;
+}
+
+function stateAttr(stateName: string): string {
+  return ` data-state-name="${escapeAttr(stateName)}"`;
+}
+
+function countBadge(count: number): string {
+  return `<span class="count-badge">${count}</span>`;
+}
+
+function addButton(stateName: string): string {
+  if (!takesNewTasks(stateName)) return '';
+  return `<button class="add-btn" data-action="addTask"${stateAttr(stateName)} title="Add task to ${escapeAttr(stateName)}">+</button>`;
 }
 
 function card(task: TaskViewItem): string {
-  const tags = task.tags.map((t) => `<span class="tag">${escapeHtml(t)}</span>`).join('');
-
-  const metaParts: string[] = [];
-  if (task.repeats) {
-    metaParts.push(
-      `<span style="font-size:0.8em;color:var(--muted-fg);" title="Repeats (UTC)">&#128257; ${escapeHtml(task.repeats)}${task.due ? ' · <strong>due</strong>' : ''}</span>`,
-    );
-  }
-  if (task.assignee) {
-    metaParts.push(
-      `<span style="font-size:0.8em;color:var(--muted-fg);">&#128100; ${escapeHtml(task.assignee)}</span>`,
-    );
-  }
-  if (task.updatedAt) {
-    metaParts.push(
-      `<span style="font-size:0.8em;color:var(--muted-fg);">&#128339; ${escapeHtml(task.updatedAt)}</span>`,
-    );
-  }
-  const metaHtml =
-    metaParts.length > 0
-      ? `<div style="display:flex;gap:6px;margin-top:3px;flex-wrap:wrap;">${metaParts.join('')}</div>`
-      : '';
-
+  const meta = metaItems(task)
+    .map(
+      ({ html, title }) =>
+        `<span style="${META_STYLE}"${title ? ` title="${title}"` : ''}>${html}</span>`,
+    )
+    .join('');
   return `
       <div class="kanban-card" draggable="true" data-task-id="${task.id}">
         <div class="card-top">
@@ -695,8 +176,8 @@ function card(task: TaskViewItem): string {
               <span class="task-id">${task.id}</span>
               <span class="task-title" data-action="open" data-task-id="${task.id}" style="cursor:pointer;">${escapeHtml(task.title)}</span>
             </div>
-            ${tags ? `<div class="task-tags">${tags}</div>` : ''}
-            ${metaHtml}
+            ${tagList(task)}
+            ${meta ? `<div style="display:flex;gap:6px;margin-top:3px;flex-wrap:wrap;">${meta}</div>` : ''}
           </div>
           <button class="card-ai-btn" data-action="implementWithAi" data-task-id="${task.id}" title="Implement with AI">${SPARKLE_ICON}</button>
         </div>

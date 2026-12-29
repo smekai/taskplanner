@@ -6,7 +6,8 @@ import { openBoard, OpenedBoard } from '../../../src/core/store/openBoard.js';
 import { Priority } from '../../../src/core/model/task.js';
 import { KanbanPanel } from '../src/views/webview/kanbanPanel.js';
 import { TaskListViewProvider } from '../src/views/webview/taskListPanel.js';
-import { FormValues, createTaskForm } from '../src/views/webview/taskForm.js';
+import type { FormValues } from '../src/views/webview/messages.js';
+import { createTaskForm } from '../src/pages/taskForm.js';
 
 type Handler = (message: object) => void;
 
@@ -51,7 +52,7 @@ describe('VS Code panels', () => {
     beforeEach(() => {
       page = fakeWebview();
       const provider = new TaskListViewProvider(board.taskStore, board.configManager, () => true);
-      provider.resolveWebviewView(page.view as never, {} as never, {} as never);
+      provider.resolveWebviewView(page.view as never);
       provider.showTask('TASK-001');
     });
 
@@ -97,6 +98,30 @@ describe('VS Code panels', () => {
       expect(onDisk().description).toBe('Text.');
     });
 
+    // A redraw would throw away what the user is typing.
+    it('is not redrawn when an agent changes the board', () => {
+      // Arrange
+      const before = page.view.webview.html;
+
+      // Act
+      board.taskStore.updateTask('TASK-001', { title: 'By an agent' });
+
+      // Assert
+      expect(page.view.webview.html).toBe(before);
+    });
+
+    it('says so when the task was deleted while it was open', () => {
+      // Arrange
+      openBoard(tasksDir).taskStore.deleteTask('TASK-001');
+
+      // Act
+      page.send({ type: 'saveTask', taskId: 'TASK-001', changes: { title: 'Late' }, goBack: true });
+
+      // Assert
+      expect(host.showErrorMessage).toHaveBeenCalledOnce();
+      expect(page.posted).toEqual([{ type: 'saveSettled', isSaved: false }]);
+    });
+
     it('goes back to the list once everything is saved', () => {
       page.send({ type: 'saveTask', taskId: 'TASK-001', changes: { epic: '3.2' }, goBack: true });
 
@@ -115,13 +140,50 @@ describe('VS Code panels', () => {
       board.configManager,
       () => true,
     );
-    provider.resolveWebviewView(page.view as never, {} as never, {} as never);
+    provider.resolveWebviewView(page.view as never);
 
     // Act
-    page.send({ type: 'applyFilter', filter: { status: 'Done', groupBy: 'status' } });
+    page.send({
+      type: 'applyFilter',
+      filter: { status: 'Done', groupBy: 'status' },
+      sortBy: 'priority',
+    });
 
     // Assert
     expect(page.view.webview.html).toContain('data-task-id="TASK-001"');
+  });
+
+  describe('the warning about markdown that cannot be read', () => {
+    const BANNER = 'class="parse-warning-banner"';
+    let page: FakeWebview;
+
+    beforeEach(() => {
+      page = fakeWebview();
+      const provider = new TaskListViewProvider(board.taskStore, board.configManager, () => true);
+      provider.resolveWebviewView(page.view as never);
+      writeWithoutPriority('NEXT.md', 'TASK-010');
+    });
+
+    it('goes away when the user dismisses it', () => {
+      expect(page.view.webview.html).toContain(BANNER);
+
+      page.send({ type: 'dismissParseWarnings' });
+
+      expect(page.view.webview.html).not.toContain(BANNER);
+    });
+
+    it('comes back when something else cannot be read', () => {
+      page.send({ type: 'dismissParseWarnings' });
+
+      writeWithoutPriority('BACKLOG.md', 'TASK-011');
+
+      expect(page.view.webview.html).toContain(BANNER);
+    });
+
+    function writeWithoutPriority(fileName: string, id: string) {
+      fs.writeFileSync(path.join(tasksDir, fileName), `# X\n\n## ${id}: No priority\n\n---\n`);
+      board.taskStore.reload();
+    }
   });
 
   describe('the kanban board', () => {
@@ -180,7 +242,7 @@ describe('VS Code panels', () => {
     beforeEach(() => {
       page = fakeWebview();
       const provider = new TaskListViewProvider(board.taskStore, board.configManager, () => true);
-      provider.resolveWebviewView(page.view as never, {} as never, {} as never);
+      provider.resolveWebviewView(page.view as never);
       provider.showTask('TASK-001');
       fields = { title: 'Task', repeats: '', description: 'Text.' };
       form = createTaskForm(

@@ -6,13 +6,7 @@ export { GROUP_BY_VALUES } from '../../../../src/core/model/messages.js';
 export type { GroupBy } from '../../../../src/core/model/messages.js';
 
 export type AiTool =
-  | 'auto'
-  | 'cursor'
-  | 'codex-app'
-  | 'claude-code'
-  | 'vscode-chat'
-  | 'claude-cli'
-  | 'clipboard';
+  'auto' | 'cursor' | 'codex-app' | 'claude-code' | 'vscode-chat' | 'claude-cli' | 'clipboard';
 
 const SECTION = 'taskplanner';
 
@@ -53,9 +47,7 @@ export const SORT_LABELS: Record<TaskListSortBy, string> = {
 
 export function getSortBy(): TaskListSortBy {
   const value = cfg().get<string>('sortBy', 'priority');
-  return Object.hasOwn(SORT_LABELS, value)
-    ? (value as TaskListSortBy)
-    : 'priority';
+  return Object.hasOwn(SORT_LABELS, value) ? (value as TaskListSortBy) : 'priority';
 }
 
 export async function setSortBy(

@@ -1,100 +1,78 @@
 import * as vscode from 'vscode';
-import { TaskStore } from '../../../../src/core/store/taskStore.js';
-import { ConfigManager } from '../../../../src/core/config/configManager.js';
-import { Priority, isPriority } from '../../../../src/core/model/task.js';
 import { STATE_NAMES } from '../../../../src/core/model/state.js';
+import { Priority, Task, isPriority } from '../../../../src/core/model/task.js';
+import { Project } from '../project/project.js';
+
+type TaskAnswers = Pick<Task, 'title' | 'description' | 'priority' | 'tags' | 'assignee'>;
+
+const PRIORITY_DESCRIPTIONS: Record<string, string> = {
+  P0: 'Blocker',
+  P1: 'Critical',
+  P2: 'High',
+  P3: 'Medium',
+  P4: 'Low',
+};
 
 export function registerCreateTaskCommand(
   context: vscode.ExtensionContext,
-  taskStore: TaskStore,
-  configManager: ConfigManager,
-) {
-  async function createTask(targetState: string) {
-    const config = configManager.get();
-
-    const title = await vscode.window.showInputBox({
-      prompt: 'Task title',
-      placeHolder: 'e.g., Implement user authentication',
-      validateInput: (value) => (value.trim() ? null : 'Title is required'),
-    });
-    if (!title) {
-      return;
-    }
-
-    const description = await vscode.window.showInputBox({
-      prompt: 'Description (optional)',
-      placeHolder: 'Brief description of the task',
-    });
-
-    const priorityPick = await vscode.window.showQuickPick(
-      config.priorities.map((p) => ({
-        label: p,
-        description: getPriorityDescription(p),
-      })),
-      { placeHolder: 'Select priority' },
-    );
-    if (!priorityPick) {
-      return;
-    }
-    const priority = isPriority(priorityPick.label) ? priorityPick.label : Priority.P4;
-
-    const tagsInput = await vscode.window.showInputBox({
-      prompt: 'Tags (comma-separated, optional)',
-      placeHolder: 'e.g., auth, backend',
-    });
-    const tags = tagsInput
-      ? tagsInput
-          .split(',')
-          .map((t) => t.trim())
-          .filter(Boolean)
-      : [];
-
-    const assignee = await vscode.window.showInputBox({
-      prompt: 'Assignee (optional)',
-      placeHolder: 'e.g., John',
-    });
-
-    try {
-      const task = taskStore.createTask(
-        {
-          title: title.trim(),
-          priority,
-          tags,
-          description: description?.trim() ?? '',
-          assignee: assignee?.trim() || undefined,
-        },
-        targetState,
-      );
-
-      vscode.window.showInformationMessage(`Created ${task.id}: ${task.title}`);
-    } catch (err) {
-      vscode.window.showErrorMessage(`Failed to create task: ${err}`);
-    }
-  }
-
+  project: Project,
+): void {
   context.subscriptions.push(
     vscode.commands.registerCommand('taskplanner.createTask', () =>
-      createTask(STATE_NAMES.backlog),
+      createTask(STATE_NAMES.backlog, project),
     ),
     vscode.commands.registerCommand('taskplanner.createTaskInState', (stateName: string) =>
-      createTask(stateName),
+      createTask(stateName, project),
     ),
   );
 }
 
-function getPriorityDescription(priority: string): string {
-  switch (priority) {
-    case 'P0':
-      return 'Blocker';
-    case 'P1':
-      return 'Critical';
-    case 'P2':
-      return 'High';
-    case 'P3':
-      return 'Medium';
-    case 'P4':
-      return 'Low';
-    default:
-      return '';
+async function createTask(stateName: string, { taskStore }: Project): Promise<void> {
+  const answers = await askForTask(taskStore.config.priorities);
+  if (!answers) return;
+  try {
+    const task = taskStore.createTask(answers, stateName);
+    vscode.window.showInformationMessage(`Created ${task.id}: ${task.title}`);
+  } catch (error) {
+    vscode.window.showErrorMessage(`Failed to create task: ${error}`);
   }
+}
+
+async function askForTask(priorities: readonly string[]): Promise<TaskAnswers | undefined> {
+  const title = await vscode.window.showInputBox({
+    prompt: 'Task title',
+    placeHolder: 'e.g., Implement user authentication',
+    validateInput: (value) => (value.trim() ? null : 'Title is required'),
+  });
+  if (!title) return undefined;
+
+  const description = await ask('Description (optional)', 'Brief description of the task');
+  const priority = await askForPriority(priorities);
+  if (!priority) return undefined;
+
+  const tags = await ask('Tags (comma-separated, optional)', 'e.g., auth, backend');
+  const assignee = await ask('Assignee (optional)', 'e.g., John');
+  return {
+    title: title.trim(),
+    description,
+    priority,
+    tags: tags
+      .split(',')
+      .map((tag) => tag.trim())
+      .filter(Boolean),
+    assignee: assignee || undefined,
+  };
+}
+
+async function ask(prompt: string, placeHolder: string): Promise<string> {
+  return (await vscode.window.showInputBox({ prompt, placeHolder }))?.trim() ?? '';
+}
+
+async function askForPriority(priorities: readonly string[]): Promise<Priority | undefined> {
+  const picked = await vscode.window.showQuickPick(
+    priorities.map((label) => ({ label, description: PRIORITY_DESCRIPTIONS[label] ?? '' })),
+    { placeHolder: 'Select priority' },
+  );
+  if (!picked) return undefined;
+  return isPriority(picked.label) ? picked.label : Priority.P4;
 }
