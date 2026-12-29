@@ -62,26 +62,51 @@ export function isArchivable(task: Task, afterDays: number, now = new Date()): b
   return isDateArchivable(task.updatedAt, afterDays, now);
 }
 
-export function planArchive(
-  tasks: Task[],
+export interface ArchivePlan<T> {
+  keep: T[];
+  byFile: Map<string, T[]>;
+}
+
+interface Datable<T> {
+  kind: ArchiveKind;
+  dateOf: (item: T) => string | undefined;
+}
+
+function planByDate<T>(
+  items: T[],
+  { kind, dateOf }: Datable<T>,
   afterDays: number,
-  now = new Date(),
-): { keep: Task[]; byFile: Map<string, Task[]> } {
-  const keep: Task[] = [];
-  const byFile = new Map<string, Task[]>();
-
-  for (const task of tasks) {
-    if (!isArchivable(task, afterDays, now)) {
-      keep.push(task);
-      continue;
-    }
-    const fileName = archiveFileName(TASK_ARCHIVE, task.updatedAt);
-    const bucket = byFile.get(fileName) ?? [];
-    bucket.push(task);
-    byFile.set(fileName, bucket);
+  now: Date,
+): ArchivePlan<T> {
+  const isMoving = (item: T) => isDateArchivable(dateOf(item), afterDays, now);
+  const byFile = new Map<string, T[]>();
+  for (const item of items.filter(isMoving)) {
+    const fileName = archiveFileName(kind, dateOf(item));
+    byFile.set(fileName, [...(byFile.get(fileName) ?? []), item]);
   }
+  return { keep: items.filter((item) => !isMoving(item)), byFile };
+}
 
-  return { keep, byFile };
+export function planArchive(tasks: Task[], afterDays: number, now = new Date()): ArchivePlan<Task> {
+  return planByDate(
+    tasks,
+    { kind: TASK_ARCHIVE, dateOf: ({ updatedAt }) => updatedAt },
+    afterDays,
+    now,
+  );
+}
+
+export function planWorkLogArchive(
+  entries: WorkLogEntry[],
+  afterDays: number,
+  now: Date,
+): ArchivePlan<WorkLogEntry> {
+  return planByDate(
+    entries,
+    { kind: WORK_LOG_ARCHIVE, dateOf: ({ date }) => date },
+    afterDays,
+    now,
+  );
 }
 
 export interface WorkLogEntry {
