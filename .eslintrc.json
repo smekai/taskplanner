@@ -17,6 +17,16 @@
   },
   "overrides": [
     {
+      "files": ["src/**/*.ts", "mcp/src/**/*.ts", "views/vscode/src/**/*.ts", "views/mcp-app/board/**/*.ts", "views/claude/mod/src/**/*.ts"],
+      "rules": {
+        "complexity": ["error", 10],
+        "max-depth": ["error", 2],
+        "max-lines-per-function": ["error", { "max": 50, "skipBlankLines": true }],
+        "max-params": ["error", 4],
+        "no-nested-ternary": "error"
+      }
+    },
+    {
       "files": ["src/core/**/*.ts", "test/core/**/*.ts"],
       "rules": {
         "no-restricted-imports": ["error", {

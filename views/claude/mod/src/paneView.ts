@@ -148,6 +148,11 @@ function headerButtons(style: Style, model: PaneModel): ElementNode[] {
   return buttons;
 }
 
+function headerSummary({ isLoading, board }: PaneModel): string {
+  if (isLoading) return 'Refreshing…';
+  return board ? countsLine(board) : 'Markdown tasks in .tasks/';
+}
+
 function header(style: Style, model: PaneModel): ElementNode {
   const buttons = headerButtons(style, model);
   if (!style.isRich) {
@@ -158,11 +163,6 @@ function header(style: Style, model: PaneModel): ElementNode {
       children: [style.el.Text({ bold: true, children: [`TaskPlanner${status}`] }), ...buttons],
     });
   }
-  const summary = model.isLoading
-    ? 'Refreshing…'
-    : model.board
-      ? countsLine(model.board)
-      : 'Markdown tasks in .tasks/';
   return style.el.Box({
     flexDirection: 'column',
     children: [
@@ -174,7 +174,7 @@ function header(style: Style, model: PaneModel): ElementNode {
           ...buttons,
         ],
       }),
-      caption(style, summary),
+      caption(style, headerSummary(model)),
     ],
   });
 }
@@ -248,45 +248,48 @@ function card(style: Style, task: TaskViewItem): ElementNode {
   });
 }
 
+function section(style: Style, children: ChildNode[]): ElementNode {
+  return style.el.Box({
+    flexDirection: 'column',
+    rowGap: style.isRich ? 1 : 0,
+    marginTop: 1,
+    children,
+  });
+}
+
+function primary(style: Style): { variant?: 'primary' } {
+  return style.isRich ? { variant: 'primary' } : {};
+}
+
+function showAllRow(style: Style, { tasks, totalCount }: StateViewData): ElementNode {
+  return style.el.Box({
+    flexDirection: 'row',
+    columnGap: 2,
+    children: [
+      caption(style, `Showing ${tasks.length} of ${totalCount}.`),
+      style.el.Button({
+        key: 'show-all',
+        label: `Show all ${totalCount}`,
+        ...chrome(style),
+        onPress: ignore,
+      }),
+    ],
+  });
+}
+
+function taskRows(style: Style, state: StateViewData | undefined, columns: number): ChildNode[] {
+  if (!state) return [caption(style, 'This board has no states.')];
+  if (state.tasks.length === 0) return [caption(style, `No tasks in ${state.name}.`)];
+  const rows = state.tasks.map((task) =>
+    style.isRich ? card(style, task) : plainRow(style, task, columns),
+  );
+  return state.hasMore ? [...rows, showAllRow(style, state)] : rows;
+}
+
 function listView(style: Style, model: PaneModel, board: BoardSnapshot): ChildNode[] {
-  const state = stateNamed(board, model.tab);
-  const rows: ChildNode[] = [];
-  if (!state) {
-    rows.push(caption(style, 'This board has no states.'));
-  } else if (state.tasks.length === 0) {
-    rows.push(caption(style, `No tasks in ${state.name}.`));
-  } else {
-    rows.push(
-      ...state.tasks.map((task) =>
-        style.isRich ? card(style, task) : plainRow(style, task, model.columns),
-      ),
-    );
-    if (state.hasMore) {
-      rows.push(
-        style.el.Box({
-          flexDirection: 'row',
-          columnGap: 2,
-          children: [
-            caption(style, `Showing ${state.tasks.length} of ${state.totalCount}.`),
-            style.el.Button({
-              key: 'show-all',
-              label: `Show all ${state.totalCount}`,
-              ...chrome(style),
-              onPress: ignore,
-            }),
-          ],
-        }),
-      );
-    }
-  }
   return [
     tabs(style, board, model.tab),
-    style.el.Box({
-      flexDirection: 'column',
-      rowGap: style.isRich ? 1 : 0,
-      marginTop: 1,
-      children: rows,
-    }),
+    section(style, taskRows(style, stateNamed(board, model.tab), model.columns)),
   ];
 }
 
@@ -316,81 +319,76 @@ function moveButtons(style: Style, board: BoardSnapshot, detail: TaskDetail): El
   );
 }
 
+function detailCommands(style: Style, detail: TaskDetail, canAct: boolean): ElementNode[] {
+  const { Button } = style.el;
+  const back = Button({ key: 'back', label: 'Back', hotkey: 'b', plain: true, onPress: ignore });
+  if (!canAct) return [back];
+  const start = Button({
+    key: 'start',
+    label: 'Start with Claude',
+    hotkey: 's',
+    ...chrome(style),
+    ...primary(style),
+    onPress: ignore,
+  });
+  const edit = Button({
+    key: 'edit',
+    label: 'Edit with Claude',
+    hotkey: 'e',
+    ...chrome(style),
+    onPress: ignore,
+  });
+  return isCompletedState(detail.state) ? [back, edit] : [back, start, edit];
+}
+
+function moveSection(style: Style, board: BoardSnapshot, detail: TaskDetail): ElementNode[] {
+  const buttons = moveButtons(style, board, detail);
+  if (buttons.length === 0) return [];
+  return [
+    style.el.Box({
+      flexDirection: 'column',
+      children: [
+        caption(style, `Move to another state (now ${detail.state}):`),
+        style.el.Box({
+          flexDirection: 'row',
+          flexWrap: 'wrap',
+          columnGap: style.isRich ? 1 : 2,
+          rowGap: style.isRich ? 1 : 0,
+          children: buttons,
+        }),
+      ],
+    }),
+  ];
+}
+
+function detailText(style: Style, detail: TaskDetail): ElementNode {
+  const text = style.isRich ? detail.body : detail.text;
+  return text
+    ? style.el.Markdown({ key: 'task-markdown', text })
+    : caption(style, 'No description yet.');
+}
+
 function detailView(
   style: Style,
   board: BoardSnapshot | null,
   detail: TaskDetail,
   canAct: boolean,
 ): ChildNode[] {
-  const commands: ChildNode[] = [
-    style.el.Button({
-      key: 'back',
-      label: 'Back',
-      hotkey: 'b',
-      plain: true,
-      onPress: ignore,
-    }),
-  ];
-  if (canAct && !isCompletedState(detail.state)) {
-    commands.push(
-      style.el.Button({
-        key: 'start',
-        label: 'Start with Claude',
-        hotkey: 's',
-        ...chrome(style),
-        ...(style.isRich ? { variant: 'primary' as const } : {}),
-        onPress: ignore,
-      }),
-    );
-  }
-  if (canAct) {
-    commands.push(
-      style.el.Button({
-        key: 'edit',
-        label: 'Edit with Claude',
-        hotkey: 'e',
-        ...chrome(style),
-        onPress: ignore,
-      }),
-    );
-  }
-  const moves = board && canAct ? moveButtons(style, board, detail) : [];
-  const moveSection: ChildNode[] =
-    moves.length === 0
-      ? []
-      : [
-          style.el.Box({
-            flexDirection: 'column',
-            children: [
-              caption(style, `Move to another state (now ${detail.state}):`),
-              style.el.Box({
-                flexDirection: 'row',
-                flexWrap: 'wrap',
-                columnGap: style.isRich ? 1 : 2,
-                rowGap: style.isRich ? 1 : 0,
-                children: moves,
-              }),
-            ],
-          }),
-        ];
-  const body = style.isRich ? detail.body : detail.text;
   return [
+    section(style, [
+      style.el.Box({
+        flexDirection: 'row',
+        flexWrap: 'wrap',
+        columnGap: 2,
+        children: detailCommands(style, detail, canAct),
+      }),
+      ...detailHeading(style, detail),
+      ...(board && canAct ? moveSection(style, board, detail) : []),
+    ]),
     style.el.Box({
       flexDirection: 'column',
-      rowGap: style.isRich ? 1 : 0,
       marginTop: 1,
-      children: [
-        style.el.Box({ flexDirection: 'row', flexWrap: 'wrap', columnGap: 2, children: commands }),
-        ...detailHeading(style, detail),
-        ...moveSection,
-      ],
-    }),
-    style.el.Box({
-      flexDirection: 'column',
-      marginTop: 1,
-      children: body
-        ? [style.el.Markdown({ key: 'task-markdown', text: body })]
-        : [caption(style, 'No description yet.')],
+      children: [detailText(style, detail)],
     }),
   ];
 }
@@ -404,7 +402,7 @@ function bodyOf(style: Style, model: PaneModel): ChildNode[] {
         key: 'set-up',
         label: 'Set up TaskPlanner',
         ...chrome(style),
-        ...(style.isRich ? { variant: 'primary' as const } : {}),
+        ...primary(style),
         onPress: ignore,
       }),
     ];
@@ -419,64 +417,51 @@ function bodyOf(style: Style, model: PaneModel): ChildNode[] {
   return listView(style, model, model.board);
 }
 
+function choice(key: string, label: string, values: readonly string[]) {
+  return {
+    key,
+    label,
+    options: values.map((value) => ({ value, label: value })),
+    onSelect: ignore,
+  };
+}
+
+function draftButtons(style: Style): ElementNode {
+  const { Box, Button } = style.el;
+  const look = chrome(style);
+  return Box({
+    flexDirection: 'row',
+    columnGap: 2,
+    children: [
+      Button({ key: 'create-task', label: 'Create', ...look, ...primary(style), onPress: ignore }),
+      Button({ key: 'cancel-new', label: 'Cancel', ...look, onPress: ignore }),
+    ],
+  });
+}
+
 function draftView(style: Style, board: BoardSnapshot, draft: TaskDraft): ChildNode[] {
-  const states = newTaskStates(board);
+  const { Text, Input, Select } = style.el;
   return [
-    style.el.Box({
-      flexDirection: 'column',
-      rowGap: style.isRich ? 1 : 0,
-      marginTop: 1,
-      children: [
-        style.el.Text({ ...textStyle(style, 'heading'), children: ['New task'] }),
-        style.el.Input({
-          key: NEW_TITLE_KEY,
-          label: 'Title',
-          placeholder: 'What needs doing?',
-          value: draft.title,
-          submitLabel: 'create',
-          autoFocus: true,
-          onInput: ignore,
-          onSubmit: ignore,
-        }),
-        style.el.Select({
-          key: NEW_PRIORITY_KEY,
-          label: 'Priority',
-          options: PRIORITIES.map((priority) => ({ value: priority, label: priority })),
-          value: draft.priority,
-          onSelect: ignore,
-        }),
-        style.el.Select({
-          key: NEW_STATE_KEY,
-          label: 'State',
-          options: states.map((state) => ({ value: state, label: state })),
-          value: draft.state,
-          onSelect: ignore,
-        }),
-        caption(
-          style,
-          'The server assigns the ID. Add the description afterwards with Edit with Claude.',
-        ),
-        style.el.Box({
-          flexDirection: 'row',
-          columnGap: 2,
-          children: [
-            style.el.Button({
-              key: 'create-task',
-              label: 'Create',
-              ...chrome(style),
-              ...(style.isRich ? { variant: 'primary' as const } : {}),
-              onPress: ignore,
-            }),
-            style.el.Button({
-              key: 'cancel-new',
-              label: 'Cancel',
-              ...chrome(style),
-              onPress: ignore,
-            }),
-          ],
-        }),
-      ],
-    }),
+    section(style, [
+      Text({ ...textStyle(style, 'heading'), children: ['New task'] }),
+      Input({
+        key: NEW_TITLE_KEY,
+        label: 'Title',
+        placeholder: 'What needs doing?',
+        value: draft.title,
+        submitLabel: 'create',
+        autoFocus: true,
+        onInput: ignore,
+        onSubmit: ignore,
+      }),
+      Select({ ...choice(NEW_PRIORITY_KEY, 'Priority', PRIORITIES), value: draft.priority }),
+      Select({ ...choice(NEW_STATE_KEY, 'State', newTaskStates(board)), value: draft.state }),
+      caption(
+        style,
+        'The server assigns the ID. Add the description afterwards with Edit with Claude.',
+      ),
+      draftButtons(style),
+    ]),
   ];
 }
 
@@ -501,45 +486,28 @@ export function renderPane(el: Elements, model: PaneModel): ElementNode {
   return el.Box({ flexDirection: 'column', children });
 }
 
-export function renderBand(
-  el: Elements,
-  task: BandTask,
-  columns: number,
-  below: ElementNode,
-): ElementNode {
-  const isActive = task.state === IN_PROGRESS_STATE;
-  const buttons: ElementNode[] = [];
-  if (!isActive) {
-    buttons.push(
-      el.Button({ key: 'taskplanner-start', label: 'Start', plain: true, onPress: ignore }),
-    );
-  }
-  buttons.push(
-    el.Button({ key: 'taskplanner-board', label: 'Board', plain: true, onPress: ignore }),
-  );
-  const due = task.recurringDue > 0 ? ` · ${task.recurringDue} recurring due` : '';
-  return bandRow(
-    el,
-    `${isActive ? '▶' : `${task.state} ·`} ${task.id} · ${task.title}${due}`,
-    buttons,
-    columns,
-    below,
-  );
+export interface BandPlace {
+  el: Elements;
+  columns: number;
+  below: ElementNode;
 }
 
-export function renderDueBand(
-  el: Elements,
-  recurringDue: number,
-  columns: number,
-  below: ElementNode,
-): ElementNode {
-  const board = el.Button({
-    key: 'taskplanner-board',
-    label: 'Board',
-    plain: true,
-    onPress: ignore,
-  });
-  return bandRow(el, `Recurring · ${recurringDue} due`, [board], columns, below);
+function bandButton(place: BandPlace, key: string, label: string): ElementNode {
+  return place.el.Button({ key: `taskplanner-${key}`, label, plain: true, onPress: ignore });
+}
+
+export function renderBand(place: BandPlace, task: BandTask): ElementNode {
+  const isActive = task.state === IN_PROGRESS_STATE;
+  const mark = isActive ? '▶' : `${task.state} ·`;
+  const due = task.recurringDue > 0 ? ` · ${task.recurringDue} recurring due` : '';
+  const board = bandButton(place, 'board', 'Board');
+  const buttons = isActive ? [board] : [bandButton(place, 'start', 'Start'), board];
+  return bandRow(place, `${mark} ${task.id} · ${task.title}${due}`, buttons);
+}
+
+export function renderDueBand(place: BandPlace, recurringDue: number): ElementNode {
+  const text = `Recurring · ${recurringDue} due`;
+  return bandRow(place, text, [bandButton(place, 'board', 'Board')]);
 }
 
 export interface SetUpBandState {
@@ -548,71 +516,38 @@ export interface SetUpBandState {
 }
 
 export function renderSetUpBand(
-  el: Elements,
-  columns: number,
-  below: ElementNode,
-  state: SetUpBandState,
+  place: BandPlace,
+  { isConfirmingDismiss, failure }: SetUpBandState,
 ): ElementNode {
-  if (state.isConfirmingDismiss) {
-    const hide = el.Button({
-      key: 'taskplanner-set-up-hide',
-      label: 'Hide',
-      plain: true,
-      onPress: ignore,
-    });
-    const keep = el.Button({
-      key: 'taskplanner-set-up-keep',
-      label: 'Cancel',
-      plain: true,
-      onPress: ignore,
-    });
-    return bandRow(
-      el,
-      'Never show this here again? Ask Claude to bring it back.',
-      [hide, keep],
-      columns,
-      below,
-    );
+  if (isConfirmingDismiss) {
+    return bandRow(place, 'Never show this here again? Ask Claude to bring it back.', [
+      bandButton(place, 'set-up-hide', 'Hide'),
+      bandButton(place, 'set-up-keep', 'Cancel'),
+    ]);
   }
-  const setUp = el.Button({
-    key: 'taskplanner-set-up',
-    label: 'Set up',
-    plain: true,
-    onPress: ignore,
-  });
-  const dismiss = el.Button({
+  const dismiss = place.el.Button({
     key: 'taskplanner-set-up-dismiss',
     label: 'Hide',
     plain: true,
     role: 'dismiss',
     onPress: ignore,
   });
-  const text = state.failure
-    ? `TaskPlanner · could not hide: ${state.failure}`
-    : 'TaskPlanner · no board here';
-  return bandRow(el, text, [setUp, dismiss], columns, below);
+  const text = failure ? `TaskPlanner · could not hide: ${failure}` : 'TaskPlanner · no board here';
+  return bandRow(place, text, [bandButton(place, 'set-up', 'Set up'), dismiss]);
 }
 
 function bandRow(
-  el: Elements,
+  { el, columns, below }: BandPlace,
   text: string,
   buttons: ElementNode[],
-  columns: number,
-  below: ElementNode,
 ): ElementNode {
-  const label = truncate(
-    text,
-    Math.max(MIN_LABEL_WIDTH, columns - BAND_BUTTON_ROOM * buttons.length),
-  );
+  const width = Math.max(MIN_LABEL_WIDTH, columns - BAND_BUTTON_ROOM * buttons.length);
+  const label = el.Text({ dimColor: true, children: [truncate(text, width)] });
   return el.Box({
     flexDirection: 'column',
     children: [
       below,
-      el.Box({
-        flexDirection: 'row',
-        columnGap: 1,
-        children: [el.Text({ dimColor: true, children: [label] }), ...buttons],
-      }),
+      el.Box({ flexDirection: 'row', columnGap: 1, children: [label, ...buttons] }),
     ],
   });
 }

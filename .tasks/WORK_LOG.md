@@ -15,6 +15,13 @@ Top-level trace of completed work and key decisions. One entry per task moved to
 
 ---
 
+## TASK-113 — 2026-12-29
+**What:** Refactored the whole codebase: small functions, flat conditions, no duplication. 76 places were over the limits, none is now, and the limits are lint errors.
+**Decisions:** Done and Rejected are read like every other state, 3 ms more on a large board for one state less to think about. VS Code pages stay inlined, bundled from real files, so a redraw does not flicker and the CSP stays nonce-only. No DOM library for tests: rules moved out of the pages, and old and new pages were compared in a browser.
+**Outcome:** Three pull requests. Review found two mistakes of the first one, on boards with 100,000 tasks; both have tests. The real hosts are checked by hand in TASK-106.
+
+---
+
 ## TASK-062 — 2026-12-29
 **What:** The smoke test of the npm package runs under Vitest and in CI, and lint has no warnings and accepts none (TASK-096 merged in).
 **Decisions:** The SDK's client instead of our own: it hands the server a short list of safe variables, where the old script stripped known ones and missed `CLAUDE_PROJECT_DIR`. The tests use temporary boards only, never this repository's.

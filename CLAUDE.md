@@ -24,6 +24,8 @@ npm run release:check    # full pre-release gate
 
 **Before a PR:** run the `pre-review` skill (`.claude/skills/pre-review/SKILL.md`): the release gate plus the Claude plugin directory rules. Never create a PR while it fails; commits don't need it.
 
+**Limits:** `npm run lint` fails on a function over 50 lines, cyclomatic complexity over 10, blocks nested more than 2 deep, more than 4 parameters, or a nested ternary; tests are exempt. Split by meaning, not by count. A flat exhaustive `switch` may stay with an `eslint-disable-next-line complexity`; today that is only `runPress` in the Claude pane.
+
 **Comments:** `npm run lint` fails on comments in `src/`, `mcp/src/`, `views/vscode/src/`, `views/mcp-app/` and `views/claude/mod/src/`; tests are exempt (machine directives exempt; `WHY:` escape hatch). Prefer clearer names over comments.
 
 <!-- TASKPLANNER:START -->

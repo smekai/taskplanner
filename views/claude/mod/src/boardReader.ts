@@ -2,11 +2,7 @@ import { normalizeStates } from '../../../../src/core/config/configStates.js';
 import { filterAndPaginate, sortTasks } from '../../../../src/core/filter/taskFilter.js';
 import { DEFAULT_STATES, TaskState, isDueWork } from '../../../../src/core/model/state.js';
 import type { Task } from '../../../../src/core/model/task.js';
-import {
-  RUN_LOG_FILE,
-  parseRunLog,
-  withLoggedRuns,
-} from '../../../../src/core/parser/runLog.js';
+import { RUN_LOG_FILE, parseRunLog, withLoggedRuns } from '../../../../src/core/parser/runLog.js';
 import { parseTasks } from '../../../../src/core/parser/taskParser.js';
 import { isWaiting } from '../../../../src/core/util/time.js';
 import {

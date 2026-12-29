@@ -58,10 +58,6 @@ export function isDateArchivable(
   return age === null || age >= afterDays;
 }
 
-export function isArchivable(task: Task, afterDays: number, now = new Date()): boolean {
-  return isDateArchivable(task.updatedAt, afterDays, now);
-}
-
 export interface ArchivePlan<T> {
   keep: T[];
   byFile: Map<string, T[]>;

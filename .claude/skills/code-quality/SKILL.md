@@ -70,7 +70,7 @@ The *why* of a decision goes where it can be read without opening the source: th
 ### A9 — Judge a change by its tier
 
 - **Backend** (`src/core/`, `mcp/`): the layering of A3.
-- **Frontend** (`views/vscode/src/views/webview/`, `views/mcp-app/`, the Claude pane in `views/claude/mod/`): rendering apart from state and messaging, one module per surface that talks to the host, named payload types, pure view helpers separate from stateful code. Webviews render HTML strings — a 1000-line panel that mixes markup, state and messages is the tier's main finding. A re-render, a refresh timer included, keeps what the user did to the view: scroll position, focus, selection, expanded groups.
+- **Frontend** (`views/vscode/src/views/webview/`, `views/mcp-app/`, the Claude pane in `views/claude/mod/`): rendering apart from state and messaging, one module per surface that talks to the host, named payload types, pure view helpers separate from stateful code. Webviews render HTML strings: markup, state and messages stay in separate files, and what runs in the page is a real `.ts` file (`views/vscode/src/pages/`), never a string. A re-render, a refresh timer included, keeps what the user did to the view: scroll position, focus, selection, expanded groups.
 
 ### Errors and cross-platform
 
@@ -173,12 +173,10 @@ Unused locals and parameters. Real findings, except `_`-prefixed parameters:
 npx tsc -p tsconfig.json --noEmit --noUnusedLocals --noUnusedParameters
 ```
 
-Complexity. Candidates, not verdicts: a long `switch` can be fine:
+Size and complexity are errors in `npm run lint` (`.eslintrc.json`): functions up to 50 lines, complexity up to 10, blocks up to 2 deep, up to 4 parameters, no nested ternaries. So a pass looks at the exemptions, and at functions split by count instead of by meaning:
 
 ```bash
-npx eslint src mcp/src views/vscode/src views/claude/mod/src views/mcp-app --ext ts \
-  --rule "complexity: [warn, 12]" --rule "max-depth: [warn, 4]" \
-  --rule "max-lines-per-function: [warn, 80]" --rule "max-params: [warn, 4]"
+git grep -n "eslint-disable" -- "*.ts" ":!**/dist/**"
 ```
 
 Type escapes. Each needs a reason; tests are lenient:

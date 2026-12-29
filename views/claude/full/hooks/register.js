@@ -298,48 +298,48 @@ function taskMarkdown(task) {
   if (body) sections.push(body);
   return sections.join("\n\n");
 }
-function boardDigestText(board2) {
-  const counts = board2.states.map((state) => `${state.name} ${state.totalCount}`).join(" \xB7 ");
+function boardDigestText(board) {
+  const counts = board.states.map((state2) => `${state2.name} ${state2.totalCount}`).join(" \xB7 ");
   const lines = [counts];
   for (const name of [IN_PROGRESS_STATE, NEXT_STATE]) {
-    for (const task of stateNamed(board2, name)?.tasks ?? []) {
+    for (const task of stateNamed(board, name)?.tasks ?? []) {
       lines.push(`- ${name}: ${task.id} ${task.priority} ${task.title}`);
     }
   }
   return lines.join("\n");
 }
-function stateNamed(board2, name) {
-  return board2.states.find((state) => state.name === name);
+function stateNamed(board, name) {
+  return board.states.find((state2) => state2.name === name);
 }
-function pickTab(board2, current) {
-  if (current && stateNamed(board2, current)) return current;
+function pickTab(board, current) {
+  if (current && stateNamed(board, current)) return current;
   const withTasks = DEFAULT_TAB_ORDER.find(
-    (name) => (stateNamed(board2, name)?.totalCount ?? 0) > 0
+    (name) => (stateNamed(board, name)?.totalCount ?? 0) > 0
   );
   if (withTasks) return withTasks;
-  const present = DEFAULT_TAB_ORDER.find((name) => stateNamed(board2, name));
-  return present ?? board2.states[0]?.name ?? null;
+  const present = DEFAULT_TAB_ORDER.find((name) => stateNamed(board, name));
+  return present ?? board.states[0]?.name ?? null;
 }
 function isCompletedState(name) {
   return name !== null && COMPLETED_STATES.includes(name);
 }
-function moveTargets(board2, task) {
-  return board2.states.map((state) => state.name).filter((name) => name !== task.state && !placementRefusal(task, name));
+function moveTargets(board, task) {
+  return board.states.map((state2) => state2.name).filter((name) => name !== task.state && !placementRefusal(task, name));
 }
-function stateKeyPart(board2, name) {
+function stateKeyPart(board, name) {
   const part = slug(name);
-  const sharesSlug = board2.states.filter((state) => slug(state.name) === part).length > 1;
+  const sharesSlug = board.states.filter((state2) => slug(state2.name) === part).length > 1;
   if (part && !sharesSlug) return part;
-  return `${part}_${board2.states.findIndex((state) => state.name === name)}`;
+  return `${part}_${board.states.findIndex((state2) => state2.name === name)}`;
 }
-function moveKey(board2, target) {
-  return `move-${stateKeyPart(board2, target)}`;
+function moveKey(board, target) {
+  return `move-${stateKeyPart(board, target)}`;
 }
 var NEW_TITLE_KEY = "new-title";
 var NEW_PRIORITY_KEY = "new-priority";
 var NEW_STATE_KEY = "new-state";
-function tabKey(board2, state) {
-  return `tab-${stateKeyPart(board2, state)}`;
+function tabKey(board, state2) {
+  return `tab-${stateKeyPart(board, state2)}`;
 }
 function taskKey(id) {
   return `task-${id}`;
@@ -362,19 +362,19 @@ var FIXED_PRESSES = /* @__PURE__ */ new Map([
   ["taskplanner-set-up-hide", { kind: "confirmDismiss" }],
   ["taskplanner-set-up-keep", { kind: "cancelDismiss" }]
 ]);
-function pressAction(key, board2, openTask2) {
+function pressAction(key, board, openTask) {
   const fixed = FIXED_PRESSES.get(key);
   if (fixed) return fixed;
-  if (!board2) return null;
-  const tab = board2.states.find((state) => tabKey(board2, state.name) === key);
+  if (!board) return null;
+  const tab = board.states.find((state2) => tabKey(board, state2.name) === key);
   if (tab) return { kind: "tab", state: tab.name };
-  const holder = board2.states.find((state) => state.tasks.some((task) => taskKey(task.id) === key));
+  const holder = board.states.find((state2) => state2.tasks.some((task) => taskKey(task.id) === key));
   if (holder) return { kind: "open", id: key.slice(taskKey("").length), state: holder.name };
-  const target = openTask2 ? moveTargetForKey(board2, openTask2, key) : null;
+  const target = openTask ? moveTargetForKey(board, openTask, key) : null;
   return target ? { kind: "move", target } : null;
 }
-function moveTargetForKey(board2, task, key) {
-  return moveTargets(board2, task).find((target) => moveKey(board2, target) === key) ?? null;
+function moveTargetForKey(board, task, key) {
+  return moveTargets(board, task).find((target) => moveKey(board, target) === key) ?? null;
 }
 function shouldRefreshAfterTool(tool, input) {
   if (TASKPLANNER_WRITE_TOOL.test(tool)) return true;
@@ -418,13 +418,13 @@ function describeError(message) {
   }
   return { title: "Something went wrong with the board.", detail: message };
 }
-function newTaskStates(board2) {
-  return (board2?.states.map((state) => state.name) ?? []).filter(takesNewTasks);
+function newTaskStates(board) {
+  return (board?.states.map((state2) => state2.name) ?? []).filter(takesNewTasks);
 }
-function startDraft(board2) {
-  const states = newTaskStates(board2);
-  const state = states.includes(BACKLOG_STATE) ? BACKLOG_STATE : states[0] ?? BACKLOG_STATE;
-  return { title: "", priority: DEFAULT_NEW_PRIORITY, state };
+function startDraft(board) {
+  const states = newTaskStates(board);
+  const state2 = states.includes(BACKLOG_STATE) ? BACKLOG_STATE : states[0] ?? BACKLOG_STATE;
+  return { title: "", priority: DEFAULT_NEW_PRIORITY, state: state2 };
 }
 function createdTaskId(result) {
   const structured = result.structuredContent;
@@ -466,8 +466,8 @@ var SETUP_BAND_TOOL = {
     additionalProperties: false
   }
 };
-function setUpBandToolText(show, folder, hasBoard) {
-  const done = show ? `The TaskPlanner setup band shows again in ${folder}.` : `The TaskPlanner setup band is hidden in ${folder} for good; ask to show it again any time.`;
+function setUpBandToolText(show2, folder, hasBoard) {
+  const done = show2 ? `The TaskPlanner setup band shows again in ${folder}.` : `The TaskPlanner setup band is hidden in ${folder} for good; ask to show it again any time.`;
   return hasBoard ? `${done} This folder already has a board, so the band shows tasks instead of setup.` : done;
 }
 function startPrompt(task) {
@@ -477,8 +477,8 @@ function startPrompt(task) {
   const verb = task.state === IN_PROGRESS_STATE ? "Continue" : "Work on";
   return `${verb} ${task.id} (${task.title}) following the TaskPlanner workflow.`;
 }
-function boardDueCount(board2) {
-  return Object.values(board2.dueCounts).reduce((total, count) => total + count, 0);
+function boardDueCount(board) {
+  return Object.values(board.dueCounts).reduce((total, count) => total + count, 0);
 }
 function truncate(text, width) {
   if (width <= 1) return text.slice(0, Math.max(0, width));
@@ -491,8 +491,8 @@ function errorMessage(error) {
 // src/core/config/configStates.ts
 function isUsableState(value) {
   if (!value || typeof value !== "object") return false;
-  const state = value;
-  return typeof state.name === "string" && state.name.length > 0 && typeof state.fileName === "string" && state.fileName.length > 0 && typeof state.order === "number" && Number.isFinite(state.order);
+  const state2 = value;
+  return typeof state2.name === "string" && state2.name.length > 0 && typeof state2.fileName === "string" && state2.fileName.length > 0 && typeof state2.order === "number" && Number.isFinite(state2.order);
 }
 function normalizeStates(value, report) {
   if (!Array.isArray(value)) {
@@ -574,7 +574,7 @@ function pageOf(name, entries, options) {
   };
 }
 function statesIn(states, filter) {
-  return states.filter((state) => !filter?.status || filter.status === state.name);
+  return states.filter((state2) => !filter?.status || filter.status === state2.name);
 }
 function entriesIn(tasksByState, { name }, { query, tag } = {}) {
   return (tasksByState.get(name) ?? []).filter((task) => !query || matchesQuery(task, query)).filter((task) => !tag || task.tags.includes(tag)).map((task) => ({ task, stateName: name }));
@@ -582,9 +582,9 @@ function entriesIn(tasksByState, { name }, { query, tag } = {}) {
 function filterAndPaginate(tasksByState, states, options = {}) {
   const { filter } = options;
   return {
-    states: statesIn(states, filter).map((state) => ({
-      name: state.name,
-      ...pageOf(state.name, entriesIn(tasksByState, state, filter), options)
+    states: statesIn(states, filter).map((state2) => ({
+      name: state2.name,
+      ...pageOf(state2.name, entriesIn(tasksByState, state2, filter), options)
     })),
     filter
   };
@@ -919,11 +919,11 @@ function parseTaskSection(raw, startLine) {
 }
 
 // src/core/parser/taskParser.ts
-function brokenHeadings(section) {
-  const lines = section.raw.split(LINE_BREAK);
+function brokenHeadings(section2) {
+  const lines = section2.raw.split(LINE_BREAK);
   const starts = lines.map((line, index) => looksLikeTaskHeading(line) ? index : -1).filter((index) => index !== -1);
   return starts.map((start, nth) => ({
-    line: section.line + start,
+    line: section2.line + start,
     message: `"${(lines[start] ?? "").trim()}" is not a task heading, so this section was not read as a task. Use "## PREFIX-000: Title" with an uppercase prefix, digits, and a title.`,
     raw: lines.slice(start, starts[nth + 1] ?? lines.length).join("\n")
   }));
@@ -937,22 +937,22 @@ function parseTasks(rawContent) {
   if (rawContent.startsWith(BOM)) {
     segments.push({ kind: "text", raw: BOM });
   }
-  for (const section of splitSections(content)) {
-    if (section.kind === "text") {
-      errors.push(...brokenHeadings(section));
-      segments.push({ kind: "text", raw: section.raw });
+  for (const section2 of splitSections(content)) {
+    if (section2.kind === "text") {
+      errors.push(...brokenHeadings(section2));
+      segments.push({ kind: "text", raw: section2.raw });
       continue;
     }
-    const parsed = parseTaskSection(section.raw, section.line);
+    const parsed = parseTaskSection(section2.raw, section2.line);
     errors.push(...parsed.errors);
     warnings.push(...parsed.warnings);
     if (parsed.task) {
       tasks.push(parsed.task);
-      segments.push({ kind: "task", task: parsed.task, raw: section.raw });
+      segments.push({ kind: "task", task: parsed.task, raw: section2.raw });
       continue;
     }
-    errors.push(...brokenHeadings(section));
-    segments.push({ kind: "text", raw: section.raw });
+    errors.push(...brokenHeadings(section2));
+    segments.push({ kind: "text", raw: section2.raw });
   }
   return { tasks, errors, warnings, segments };
 }
@@ -982,62 +982,183 @@ function buildBoard(states, fileTexts, options, workspaceRoot) {
   const tasksByState = /* @__PURE__ */ new Map();
   const tasks = /* @__PURE__ */ new Map();
   const { log } = parseRunLog(fileTexts.get(RUN_LOG_FILE) ?? "");
-  let issueCount2 = 0;
-  for (const state of states) {
-    const text = fileTexts.get(state.fileName) ?? "";
+  let issueCount = 0;
+  for (const state2 of states) {
+    const text = fileTexts.get(state2.fileName) ?? "";
     const parsed = parseTasks(text);
     const stateTasks = parsed.tasks.map((task) => withLoggedRuns(task, log));
-    issueCount2 += parsed.errors.length;
-    tasksByState.set(state.name, stateTasks);
-    for (const task of stateTasks) indexTask(tasks, { task, state: state.name });
+    issueCount += parsed.errors.length;
+    tasksByState.set(state2.name, stateTasks);
+    for (const task of stateTasks) indexTask(tasks, { task, state: state2.name });
   }
   const viewStates = states.flatMap(
-    (state) => filterAndPaginate(tasksByState, [state], {
-      limit: options.expandedStates.has(state.name) ? null : BOARD_TASK_LIMIT,
-      sortBy: isCompletedState(state.name) ? "file" : "priority",
+    (state2) => filterAndPaginate(tasksByState, [state2], {
+      limit: options.expandedStates.has(state2.name) ? null : BOARD_TASK_LIMIT,
+      sortBy: isCompletedState(state2.name) ? "file" : "priority",
       now: options.now
     }).states
   );
-  const focusCandidates2 = FOCUS_ORDER.flatMap(
+  const focusCandidates = FOCUS_ORDER.flatMap(
     (name) => sortTasks(tasksByState.get(name) ?? [], "priority").map((task) => ({ task, state: name }))
   );
   const dueCounts = Object.fromEntries(
-    states.map((state) => [
-      state.name,
-      (tasksByState.get(state.name) ?? []).filter(
-        (task) => isDueWork(task, state.name, options.now)
+    states.map((state2) => [
+      state2.name,
+      (tasksByState.get(state2.name) ?? []).filter(
+        (task) => isDueWork(task, state2.name, options.now)
       ).length
     ])
   );
   return {
     snapshot: { states: viewStates, workspaceRoot, dueCounts },
     tasks,
-    focusCandidates: focusCandidates2,
-    issueCount: issueCount2
+    focusCandidates,
+    issueCount
   };
 }
-function findTask(index, id, state) {
+function findTask(index, id, state2) {
   const copies = index.get(id) ?? [];
-  if (state === void 0) return copies[0] ?? null;
-  return copies.find((copy) => copy.state === state) ?? null;
+  if (state2 === void 0) return copies[0] ?? null;
+  return copies.find((copy) => copy.state === state2) ?? null;
 }
 function focusTask(candidates, now = /* @__PURE__ */ new Date()) {
   return candidates.find(
-    ({ task, state }) => state === IN_PROGRESS_STATE || !isWaiting(task.waitingUntil, now)
+    ({ task, state: state2 }) => state2 === IN_PROGRESS_STATE || !isWaiting(task.waitingUntil, now)
   ) ?? null;
 }
-function taskDetailOf({ task, state }) {
-  const record = { ...task, state };
+function taskDetailOf({ task, state: state2 }) {
+  const record = { ...task, state: state2 };
   return {
     id: task.id,
     title: task.title,
-    state,
+    state: state2,
     priority: task.priority,
     tags: [...task.tags],
     repeats: task.repeats,
     text: taskMarkdown(record),
     body: taskBody(record)
   };
+}
+
+// views/claude/mod/src/paneState.ts
+var NO_BOARD = {
+  board: null,
+  tasks: /* @__PURE__ */ new Map(),
+  focusCandidates: [],
+  issueCount: 0,
+  input: null,
+  builtAt: /* @__PURE__ */ new Date(0),
+  signature: null
+};
+var INITIAL_STATE = {
+  ...NO_BOARD,
+  boardRoot: null,
+  searchedFrom: null,
+  isMissingBoard: false,
+  isLoading: false,
+  error: null,
+  tab: null,
+  shownWhole: /* @__PURE__ */ new Set(),
+  detail: null,
+  awaitedDetail: null,
+  draft: null,
+  notice: null,
+  setUp: { folder: null, isDismissed: false, isConfirmingDismiss: false, failure: null }
+};
+function withoutBoard(state2) {
+  return { ...state2, ...NO_BOARD, detail: null, awaitedDetail: null };
+}
+function boardLocated(state2, boardRoot, searchedFrom) {
+  const isSameBoard = boardRoot === state2.boardRoot;
+  const kept = isSameBoard ? state2 : { ...withoutBoard(state2), shownWhole: /* @__PURE__ */ new Set() };
+  return { ...kept, boardRoot, searchedFrom };
+}
+function boardMissing(state2, folder, isDismissed) {
+  const isSameFolder = folder === state2.setUp.folder;
+  return {
+    ...withoutBoard(state2),
+    isMissingBoard: true,
+    setUp: isSameFolder ? state2.setUp : { ...INITIAL_STATE.setUp, folder, isDismissed }
+  };
+}
+function boardRead(state2, input, now) {
+  const options = { expandedStates: state2.shownWhole, now };
+  const { snapshot, ...read } = buildBoard(input.states, input.texts, options, input.root);
+  return withCurrentDetail({
+    ...state2,
+    ...read,
+    board: snapshot,
+    tab: pickTab(snapshot, state2.tab),
+    input,
+    builtAt: now
+  });
+}
+function withCurrentDetail(state2) {
+  const { awaitedDetail, detail } = state2;
+  if (awaitedDetail) {
+    const arrived = detailOf(state2, awaitedDetail);
+    return arrived ? { ...state2, detail: arrived, awaitedDetail: null } : state2;
+  }
+  return detail ? { ...state2, detail: detailOf(state2, detail) } : state2;
+}
+function detailOf({ tasks }, { id, state: state2 }) {
+  const found = findTask(tasks, id, state2);
+  return found ? taskDetailOf(found) : null;
+}
+function failed(state2, error) {
+  return { ...state2, error };
+}
+function tabSelected(state2, tab) {
+  return { ...state2, tab, detail: null, notice: null };
+}
+function shownInFull(state2, stateName) {
+  return { ...state2, shownWhole: /* @__PURE__ */ new Set([...state2.shownWhole, stateName]) };
+}
+function taskOpened(state2, task) {
+  const detail = detailOf(state2, task);
+  const error = detail ? null : `${task.id} is no longer on the board.`;
+  return { ...state2, detail, error, notice: null };
+}
+function taskClosed(state2) {
+  return { ...state2, detail: null, notice: null };
+}
+function taskMoved(state2, target) {
+  return state2.detail ? { ...state2, detail: { ...state2.detail, state: target } } : state2;
+}
+function paneClosed(state2) {
+  return { ...state2, detail: null, shownWhole: /* @__PURE__ */ new Set() };
+}
+function draftStarted(state2) {
+  return { ...taskClosed(state2), draft: startDraft(state2.board) };
+}
+function draftChanged(state2, change) {
+  return state2.draft ? { ...state2, draft: { ...state2.draft, ...change } } : state2;
+}
+function draftDropped(state2) {
+  return { ...state2, draft: null };
+}
+function draftCreated(state2, stateName, id) {
+  return {
+    ...draftDropped(state2),
+    tab: stateName,
+    notice: `Created ${id ?? "the task"} in ${stateName}.`,
+    awaitedDetail: id ? { id, state: stateName } : null
+  };
+}
+function noticed(state2, notice) {
+  return { ...state2, notice };
+}
+function setUpHidden(state2, folder, isDismissed) {
+  return { ...state2, setUp: { ...INITIAL_STATE.setUp, folder, isDismissed } };
+}
+function dismissAsked(state2) {
+  return { ...state2, setUp: { ...state2.setUp, isConfirmingDismiss: true, failure: null } };
+}
+function dismissCancelled(state2) {
+  return { ...state2, setUp: { ...state2.setUp, isConfirmingDismiss: false } };
+}
+function dismissFailed(state2, failure) {
+  return { ...state2, setUp: { ...state2.setUp, isConfirmingDismiss: false, failure } };
 }
 
 // views/claude/mod/src/paneView.ts
@@ -1087,16 +1208,16 @@ function priorityChip(style, priority) {
 function scheduleChip(style, task) {
   return task.due ? style.el.Text({ ...textStyle(style, "chip"), color: "warning", children: ["due"] }) : caption(style, `\u{1F501} ${task.repeats} UTC`);
 }
-function tabLabel(board2, state) {
-  const due = board2.dueCounts[state.name] ?? 0;
-  const label = `${state.name} ${state.totalCount}`;
+function tabLabel(board, state2) {
+  const due = board.dueCounts[state2.name] ?? 0;
+  const label = `${state2.name} ${state2.totalCount}`;
   return due > 0 ? `${label} \xB7 ${due} due` : label;
 }
 function caption(style, text) {
   return style.el.Text({ ...textStyle(style, "caption"), wrap: "wrap", children: [text] });
 }
-function countsLine(board2) {
-  return board2.states.map((state) => `${state.totalCount} ${state.name.toLowerCase()}`).join(" \xB7 ");
+function countsLine(board) {
+  return board.states.map((state2) => `${state2.totalCount} ${state2.name.toLowerCase()}`).join(" \xB7 ");
 }
 function canWrite(model) {
   return model.surface !== "mobile" && model.board !== null && !model.isMissingBoard;
@@ -1124,6 +1245,10 @@ function headerButtons(style, model) {
   }
   return buttons;
 }
+function headerSummary({ isLoading, board }) {
+  if (isLoading) return "Refreshing\u2026";
+  return board ? countsLine(board) : "Markdown tasks in .tasks/";
+}
 function header(style, model) {
   const buttons = headerButtons(style, model);
   if (!style.isRich) {
@@ -1134,7 +1259,6 @@ function header(style, model) {
       children: [style.el.Text({ bold: true, children: [`TaskPlanner${status}`] }), ...buttons]
     });
   }
-  const summary = model.isLoading ? "Refreshing\u2026" : model.board ? countsLine(model.board) : "Markdown tasks in .tasks/";
   return style.el.Box({
     flexDirection: "column",
     children: [
@@ -1146,7 +1270,7 @@ function header(style, model) {
           ...buttons
         ]
       }),
-      caption(style, summary)
+      caption(style, headerSummary(model))
     ]
   });
 }
@@ -1162,21 +1286,21 @@ function errorBlock(style, message) {
     ]
   });
 }
-function tabs(style, board2, active) {
+function tabs(style, board, active) {
   return style.el.Box({
     flexDirection: "row",
     flexWrap: "wrap",
     columnGap: style.isRich ? 1 : 2,
     rowGap: style.isRich ? 1 : 0,
     marginTop: 1,
-    children: board2.states.map(
-      (state, index) => style.el.Button({
-        key: tabKey(board2, state.name),
-        label: tabLabel(board2, state),
+    children: board.states.map(
+      (state2, index) => style.el.Button({
+        key: tabKey(board, state2.name),
+        label: tabLabel(board, state2),
         ...digitHotkey(index),
         ...chrome(style),
-        ...style.isRich ? { variant: state.name === active ? "primary" : "secondary" } : {},
-        dimColor: state.name !== active,
+        ...style.isRich ? { variant: state2.name === active ? "primary" : "secondary" } : {},
+        dimColor: state2.name !== active,
         onPress: ignore
       })
     )
@@ -1215,64 +1339,63 @@ function card(style, task) {
     ]
   });
 }
-function listView(style, model, board2) {
-  const state = stateNamed(board2, model.tab);
-  const rows = [];
-  if (!state) {
-    rows.push(caption(style, "This board has no states."));
-  } else if (state.tasks.length === 0) {
-    rows.push(caption(style, `No tasks in ${state.name}.`));
-  } else {
-    rows.push(
-      ...state.tasks.map(
-        (task) => style.isRich ? card(style, task) : plainRow(style, task, model.columns)
-      )
-    );
-    if (state.hasMore) {
-      rows.push(
-        style.el.Box({
-          flexDirection: "row",
-          columnGap: 2,
-          children: [
-            caption(style, `Showing ${state.tasks.length} of ${state.totalCount}.`),
-            style.el.Button({
-              key: "show-all",
-              label: `Show all ${state.totalCount}`,
-              ...chrome(style),
-              onPress: ignore
-            })
-          ]
-        })
-      );
-    }
-  }
+function section(style, children) {
+  return style.el.Box({
+    flexDirection: "column",
+    rowGap: style.isRich ? 1 : 0,
+    marginTop: 1,
+    children
+  });
+}
+function primary(style) {
+  return style.isRich ? { variant: "primary" } : {};
+}
+function showAllRow(style, { tasks, totalCount }) {
+  return style.el.Box({
+    flexDirection: "row",
+    columnGap: 2,
+    children: [
+      caption(style, `Showing ${tasks.length} of ${totalCount}.`),
+      style.el.Button({
+        key: "show-all",
+        label: `Show all ${totalCount}`,
+        ...chrome(style),
+        onPress: ignore
+      })
+    ]
+  });
+}
+function taskRows(style, state2, columns) {
+  if (!state2) return [caption(style, "This board has no states.")];
+  if (state2.tasks.length === 0) return [caption(style, `No tasks in ${state2.name}.`)];
+  const rows = state2.tasks.map(
+    (task) => style.isRich ? card(style, task) : plainRow(style, task, columns)
+  );
+  return state2.hasMore ? [...rows, showAllRow(style, state2)] : rows;
+}
+function listView(style, model, board) {
   return [
-    tabs(style, board2, model.tab),
-    style.el.Box({
-      flexDirection: "column",
-      rowGap: style.isRich ? 1 : 0,
-      marginTop: 1,
-      children: rows
-    })
+    tabs(style, board, model.tab),
+    section(style, taskRows(style, stateNamed(board, model.tab), model.columns))
   ];
 }
-function detailHeading(style, detail2) {
+function detailHeading(style, detail) {
   if (!style.isRich) return [];
   const chips = [
-    style.el.Text({ ...textStyle(style, "id"), children: [detail2.id] }),
-    priorityChip(style, detail2.priority),
-    caption(style, detail2.state)
+    style.el.Text({ ...textStyle(style, "id"), children: [detail.id] }),
+    priorityChip(style, detail.priority),
+    caption(style, detail.state)
   ];
-  if (detail2.tags.length > 0) chips.push(caption(style, detail2.tags.join(", ")));
+  if (detail.tags.length > 0) chips.push(caption(style, detail.tags.join(", ")));
   return [
-    style.el.Text({ ...textStyle(style, "heading"), wrap: "wrap", children: [detail2.title] }),
+    style.el.Text({ ...textStyle(style, "heading"), wrap: "wrap", children: [detail.title] }),
     style.el.Box({ flexDirection: "row", columnGap: 1, children: chips })
   ];
 }
-function moveButtons(style, board2, detail2) {
-  return moveTargets(board2, detail2).map(
+function moveButtons(style, board, detail) {
+  return moveTargets(board, detail).map(
     (target, index) => style.el.Button({
-      key: moveKey(board2, target),
+      key: moveKey(board, target),
       label: target,
       ...digitHotkey(index),
       ...chrome(style),
@@ -1280,71 +1403,66 @@ function moveButtons(style, board2, detail2) {
     })
   );
 }
-function detailView(style, board2, detail2, canAct) {
-  const commands = [
-    style.el.Button({
-      key: "back",
-      label: "Back",
-      hotkey: "b",
-      plain: true,
-      onPress: ignore
-    })
-  ];
-  if (canAct && !isCompletedState(detail2.state)) {
-    commands.push(
-      style.el.Button({
-        key: "start",
-        label: "Start with Claude",
-        hotkey: "s",
-        ...chrome(style),
-        ...style.isRich ? { variant: "primary" } : {},
-        onPress: ignore
-      })
-    );
-  }
-  if (canAct) {
-    commands.push(
-      style.el.Button({
-        key: "edit",
-        label: "Edit with Claude",
-        hotkey: "e",
-        ...chrome(style),
-        onPress: ignore
-      })
-    );
-  }
-  const moves = board2 && canAct ? moveButtons(style, board2, detail2) : [];
-  const moveSection = moves.length === 0 ? [] : [
+function detailCommands(style, detail, canAct) {
+  const { Button } = style.el;
+  const back = Button({ key: "back", label: "Back", hotkey: "b", plain: true, onPress: ignore });
+  if (!canAct) return [back];
+  const start = Button({
+    key: "start",
+    label: "Start with Claude",
+    hotkey: "s",
+    ...chrome(style),
+    ...primary(style),
+    onPress: ignore
+  });
+  const edit = Button({
+    key: "edit",
+    label: "Edit with Claude",
+    hotkey: "e",
+    ...chrome(style),
+    onPress: ignore
+  });
+  return isCompletedState(detail.state) ? [back, edit] : [back, start, edit];
+}
+function moveSection(style, board, detail) {
+  const buttons = moveButtons(style, board, detail);
+  if (buttons.length === 0) return [];
+  return [
     style.el.Box({
       flexDirection: "column",
       children: [
-        caption(style, `Move to another state (now ${detail2.state}):`),
+        caption(style, `Move to another state (now ${detail.state}):`),
         style.el.Box({
           flexDirection: "row",
           flexWrap: "wrap",
           columnGap: style.isRich ? 1 : 2,
           rowGap: style.isRich ? 1 : 0,
-          children: moves
+          children: buttons
         })
       ]
     })
   ];
-  const body = style.isRich ? detail2.body : detail2.text;
+}
+function detailText(style, detail) {
+  const text = style.isRich ? detail.body : detail.text;
+  return text ? style.el.Markdown({ key: "task-markdown", text }) : caption(style, "No description yet.");
+}
+function detailView(style, board, detail, canAct) {
   return [
+    section(style, [
+      style.el.Box({
+        flexDirection: "row",
+        flexWrap: "wrap",
+        columnGap: 2,
+        children: detailCommands(style, detail, canAct)
+      }),
+      ...detailHeading(style, detail),
+      ...board && canAct ? moveSection(style, board, detail) : []
+    ]),
     style.el.Box({
       flexDirection: "column",
-      rowGap: style.isRich ? 1 : 0,
       marginTop: 1,
-      children: [
-        style.el.Box({ flexDirection: "row", flexWrap: "wrap", columnGap: 2, children: commands }),
-        ...detailHeading(style, detail2),
-        ...moveSection
-      ]
-    }),
-    style.el.Box({
-      flexDirection: "column",
-      marginTop: 1,
-      children: body ? [style.el.Markdown({ key: "task-markdown", text: body })] : [caption(style, "No description yet.")]
+      children: [detailText(style, detail)]
     })
   ];
 }
@@ -1357,7 +1475,7 @@ function bodyOf(style, model) {
         key: "set-up",
         label: "Set up TaskPlanner",
         ...chrome(style),
-        ...style.isRich ? { variant: "primary" } : {},
+        ...primary(style),
         onPress: ignore
       })
     ];
@@ -1371,64 +1489,49 @@ function bodyOf(style, model) {
   if (!model.board) return [caption(style, "Loading the board\u2026")];
   return listView(style, model, model.board);
 }
-function draftView(style, board2, draft2) {
-  const states = newTaskStates(board2);
+function choice(key, label, values) {
+  return {
+    key,
+    label,
+    options: values.map((value) => ({ value, label: value })),
+    onSelect: ignore
+  };
+}
+function draftButtons(style) {
+  const { Box, Button } = style.el;
+  const look = chrome(style);
+  return Box({
+    flexDirection: "row",
+    columnGap: 2,
+    children: [
+      Button({ key: "create-task", label: "Create", ...look, ...primary(style), onPress: ignore }),
+      Button({ key: "cancel-new", label: "Cancel", ...look, onPress: ignore })
+    ]
+  });
+}
+function draftView(style, board, draft) {
+  const { Text, Input, Select } = style.el;
   return [
-    style.el.Box({
-      flexDirection: "column",
-      rowGap: style.isRich ? 1 : 0,
-      marginTop: 1,
-      children: [
-        style.el.Text({ ...textStyle(style, "heading"), children: ["New task"] }),
-        style.el.Input({
-          key: NEW_TITLE_KEY,
-          label: "Title",
-          placeholder: "What needs doing?",
-          value: draft2.title,
-          submitLabel: "create",
-          autoFocus: true,
-          onInput: ignore,
-          onSubmit: ignore
-        }),
-        style.el.Select({
-          key: NEW_PRIORITY_KEY,
-          label: "Priority",
-          options: PRIORITIES.map((priority) => ({ value: priority, label: priority })),
-          value: draft2.priority,
-          onSelect: ignore
-        }),
-        style.el.Select({
-          key: NEW_STATE_KEY,
-          label: "State",
-          options: states.map((state) => ({ value: state, label: state })),
-          value: draft2.state,
-          onSelect: ignore
-        }),
-        caption(
-          style,
-          "The server assigns the ID. Add the description afterwards with Edit with Claude."
-        ),
-        style.el.Box({
-          flexDirection: "row",
-          columnGap: 2,
-          children: [
-            style.el.Button({
-              key: "create-task",
-              label: "Create",
-              ...chrome(style),
-              ...style.isRich ? { variant: "primary" } : {},
-              onPress: ignore
-            }),
-            style.el.Button({
-              key: "cancel-new",
-              label: "Cancel",
-              ...chrome(style),
-              onPress: ignore
-            })
-          ]
-        })
-      ]
-    })
+    section(style, [
+      Text({ ...textStyle(style, "heading"), children: ["New task"] }),
+      Input({
+        key: NEW_TITLE_KEY,
+        label: "Title",
+        placeholder: "What needs doing?",
+        value: draft.title,
+        submitLabel: "create",
+        autoFocus: true,
+        onInput: ignore,
+        onSubmit: ignore
+      }),
+      Select({ ...choice(NEW_PRIORITY_KEY, "Priority", PRIORITIES), value: draft.priority }),
+      Select({ ...choice(NEW_STATE_KEY, "State", newTaskStates(board)), value: draft.state }),
+      caption(
+        style,
+        "The server assigns the ID. Add the description afterwards with Edit with Claude."
+      ),
+      draftButtons(style)
+    ])
   ];
 }
 function renderPane(el, model) {
@@ -1451,87 +1554,46 @@ function renderPane(el, model) {
   children.push(...bodyOf(style, model));
   return el.Box({ flexDirection: "column", children });
 }
-function renderBand(el, task, columns, below) {
+function bandButton(place, key, label) {
+  return place.el.Button({ key: `taskplanner-${key}`, label, plain: true, onPress: ignore });
+}
+function renderBand(place, task) {
   const isActive = task.state === IN_PROGRESS_STATE;
-  const buttons = [];
-  if (!isActive) {
-    buttons.push(
-      el.Button({ key: "taskplanner-start", label: "Start", plain: true, onPress: ignore })
-    );
-  }
-  buttons.push(
-    el.Button({ key: "taskplanner-board", label: "Board", plain: true, onPress: ignore })
-  );
+  const mark = isActive ? "\u25B6" : `${task.state} \xB7`;
   const due = task.recurringDue > 0 ? ` \xB7 ${task.recurringDue} recurring due` : "";
-  return bandRow(
-    el,
-    `${isActive ? "\u25B6" : `${task.state} \xB7`} ${task.id} \xB7 ${task.title}${due}`,
-    buttons,
-    columns,
-    below
-  );
+  const board = bandButton(place, "board", "Board");
+  const buttons = isActive ? [board] : [bandButton(place, "start", "Start"), board];
+  return bandRow(place, `${mark} ${task.id} \xB7 ${task.title}${due}`, buttons);
 }
-function renderDueBand(el, recurringDue, columns, below) {
-  const board2 = el.Button({
-    key: "taskplanner-board",
-    label: "Board",
-    plain: true,
-    onPress: ignore
-  });
-  return bandRow(el, `Recurring \xB7 ${recurringDue} due`, [board2], columns, below);
+function renderDueBand(place, recurringDue) {
+  const text = `Recurring \xB7 ${recurringDue} due`;
+  return bandRow(place, text, [bandButton(place, "board", "Board")]);
 }
-function renderSetUpBand(el, columns, below, state) {
-  if (state.isConfirmingDismiss) {
-    const hide = el.Button({
-      key: "taskplanner-set-up-hide",
-      label: "Hide",
-      plain: true,
-      onPress: ignore
-    });
-    const keep = el.Button({
-      key: "taskplanner-set-up-keep",
-      label: "Cancel",
-      plain: true,
-      onPress: ignore
-    });
-    return bandRow(
-      el,
-      "Never show this here again? Ask Claude to bring it back.",
-      [hide, keep],
-      columns,
-      below
-    );
+function renderSetUpBand(place, { isConfirmingDismiss, failure }) {
+  if (isConfirmingDismiss) {
+    return bandRow(place, "Never show this here again? Ask Claude to bring it back.", [
+      bandButton(place, "set-up-hide", "Hide"),
+      bandButton(place, "set-up-keep", "Cancel")
+    ]);
   }
-  const setUp = el.Button({
-    key: "taskplanner-set-up",
-    label: "Set up",
-    plain: true,
-    onPress: ignore
-  });
-  const dismiss = el.Button({
+  const dismiss = place.el.Button({
     key: "taskplanner-set-up-dismiss",
     label: "Hide",
     plain: true,
     role: "dismiss",
     onPress: ignore
   });
-  const text = state.failure ? `TaskPlanner \xB7 could not hide: ${state.failure}` : "TaskPlanner \xB7 no board here";
-  return bandRow(el, text, [setUp, dismiss], columns, below);
+  const text = failure ? `TaskPlanner \xB7 could not hide: ${failure}` : "TaskPlanner \xB7 no board here";
+  return bandRow(place, text, [bandButton(place, "set-up", "Set up"), dismiss]);
 }
-function bandRow(el, text, buttons, columns, below) {
-  const label = truncate(
-    text,
-    Math.max(MIN_LABEL_WIDTH, columns - BAND_BUTTON_ROOM * buttons.length)
-  );
+function bandRow({ el, columns, below }, text, buttons) {
+  const width = Math.max(MIN_LABEL_WIDTH, columns - BAND_BUTTON_ROOM * buttons.length);
+  const label = el.Text({ dimColor: true, children: [truncate(text, width)] });
   return el.Box({
     flexDirection: "column",
     children: [
       below,
-      el.Box({
-        flexDirection: "row",
-        columnGap: 1,
-        children: [el.Text({ dimColor: true, children: [label] }), ...buttons]
-      })
+      el.Box({ flexDirection: "row", columnGap: 1, children: [label, ...buttons] })
     ]
   });
 }
@@ -1543,72 +1605,51 @@ var SERVER_KEY = "taskplanner";
 var POLL_INTERVAL_MS = 5e3;
 var SCHEDULE_CHECK_INTERVAL_MS = 6e4;
 var MISSING_BOARD_TEXT = "No .tasks/ board in this folder or above it.";
-var serverName = null;
-var boardRoot = null;
-var boardSearchFrom = null;
-var board = null;
-var taskIndex = /* @__PURE__ */ new Map();
-var focusCandidates = [];
-var issueCount = 0;
-var activeTab = null;
-var detail = null;
-var pendingDetail = null;
-var errorText = null;
-var isLoading = false;
-var isMissingBoard = false;
-var setUpFolder = null;
-var isSetUpDismissed = false;
-var isConfirmingSetUpDismiss = false;
-var setUpBandTool = null;
-var setUpFailure = null;
-var lastSignature = null;
-var lastInput = null;
-var builtAt = /* @__PURE__ */ new Date(0);
-var pollTimer = null;
-var scheduleTimer = null;
-var refreshRun = null;
-var needsRefresh = false;
-var hasTextScale = false;
-var draft = null;
-var notice = null;
-var expandedStates = /* @__PURE__ */ new Set();
+var session = {
+  serverName: null,
+  setUpBandTool: null,
+  hasTextScale: false,
+  pollTimer: null,
+  scheduleTimer: null,
+  refresh: null,
+  needsRefresh: false
+};
+var state = INITIAL_STATE;
+function show($, next) {
+  state = next;
+  $.ui.invalidate("ui.render");
+}
 async function connectServer($) {
-  if (serverName) return serverName;
+  if (session.serverName) return session.serverName;
   const connection = await $.mcp.connect(SERVER_KEY);
   if (!connection.isConnected) throw new Error(connection.message);
-  serverName = connection.server;
+  session.serverName = connection.server;
   return connection.server;
 }
 async function hasBoardAt($, dir) {
   return $.fs.exists(joinPath(dir, ".tasks", "config.json"));
 }
 async function findBoardRoot($, starts) {
-  for (const start of starts) {
-    for (const dir of ancestorDirs(start)) {
-      if (await hasBoardAt($, dir)) return dir;
-    }
+  for (const dir of starts.flatMap(ancestorDirs)) {
+    if (await hasBoardAt($, dir)) return dir;
   }
   return null;
 }
 async function locateBoard($) {
   const starts = [await $.session.cwd(), await $.session.root()];
-  const searchFrom = starts.join("|");
-  if (searchFrom === boardSearchFrom && boardRoot && await hasBoardAt($, boardRoot)) {
+  const searchedFrom = starts.join("|");
+  const { boardRoot } = state;
+  if (searchedFrom === state.searchedFrom && boardRoot && await hasBoardAt($, boardRoot)) {
     return boardRoot;
   }
-  boardSearchFrom = searchFrom;
   const found = await findBoardRoot($, starts);
-  if (found !== boardRoot) {
-    forgetBoard();
-    expandedStates.clear();
-  }
-  boardRoot = found;
+  state = boardLocated(state, found, searchedFrom);
   return found;
 }
 async function serverAndRoot($) {
   const server = await connectServer($);
-  const workspace_root = board?.workspaceRoot ?? boardRoot ?? await $.session.root();
-  return { server, workspace_root };
+  const known = state.board?.workspaceRoot ?? state.boardRoot;
+  return { server, workspace_root: known ?? await $.session.root() };
 }
 async function readTextOrEmpty($, path) {
   try {
@@ -1617,45 +1658,17 @@ async function readTextOrEmpty($, path) {
     return "";
   }
 }
+async function statOf($, tasksDir, name) {
+  const { size, mtimeMs } = await $.fs.stat(joinPath(tasksDir, name));
+  return { name, size, mtimeMs };
+}
 async function readSignature($, tasksDir) {
   const entries = await $.fs.list(tasksDir);
+  const names = entries.filter(({ kind, name }) => kind === "file" && BOARD_FILE_PATTERN.test(name)).map(({ name }) => name);
+  if (await $.fs.exists(joinPath(tasksDir, RUN_LOG_FILE))) names.push(RUN_LOG_FILE);
   const files = [];
-  for (const entry of entries) {
-    if (entry.kind !== "file" || !BOARD_FILE_PATTERN.test(entry.name)) continue;
-    const stat = await $.fs.stat(joinPath(tasksDir, entry.name));
-    files.push({ name: entry.name, size: stat.size, mtimeMs: stat.mtimeMs });
-  }
-  const runLogPath = joinPath(tasksDir, RUN_LOG_FILE);
-  if (await $.fs.exists(runLogPath)) {
-    const stat = await $.fs.stat(runLogPath);
-    files.push({ name: RUN_LOG_FILE, size: stat.size, mtimeMs: stat.mtimeMs });
-  }
+  for (const name of names) files.push(await statOf($, tasksDir, name));
   return boardSignature(files);
-}
-function forgetBoard() {
-  board = null;
-  taskIndex = /* @__PURE__ */ new Map();
-  focusCandidates = [];
-  issueCount = 0;
-  detail = null;
-  pendingDetail = null;
-  lastSignature = null;
-  lastInput = null;
-}
-function detailFor(id, state) {
-  const indexed = findTask(taskIndex, id, state);
-  return indexed ? taskDetailOf(indexed) : null;
-}
-function reopenDetail() {
-  if (pendingDetail) {
-    const created = detailFor(pendingDetail.id, pendingDetail.state);
-    if (created) {
-      detail = created;
-      pendingDetail = null;
-    }
-  } else if (detail) {
-    detail = detailFor(detail.id, detail.state);
-  }
 }
 async function isSetUpDismissedAt($, folder) {
   try {
@@ -1666,46 +1679,26 @@ async function isSetUpDismissedAt($, folder) {
 }
 async function markMissingBoard($) {
   const folder = await $.session.root();
-  if (folder !== setUpFolder) {
-    isSetUpDismissed = await isSetUpDismissedAt($, folder);
-    isConfirmingSetUpDismiss = false;
-    setUpFailure = null;
-    setUpFolder = folder;
-  }
-  isMissingBoard = true;
-  forgetBoard();
+  const { setUp } = state;
+  const isDismissed = folder === setUp.folder ? setUp.isDismissed : await isSetUpDismissedAt($, folder);
+  state = boardMissing(state, folder, isDismissed);
 }
 async function setSetUpHidden($, isHidden) {
   const folder = await $.session.root();
   const key = setUpDismissedKey(folder);
   if (isHidden) await $.store.set(key, true);
   else await $.store.delete(key);
-  setUpFolder = folder;
-  isSetUpDismissed = isHidden;
-  isConfirmingSetUpDismiss = false;
-  setUpFailure = null;
-  $.ui.invalidate("ui.render");
+  show($, setUpHidden(state, folder, isHidden));
   return folder;
 }
 async function answerSetUpBandTool($, e) {
   if (typeof e.show !== "boolean") return { deny: "`show` must be true or false." };
   try {
     const folder = await setSetUpHidden($, !e.show);
-    return { result: setUpBandToolText(e.show, folder, !isMissingBoard) };
+    return { result: setUpBandToolText(e.show, folder, !state.isMissingBoard) };
   } catch (error) {
     return { deny: errorMessage(error) };
   }
-}
-function applyBoard(input, now) {
-  const read = buildBoard(input.states, input.texts, { expandedStates, now }, input.root);
-  board = read.snapshot;
-  taskIndex = read.tasks;
-  focusCandidates = read.focusCandidates;
-  issueCount = read.issueCount;
-  activeTab = pickTab(board, activeTab);
-  lastInput = input;
-  builtAt = now;
-  reopenDetail();
 }
 async function loadBoard($) {
   const root = await locateBoard($);
@@ -1713,88 +1706,81 @@ async function loadBoard($) {
     await markMissingBoard($);
     return;
   }
-  isMissingBoard = false;
+  state = { ...state, isMissingBoard: false };
   const tasksDir = joinPath(root, ".tasks");
   const signature = await readSignature($, tasksDir);
   const states = readConfigStates(await $.fs.read(joinPath(tasksDir, "config.json")));
   const texts = /* @__PURE__ */ new Map();
-  for (const state of states) {
-    texts.set(state.fileName, await readTextOrEmpty($, joinPath(tasksDir, state.fileName)));
+  for (const fileName of [...states.map((s) => s.fileName), RUN_LOG_FILE]) {
+    texts.set(fileName, await readTextOrEmpty($, joinPath(tasksDir, fileName)));
   }
-  texts.set(RUN_LOG_FILE, await readTextOrEmpty($, joinPath(tasksDir, RUN_LOG_FILE)));
-  applyBoard({ states, texts, root }, new Date(await $.clock.now()));
-  lastSignature = signature;
+  const now = new Date(await $.clock.now());
+  state = { ...boardRead(state, { states, texts, root }, now), signature };
+}
+async function loadOrFail($) {
+  try {
+    await loadBoard($);
+    state = { ...state, error: null };
+  } catch (error) {
+    state = failed(state, errorMessage(error));
+  }
 }
 async function runRefresh($) {
-  isLoading = true;
-  $.ui.invalidate("ui.render");
-  try {
-    do {
-      needsRefresh = false;
-      try {
-        await loadBoard($);
-        errorText = null;
-      } catch (error) {
-        errorText = errorMessage(error);
-      }
-    } while (needsRefresh);
-  } finally {
-    isLoading = false;
-    refreshRun = null;
-    $.ui.invalidate("ui.render");
-  }
+  show($, { ...state, isLoading: true });
+  do {
+    session.needsRefresh = false;
+    await loadOrFail($);
+  } while (session.needsRefresh);
+  session.refresh = null;
+  show($, { ...state, isLoading: false });
 }
 function refreshBoard($) {
-  if (refreshRun) {
-    needsRefresh = true;
-    return refreshRun;
-  }
-  refreshRun = runRefresh($);
-  return refreshRun;
+  if (session.refresh) session.needsRefresh = true;
+  else session.refresh = runRefresh($);
+  return session.refresh;
 }
 async function syncIfChanged($) {
   try {
-    const root = await locateBoard($);
-    if (!root) {
-      if (!isMissingBoard || board) {
-        await markMissingBoard($);
-        $.ui.invalidate("ui.render");
-      }
-      return;
-    }
-    if (board && await readSignature($, joinPath(root, ".tasks")) === lastSignature) {
-      await refreshDueFlags($);
-      return;
-    }
+    if (await isCurrent($)) return;
   } catch (error) {
-    errorText = errorMessage(error);
-    $.ui.invalidate("ui.render");
+    show($, failed(state, errorMessage(error)));
     return;
   }
   await refreshBoard($);
 }
+async function isCurrent($) {
+  const root = await locateBoard($);
+  if (!root) {
+    if (!state.isMissingBoard || state.board) {
+      await markMissingBoard($);
+      $.ui.invalidate("ui.render");
+    }
+    return true;
+  }
+  if (!state.board) return false;
+  if (await readSignature($, joinPath(root, ".tasks")) !== state.signature) return false;
+  await refreshDueFlags($);
+  return true;
+}
 async function refreshDueFlags($) {
   const now = new Date(await $.clock.now());
-  const tasks = [...taskIndex.values()].flat().map(({ task }) => task);
-  if (!lastInput || !scheduleFiredSince(tasks, builtAt, now)) return;
-  applyBoard(lastInput, now);
-  $.ui.invalidate("ui.render");
+  const { input, tasks, builtAt } = state;
+  const all = [...tasks.values()].flat().map(({ task }) => task);
+  if (input && scheduleFiredSince(all, builtAt, now)) show($, boardRead(state, input, now));
 }
 function startScheduleChecks($) {
-  if (scheduleTimer) return;
-  scheduleTimer = $.clock.every(SCHEDULE_CHECK_INTERVAL_MS, () => {
+  session.scheduleTimer ??= $.clock.every(SCHEDULE_CHECK_INTERVAL_MS, () => {
     void refreshDueFlags($);
   });
 }
 function startPolling($) {
-  if (pollTimer) return;
-  pollTimer = $.clock.every(POLL_INTERVAL_MS, () => {
+  session.pollTimer ??= $.clock.every(POLL_INTERVAL_MS, () => {
     void syncIfChanged($);
   });
 }
 function stopPolling() {
-  pollTimer?.cancel();
-  pollTimer = null;
+  session.pollTimer?.cancel();
+  session.pollTimer = null;
 }
 async function openPane($) {
   await $.ui.open({ id: PANE_ID, title: PANE_TITLE, focus: true, closeOnEscape: true });
@@ -1807,23 +1793,14 @@ async function resumeAfterLoad($) {
   startScheduleChecks($);
   await syncIfChanged($);
 }
-function selectTab($, state) {
-  notice = null;
-  activeTab = state;
-  detail = null;
-  $.ui.invalidate("ui.render");
-}
-async function showAll($, state) {
-  expandedStates.add(state);
+async function showAll($) {
+  if (!state.tab) return;
+  state = shownInFull(state, state.tab);
   await refreshBoard($);
 }
-function openTask($, id, state) {
-  notice = null;
-  detail = detailFor(id, state);
-  errorText = detail ? null : `${id} is no longer on the board.`;
-  $.ui.invalidate("ui.render");
-}
-async function moveTask($, id, target) {
+async function moveOpenTask($, target) {
+  if (!state.detail) return;
+  const { id } = state.detail;
   try {
     const { server, workspace_root } = await serverAndRoot($);
     const result = await $.mcp.call(server, "taskplanner_move", {
@@ -1833,53 +1810,48 @@ async function moveTask($, id, target) {
     });
     if (result.isError) throw new Error(resultText(result));
   } catch (error) {
-    errorText = errorMessage(error);
-    $.ui.invalidate("ui.render");
+    show($, failed(state, errorMessage(error)));
     return;
   }
-  if (detail) detail = { ...detail, state: target };
+  state = taskMoved(state, target);
   await refreshBoard($);
 }
 async function createTask($) {
-  if (!draft) return;
-  const title = draft.title.trim();
+  if (!state.draft) return;
+  const { priority, state: stateName } = state.draft;
+  const title = state.draft.title.trim();
   if (!title) {
-    notice = "Give the task a title first.";
-    $.ui.invalidate("ui.render");
+    show($, noticed(state, "Give the task a title first."));
     return;
   }
-  const { priority, state } = draft;
   try {
     const { server, workspace_root } = await serverAndRoot($);
     const result = await $.mcp.call(server, "taskplanner_create", {
       workspace_root,
       title,
       priority,
-      state
+      state: stateName
     });
     if (result.isError) throw new Error(resultText(result));
-    const id = createdTaskId(result);
-    draft = null;
-    activeTab = state;
-    notice = id ? `Created ${id} in ${state}.` : `Created the task in ${state}.`;
-    pendingDetail = id ? { id, state } : null;
+    state = draftCreated(state, stateName, createdTaskId(result));
     await refreshBoard($);
   } catch (error) {
-    errorText = errorMessage(error);
+    state = failed(state, errorMessage(error));
   }
   $.ui.invalidate("ui.render");
 }
-async function editTask($, task) {
-  const text = editPrompt(task);
-  const filled = await $.prompt.fill({ text });
-  notice = filled.isFilled ? "Describe the change in the prompt below and press Enter." : `Ask Claude: "${text}\u2026"`;
-  $.ui.invalidate("ui.render");
+async function editOpenTask($) {
+  if (!state.detail) return;
+  const text = editPrompt(state.detail);
+  const { isFilled } = await $.prompt.fill({ text });
+  const notice = isFilled ? "Describe the change in the prompt below and press Enter." : `Ask Claude: "${text}\u2026"`;
+  show($, noticed(state, notice));
 }
 async function boardDigest($) {
   await refreshBoard($);
-  if (isMissingBoard) return MISSING_BOARD_TEXT;
-  if (!board) return `TaskPlanner: ${errorText ?? "the board could not be read."}`;
-  return boardDigestText(board);
+  if (state.isMissingBoard) return MISSING_BOARD_TEXT;
+  if (!state.board) return `TaskPlanner: ${state.error ?? "the board could not be read."}`;
+  return boardDigestText(state.board);
 }
 async function runBoardCommand($) {
   const surfaces = await $.session.surfaces();
@@ -1893,95 +1865,54 @@ async function startSession($) {
     description: "Open the TaskPlanner board pane",
     immediate: true
   }).catch((error) => {
-    errorText = errorMessage(error);
+    state = failed(state, errorMessage(error));
   });
-  setUpBandTool = await $.tool.register(SETUP_BAND_TOOL).then(({ tool }) => tool).catch(() => null);
-  hasTextScale = await $.session.version().then(({ version }) => supportsTextScale(version)).catch(() => false);
+  session.setUpBandTool = await $.tool.register(SETUP_BAND_TOOL).then(({ tool }) => tool).catch(() => null);
+  session.hasTextScale = await $.session.version().then(({ version }) => supportsTextScale(version)).catch(() => false);
   void resumeAfterLoad($);
 }
-function paneModel(e) {
+function paneModel({ props, surface }) {
   return {
-    board,
-    tab: activeTab,
-    detail,
-    draft,
-    notice,
-    error: errorText,
-    issueCount,
-    isLoading,
-    isMissingBoard,
-    columns: e.props.bodyColumns,
-    surface: e.surface,
-    hasTextScale
+    ...state,
+    columns: props.bodyColumns,
+    surface,
+    hasTextScale: session.hasTextScale
   };
 }
-function closeDetail($) {
-  detail = null;
-  notice = null;
-  $.ui.invalidate("ui.render");
-}
 async function startTask($, task) {
-  await $.prompt.submit({ text: startPrompt(task), asUser: true });
+  if (task) await $.prompt.submit({ text: startPrompt(task), asUser: true });
+}
+async function startFocusTask($) {
+  const focus = focusTask(state.focusCandidates);
+  await startTask($, focus && taskDetailOf(focus));
 }
 async function submitSetUp($) {
   await $.prompt.submit({ text: SETUP_PROMPT, asUser: true });
-}
-function openDraft($) {
-  draft = startDraft(board);
-  detail = null;
-  notice = null;
-  $.ui.invalidate("ui.render");
-}
-function cancelDraft($) {
-  draft = null;
-  $.ui.invalidate("ui.render");
-}
-function setDraftTitle(title) {
-  if (draft) draft = { ...draft, title };
-}
-function updateDraft($, change) {
-  if (draft) draft = { ...draft, ...change };
-  $.ui.invalidate("ui.render");
-}
-function askSetUpDismiss($) {
-  isConfirmingSetUpDismiss = true;
-  setUpFailure = null;
-  $.ui.invalidate("ui.render");
 }
 async function confirmSetUpDismiss($) {
   try {
     await setSetUpHidden($, true);
   } catch (error) {
-    isConfirmingSetUpDismiss = false;
-    setUpFailure = errorMessage(error);
-    $.ui.invalidate("ui.render");
+    show($, dismissFailed(state, errorMessage(error)));
   }
 }
-function cancelSetUpDismiss($) {
-  isConfirmingSetUpDismiss = false;
-  $.ui.invalidate("ui.render");
-}
-async function startFocusTask($) {
-  const focus = focusTask(focusCandidates);
-  if (focus) await startTask($, taskDetailOf(focus));
+async function renderSetUpOffer($, e, next) {
+  if (state.setUp.isDismissed) return next(e);
+  const elements = $.ui.resolve(e);
+  const below = await next(e);
+  return renderSetUpBand({ el: elements, columns: e.props.bodyColumns, below }, state.setUp);
 }
 async function renderAbovePrompt($, e, next) {
   if (e.props.hasSurvey) return next(e);
-  if (isMissingBoard) {
-    if (isSetUpDismissed) return next(e);
-    const elements2 = $.ui.resolve(e);
-    const below2 = await next(e);
-    const state = { isConfirmingDismiss: isConfirmingSetUpDismiss, failure: setUpFailure };
-    return renderSetUpBand(elements2, e.props.bodyColumns, below2, state);
-  }
-  const focus = focusTask(focusCandidates);
-  const recurringDue = board ? boardDueCount(board) : 0;
+  if (state.isMissingBoard) return renderSetUpOffer($, e, next);
+  const focus = focusTask(state.focusCandidates);
+  const recurringDue = state.board ? boardDueCount(state.board) : 0;
   if (!focus && recurringDue === 0) return next(e);
   const elements = $.ui.resolve(e);
-  const below = await next(e);
-  if (!focus) return renderDueBand(elements, recurringDue, e.props.bodyColumns, below);
-  const band = { id: focus.task.id, title: focus.task.title, state: focus.state, recurringDue };
-  return renderBand(elements, band, e.props.bodyColumns, below);
+  const place = { el: elements, columns: e.props.bodyColumns, below: await next(e) };
+  if (!focus) return renderDueBand(place, recurringDue);
+  const { task, state: stateName } = focus;
+  return renderBand(place, { id: task.id, title: task.title, state: stateName, recurringDue });
 }
 async function onSessionStart($, e, next) {
   await startSession($);
@@ -1993,25 +1924,25 @@ function onRenderPane($, e) {
 async function runPress($, action) {
   switch (action.kind) {
     case "tab":
-      return selectTab($, action.state);
+      return show($, tabSelected(state, action.state));
     case "open":
-      return openTask($, action.id, action.state);
+      return show($, taskOpened(state, action));
     case "move":
-      return detail ? moveTask($, detail.id, action.target) : void 0;
+      return moveOpenTask($, action.target);
     case "showAll":
-      return activeTab ? void showAll($, activeTab) : void 0;
+      return void showAll($);
     case "back":
-      return closeDetail($);
+      return show($, taskClosed(state));
     case "start":
-      return detail ? void startTask($, detail) : void 0;
+      return void startTask($, state.detail);
     case "edit":
-      return detail ? void editTask($, detail) : void 0;
+      return void editOpenTask($);
     case "refresh":
       return void refreshBoard($);
     case "newTask":
-      return openDraft($);
+      return show($, draftStarted(state));
     case "cancelNew":
-      return cancelDraft($);
+      return show($, draftDropped(state));
     case "create":
       return createTask($);
     case "setUp":
@@ -2021,11 +1952,11 @@ async function runPress($, action) {
     case "startFocus":
       return void startFocusTask($);
     case "askDismiss":
-      return askSetUpDismiss($);
+      return show($, dismissAsked(state));
     case "confirmDismiss":
       return void confirmSetUpDismiss($);
     case "cancelDismiss":
-      return cancelSetUpDismiss($);
+      return show($, dismissCancelled(state));
     default:
       return assertNever(action);
   }
@@ -2035,26 +1966,27 @@ function assertNever(value) {
 }
 async function onPress($, e, next) {
   if (!isOwnPlugin(e.plugin)) return next(e);
-  const action = pressAction(e.element, board, detail);
+  const action = pressAction(e.element, state.board, state.detail);
   if (!action) return next(e);
   await runPress($, action);
   return { element: e.element };
 }
 async function onInput($, e, next) {
-  if (!isOwnPlugin(e.plugin) || e.element !== NEW_TITLE_KEY || !draft) return next(e);
-  setDraftTitle(e.value);
+  if (!isOwnPlugin(e.plugin) || e.element !== NEW_TITLE_KEY || !state.draft) return next(e);
+  state = draftChanged(state, { title: e.value });
   if (e.kind === "submit") await createTask($);
   return { element: e.element, value: e.value };
 }
 async function onSelect($, e, next) {
   if (!isOwnPlugin(e.plugin)) return next(e);
-  if (e.element === NEW_PRIORITY_KEY) updateDraft($, { priority: e.value });
-  else if (e.element === NEW_STATE_KEY) updateDraft($, { state: e.value });
+  if (e.element === NEW_PRIORITY_KEY) show($, draftChanged(state, { priority: e.value }));
+  else if (e.element === NEW_STATE_KEY) show($, draftChanged(state, { state: e.value }));
   else return next(e);
   return { element: e.element, value: e.value };
 }
 async function onToolCall($, e, next) {
-  if (setUpBandTool !== null && e.tool === setUpBandTool) return answerSetUpBandTool($, e);
+  if (session.setUpBandTool !== null && e.tool === session.setUpBandTool)
+    return answerSetUpBandTool($, e);
   const result = await next(e);
   if (shouldRefreshAfterTool(e.tool, e)) void refreshBoard($);
   return result;
@@ -2062,8 +1994,7 @@ async function onToolCall($, e, next) {
 async function onPaneClose($, e, next) {
   const result = await next(e);
   if (e.id === PANE_ID) {
-    detail = null;
-    expandedStates.clear();
+    state = paneClosed(state);
     stopPolling();
   }
   return result;
