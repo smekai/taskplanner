@@ -2,7 +2,7 @@
 
 ## TASK-113: Refactor the whole codebase: small functions, flat conditions, no duplication
 **Priority:** P1 | **Tags:** refactor, core, ui | **Epic:** 3.2
-**Updated:** 2026-12-29 10:45
+**Updated:** 2026-12-29 11:00
 
 All code refactoring of 3.2 in one task: bring the hand-written code to the usual standards (Martin Fowler, *Refactoring*). TASK-107 reviewed the architecture and fixed bugs; it did not reshape the code. TASK-109, TASK-110, TASK-111 and TASK-112 are merged in here. Behaviour, the board format and the public API of `@smekai/taskplanner` stay the same.
 
@@ -41,5 +41,15 @@ Copied blocks are few and short: the message cases both VS Code panels share, th
 - The bundles must not grow noticeably.
 
 **Done when** no webview script lives in a string, the store has one way to hold a state, the limits are ESLint errors and lint passes, every exemption is listed in the done-summary with its reason, and the release gate passes.
+
+### Plan
+
+Three pull requests, one after another; each branch starts from the one before.
+
+- **1. Core and MCP server.** One way to hold a state; `TaskStore` split into contents, archive, used IDs and changes; one module per MCP tool; the rest of core under the limits.
+- **2. VS Code.** Page scripts and styles in real files built into the extension bundle; one function per HTML part; typed panel messages; commands and `activate` in small functions, with tests first where there are none.
+- **3. Claude pane, MCP board, lint.** One pane state object with pure transitions; the limits as ESLint errors; docs.
+- **Safety net:** a snapshot of the store, the MCP answers, the VS Code pages and the pane on the same boards, compared after every commit; each moved guard is broken once.
+- **Risks:** the server bundle's 256 KiB limit; page scripts have few tests, so they also run in a browser.
 
 ---
