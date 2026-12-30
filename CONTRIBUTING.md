@@ -240,7 +240,7 @@ deliberate deviation from an API contract, an output format that must match byte
 Comments are welcome in tests, where a name plus a short note explains the failure a case guards
 against better than a comment beside the code it guards.
 
-This is enforced, not merely advised: `npm run lint` runs `scripts/check-comments.js`, which fails
+This is enforced, not merely advised: `npm run lint` runs `scripts/code-standard/check-comments.cjs`, which fails
 the build on any comment in `src/`, `mcp/src/`, `views/vscode/src/`, `views/mcp-app/` and `views/claude/mod/src/`; tests are exempt. Machine directives (`eslint-disable`,
 `@ts-expect-error`, `prettier-ignore`) are exempt. When a comment really is the right answer,
 prefix it with `WHY:` and state the reason; the check reports how many such comments exist, so the

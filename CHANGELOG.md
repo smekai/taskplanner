@@ -6,6 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+- For contributors: the code standard and its checks can be copied into another repository. `scripts/code-standard/` reads folders and exceptions from `code-standard.json`, and old findings can be frozen in a list that only shrinks (TASK-119).
 - Agent instructions no longer point at folders that were removed, and `npm run check` typechecks, lints and tests before a change is called done (TASK-114).
 - Done and Rejected are read together with the other states. A section there that cannot be read is reported at once, and filtering the VS Code task list by Done shows its tasks instead of "No tasks" (TASK-113).
 - Every pull request now installs the packed npm package on Linux and tests the MCP server in it, so a broken package is caught before a release (TASK-062).

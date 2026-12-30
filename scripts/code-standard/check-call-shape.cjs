@@ -1,50 +1,22 @@
 #!/usr/bin/env node
 const fs = require('fs');
 const path = require('path');
-const ts = require('typescript');
+const {
+  ROOT,
+  SETTINGS_FILE,
+  againstBaseline,
+  parse,
+  rel,
+  settings,
+  sourceFiles,
+  ts,
+} = require('./project.cjs');
 
-const ROOT = path.join(__dirname, '..');
-const DEFAULT_ROOTS = [
-  path.join(ROOT, 'src'),
-  path.join(ROOT, 'mcp', 'src'),
-  path.join(ROOT, 'views', 'vscode', 'src'),
-  path.join(ROOT, 'views', 'mcp-app', 'board'),
-  path.join(ROOT, 'views', 'claude', 'mod', 'src'),
-];
-const GIVEN_ROOTS = process.argv.slice(2).map((dir) => path.resolve(dir));
-const ROOTS = GIVEN_ROOTS.length > 0 ? GIVEN_ROOTS : DEFAULT_ROOTS;
-const HOOKS = new Set([
-  'onSessionStart',
-  'runBoardCommand',
-  'onRenderPane',
-  'renderAbovePrompt',
-  'onPress',
-  'onInput',
-  'onSelect',
-  'onToolCall',
-  'onPaneClose',
-  'onTurnComplete',
-  'main',
-]);
-const FILE_DEPTH = {
-  'views/claude/mod/src/register.ts': 9,
-  'views/claude/mod/src/paneView.ts': 6,
-};
+const HANDLERS = new Set(settings.namedHandlers ?? []);
+const EXEMPT_RETURN_TYPES = new Set(settings.exemptReturnTypes ?? []);
+const FILE_DEPTH = settings.callDepthExceptions ?? {};
 const IN_FILE_LIMIT = 5;
 const CROSS_FILE_LIMIT = 10;
-
-function sourceFiles(dir, found = []) {
-  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
-    const full = path.join(dir, entry.name);
-    if (entry.isDirectory()) sourceFiles(full, found);
-    else if (entry.name.endsWith('.ts')) found.push(full);
-  }
-  return found;
-}
-
-function rel(file) {
-  return path.relative(ROOT, file).replace(/\\/g, '/');
-}
 
 function hasExport(node) {
   const mods = ts.canHaveModifiers(node) ? ts.getModifiers(node) : undefined;
@@ -83,7 +55,7 @@ function collectFunctions(source) {
       const classExported = ts.isClassDeclaration(owner) && hasExport(owner);
       const isPrivate = Boolean(
         ts.canHaveModifiers(node) &&
-          ts.getModifiers(node)?.some((mod) => mod.kind === ts.SyntaxKind.PrivateKeyword),
+        ts.getModifiers(node)?.some((mod) => mod.kind === ts.SyntaxKind.PrivateKeyword),
       );
       found.push({
         name: `${owner.name ? owner.name.text : 'class'}.${node.name.text}`,
@@ -192,8 +164,8 @@ function longest(name, graph, stack) {
 
 function resolveImport(fromFile, specifier) {
   if (!specifier.startsWith('.')) return null;
-  const base = path.resolve(path.dirname(fromFile), specifier.replace(/\.js$/, ''));
-  for (const candidate of [`${base}.ts`, path.join(base, 'index.ts')]) {
+  const base = path.resolve(path.dirname(fromFile), specifier.replace(/\.[jt]sx?$/, ''));
+  for (const candidate of [`${base}.ts`, `${base}.tsx`, path.join(base, 'index.ts')]) {
     if (fs.existsSync(candidate)) return candidate;
   }
   return null;
@@ -201,12 +173,10 @@ function resolveImport(fromFile, specifier) {
 
 const nano = [];
 const depthErrors = [];
-const files = ROOTS.filter((root) => fs.existsSync(root)).flatMap((root) => sourceFiles(root));
 const modules = new Map();
 
-for (const file of files) {
-  const text = fs.readFileSync(file, 'utf-8');
-  const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true);
+for (const file of sourceFiles()) {
+  const source = parse(file);
   const fns = collectFunctions(source);
   const names = new Set(fns.filter((fn) => !fn.method).map((fn) => fn.name));
   const methodsByOwner = new Map();
@@ -221,16 +191,20 @@ for (const file of files) {
   }
 
   for (const fn of fns) {
-    if (fn.exported || fn.method || HOOKS.has(fn.name)) continue;
+    if (fn.exported || fn.method || HANDLERS.has(fn.name)) continue;
     const lines = bodyLines(fn.body);
     if (lines < 1 || lines > 3) continue;
-    if (isPredicate(fn.node)) continue;
+    if (isPredicate(fn.node) || EXEMPT_RETURN_TYPES.has(fn.node.type?.getText().split('.').pop())) {
+      continue;
+    }
     const seen = usage(source, fn);
     if (seen.recursive || seen.values > 0) continue;
     if (seen.calls < 1 || seen.calls > 2) continue;
-    nano.push(
-      `${rel(file)}:${fn.line} ${fn.name} is ${lines} line(s) and called ${seen.calls} time(s). Inline it at the call site; keep the name as a local const if the name carries the meaning.`,
-    );
+    nano.push({
+      file: rel(file),
+      line: fn.line,
+      text: `${fn.name} is ${lines} line(s) and called ${seen.calls} time(s). Inline it at the call site; keep the name as a local const if the name carries the meaning.`,
+    });
   }
 
   let best = [];
@@ -246,10 +220,8 @@ for (const file of files) {
     );
   } else if (FILE_DEPTH[rel(file)] !== undefined && depth < FILE_DEPTH[rel(file)]) {
     depthErrors.push(
-      `${rel(file)} call chain is now ${depth}, below its exception ${FILE_DEPTH[rel(file)]}. Lower the exception in scripts/check-call-shape.js.`,
+      `${rel(file)} call chain is now ${depth}, below its exception ${FILE_DEPTH[rel(file)]}. Lower callDepthExceptions in ${SETTINGS_FILE}.`,
     );
-  } else if (FILE_DEPTH[rel(file)] === undefined && depth > IN_FILE_LIMIT) {
-    depthErrors.push(`${rel(file)} call chain is ${depth} deep.`);
   }
 
   const imports = new Map();
@@ -294,7 +266,9 @@ function crossChain(file, name, stack) {
       }
       if (
         node !== body &&
-        (ts.isFunctionDeclaration(node) || ts.isArrowFunction(node) || ts.isFunctionExpression(node))
+        (ts.isFunctionDeclaration(node) ||
+          ts.isArrowFunction(node) ||
+          ts.isFunctionExpression(node))
       ) {
         return;
       }
@@ -307,25 +281,31 @@ function crossChain(file, name, stack) {
 
 for (const [file, mod] of modules) {
   for (const fn of mod.fns) {
-    if (!fn.exported && !HOOKS.has(fn.name)) continue;
+    if (!fn.exported && !HANDLERS.has(fn.name)) continue;
     const chain = crossChain(file, fn.name, []);
     const depth = chain.length - 1;
     if (depth > CROSS_FILE_LIMIT) {
-      cross.push(`${depth} ${chain.map((step) => step.replace(ROOT + path.sep, '').replace(/\\/g, '/')).join(' -> ')}`);
+      cross.push(
+        `${depth} ${chain.map((step) => step.replace(ROOT + path.sep, '').replace(/\\/g, '/')).join(' -> ')}`,
+      );
     }
   }
 }
 
-if (nano.length === 0 && depthErrors.length === 0) {
-  console.log('check-call-shape: clean');
+const { errors: nanoErrors, frozen } = againstBaseline('nanoFunctions', nano);
+
+if (nanoErrors.length === 0 && depthErrors.length === 0) {
+  const note = frozen > 0 ? ` (${frozen} old nano-function(s) in the baseline)` : '';
+  console.log(`check-call-shape: clean${note}`);
 } else {
-  if (nano.length > 0) {
-    console.error(`\ncheck-call-shape: ${nano.length} nano-function(s).\n`);
-    for (const line of nano) console.error('  ' + line);
+  if (nanoErrors.length > 0) {
+    console.error(`\ncheck-call-shape: nano-functions.\n`);
+    for (const line of nanoErrors) console.error('  ' + line);
     console.error(`
 A function stays when its name lets a reader skip the body. A non-exported
 function of 1-3 lines called once or twice does not: inline it. Exceptions:
-passed as a value, recursive, a type predicate, or a named hook in register.ts.
+passed as a value, recursive, a type predicate, or named in namedHandlers or
+exemptReturnTypes of ${SETTINGS_FILE}.
 `);
   }
   if (depthErrors.length > 0) {
@@ -335,8 +315,10 @@ passed as a value, recursive, a type predicate, or a named hook in register.ts.
 }
 
 if (cross.length > 0) {
-  console.warn(`\ncheck-call-shape: ${cross.length} cross-file chain(s) deeper than ${CROSS_FILE_LIMIT} (warning).\n`);
+  console.warn(
+    `\ncheck-call-shape: ${cross.length} cross-file chain(s) deeper than ${CROSS_FILE_LIMIT} (warning).\n`,
+  );
   for (const line of cross.slice(0, 20)) console.warn('  ' + line);
 }
 
-process.exit(nano.length === 0 && depthErrors.length === 0 ? 0 : 1);
+process.exit(nanoErrors.length === 0 && depthErrors.length === 0 ? 0 : 1);

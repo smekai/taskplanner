@@ -34,7 +34,7 @@ export function fallbackRoots(clientRoots: string[]): string[] {
     const realDistDir = fs.realpathSync(__dirname);
     push(path.resolve(realDistDir, '..', '..'));
   } catch {
-    // best-effort only
+    // WHY: the unresolved folder is already a candidate, so a link that cannot be read loses nothing.
   }
 
   return Array.from(candidates);
