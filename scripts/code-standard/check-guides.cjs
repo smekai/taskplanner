@@ -11,7 +11,10 @@ const {
   notPaths = [],
 } = settings.guides;
 const TICK = /`([^`\n]+)`/g;
-const LINK = /\]\(([^()\s]+)\)/g;
+const CODE = /^ *(```+|~~~+)[\s\S]*?^ *\1|(`+)(?!`)[\s\S]*?(?<!`)\2(?!`)/gm;
+const LINK_START = /\]\(\s*/g;
+const LINK_END = /^\s*("(\\.|[^"\\])*"|'(\\.|[^'\\])*'|\((\\.|[^()\\])*\))?\s*\)/;
+const NETWORK = /^([a-z][a-z\d+.-]*:|\/\/)/i;
 const MANAGED_BLOCK = /<!-- TASKPLANNER:START -->[\s\S]*?<!-- TASKPLANNER:END -->/;
 
 function ownRules(name) {
@@ -46,6 +49,35 @@ function pathExists(rel, guideFile) {
   });
 }
 
+function linkTarget(text, start) {
+  let end = start;
+  let depth = 0;
+  if (text[start] === '<') end = text.indexOf('>', start) + 1;
+  else {
+    while (end < text.length && !/\s/.test(text[end])) {
+      if (text[end] === '(') depth++;
+      if (text[end] === ')' && depth-- === 0) break;
+      end += text[end] === '\\' ? 2 : 1;
+    }
+  }
+  if (!LINK_END.test(text.slice(end))) return null;
+  return text
+    .slice(start, end)
+    .replace(/^<(.*)>$/, '$1')
+    .replace(/\\([!-/:-@[-`{-~])/g, '$1');
+}
+
+function linkedFile(target) {
+  if (NETWORK.test(target)) return null;
+  return target.split(/[?#]/)[0].replace(/(%[\da-f]{2})+/gi, (escapes) => {
+    try {
+      return decodeURIComponent(escapes);
+    } catch {
+      return escapes;
+    }
+  });
+}
+
 const offenders = [];
 
 const claudeRules = ownRules('CLAUDE.md');
@@ -68,10 +100,11 @@ for (const guide of GUIDE_FILES) {
     if (untracked.some((root) => rel === root || rel.startsWith(`${root}/`))) continue;
     if (!pathExists(rel, guide)) offenders.push(`${guide}: path does not exist: ${rel}`);
   }
-  for (const [, target] of text.matchAll(LINK)) {
-    const linked = target.split('#')[0];
-    if (!linked || /^[a-z]+:/i.test(linked)) continue;
-    if (!fs.existsSync(path.join(path.dirname(full), decodeURI(linked)))) {
+  const prose = text.replace(CODE, '');
+  for (const match of prose.matchAll(LINK_START)) {
+    const linked = linkedFile(linkTarget(prose, match.index + match[0].length) ?? '');
+    if (!linked) continue;
+    if (!fs.existsSync(path.join(path.dirname(full), linked))) {
       offenders.push(`${guide}: link target does not exist: ${linked}`);
     }
   }

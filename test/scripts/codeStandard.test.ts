@@ -76,6 +76,35 @@ describe('check-call-shape', () => {
     expect(run('check-call-shape')).toMatchObject({ status: 0 });
   });
 
+  const TRIM = 'function trim(s: string) {\n  return s.trim();\n}\n';
+
+  it.each([
+    ['a property', 'export const label = (s: string) => trim(s);\n'],
+    ['a key', 'export const label = (s: string) => ({ trim: trim(s) });\n'],
+    [
+      'a parameter',
+      'export const label = trim("a");\nexport const b = (trim: number) => [trim];\n',
+    ],
+  ])('does not take %s of the same name for a use of the function', (_other, uses) => {
+    write('src/a.ts', TRIM + uses);
+
+    const { status, output } = run('check-call-shape');
+
+    expect(output).toContain('trim is 1 line(s) and called 1 time(s)');
+    expect(status).toBe(1);
+  });
+
+  it.each([
+    ['as an argument', 'export const one = trim("a");\nexport const all = ["b"].map(trim);\n'],
+    ['in a shorthand property', 'export const one = trim("a");\nexport const tools = { trim };\n'],
+    ['as the default export', 'export const one = trim("a");\nexport default trim;\n'],
+    ['in an export list', 'export const one = trim("a");\nexport { trim };\n'],
+  ])('leaves a function alone when it is passed on %s', (_place, uses) => {
+    write('src/a.ts', TRIM + uses);
+
+    expect(run('check-call-shape')).toMatchObject({ status: 0 });
+  });
+
   it('leaves a handler alone when the settings name it', () => {
     writeSettings({ namedHandlers: ['half'] });
     write('src/a.ts', NANO + HALF);
@@ -214,8 +243,23 @@ describe('the settings', () => {
     expect(status).toBe(1);
   });
 
-  it('leave out an ignored path', () => {
-    writeSettings({ ignore: ['src/vendor'] });
+  it.each(['packages/one/src', 'packages/one'])(
+    'leave out %s when a * selects it, and still read its neighbour',
+    (ignored) => {
+      writeSettings({ roots: ['packages/*/src'], ignore: [ignored] });
+      write('packages/one/src/a.ts', '// adds one\nexport const a = 1;\n');
+      write('packages/two/src/a.ts', '// adds one\nexport const a = 1;\n');
+
+      const { status, output } = run('check-comments');
+
+      expect(output).not.toContain('packages/one/src/a.ts');
+      expect(output).toContain('packages/two/src/a.ts:1');
+      expect(status).toBe(1);
+    },
+  );
+
+  it.each(['src/vendor', 'src/vendor/a.ts'])('leave out the ignored path %s', (ignored) => {
+    writeSettings({ ignore: [ignored] });
     write('src/vendor/a.ts', '// adds one\nexport const a = 1;\n');
 
     expect(run('check-comments')).toMatchObject({ status: 0 });
@@ -226,6 +270,11 @@ describe('check-guides', () => {
   it.each([
     ['a path in backticks', 'See `src/gone.ts`.', 'path does not exist: src/gone.ts'],
     ['a link', 'See [the plan](docs/gone.md#steps).', 'link target does not exist: docs/gone.md'],
+    ['a link with a title', '[plan](docs/gone.md "details")', 'not exist: docs/gone.md'],
+    ['a link with parentheses', '[plan](docs/gone(1).md)', 'not exist: docs/gone(1).md'],
+    ['a link with an escape', '[plan](docs/gone\\(.md)', 'not exist: docs/gone(.md'],
+    ['a link in angle brackets', '[plan](<docs/gone now.md>)', 'not exist: docs/gone now.md'],
+    ['a link after a bad escape', '[a](docs/%ff.md) [b](docs/gone.md)', 'not exist: docs/gone.md'],
   ])('fails on %s that does not exist', (_form, line, message) => {
     writeBothGuides(line);
 
@@ -238,6 +287,26 @@ describe('check-guides', () => {
   it('accepts paths and links that exist, web addresses and anchors', () => {
     write('src/a.ts', 'export const a = 1;\n');
     writeBothGuides('`src/a.ts`, [a](src/a.ts), [web](https://example.test/x), [up](#rules)');
+
+    expect(run('check-guides')).toMatchObject({ status: 0 });
+  });
+
+  it.each([
+    ['a title', '[one](docs/one.md "details")'],
+    ['a query and an anchor', '[one](docs/one.md?raw=1#part)'],
+    ['parentheses', '[two](docs/two(1).md)'],
+    ['escaped parentheses', '[two](docs/two\\(1\\).md)'],
+    ['a space', '[three](<docs/three now.md>), [three](docs/three%20now.md)'],
+    ['a percent sign', '[four](docs/100%.md)'],
+    ['a network address', '[web](//example.test/docs)'],
+    ['brackets that are not a link', 'items[0](see the list)'],
+    ['code that only looks like a link', '`run[0](gone)`\n\n```js\nrun[0](gone);\n```'],
+  ])('accepts a link with %s', (_form, line) => {
+    write('docs/one.md', '');
+    write('docs/two(1).md', '');
+    write('docs/three now.md', '');
+    write('docs/100%.md', '');
+    writeBothGuides(line);
 
     expect(run('check-guides')).toMatchObject({ status: 0 });
   });

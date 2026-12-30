@@ -13,7 +13,7 @@ They enforce the parts of `docs/AI_CODE_STANDARD.md` that ESLint cannot. The sou
 | Key | Holds |
 | --- | --- |
 | `roots` | folders with production code; `*` stands for one folder level. Tests, `dist` and `node_modules` inside them are left out |
-| `ignore` | paths inside the roots to leave out, such as generated code |
+| `ignore` | files and folders to leave out, such as generated code; it may name a folder that a `*` selected |
 | `namedHandlers` | functions a host requires by name, so they may be short |
 | `exemptReturnTypes` | return types whose functions may be short, such as `CSSProperties` where the repository wants named style builders |
 | `callDepthExceptions` | file → its current depth, above 5; it may only shrink |

@@ -41,6 +41,7 @@ function collectFunctions(source) {
     if (ts.isFunctionDeclaration(node) && node.name && node.body) {
       found.push({
         name: node.name.text,
+        id: node.name,
         node,
         body: node.body,
         exported: hasExport(node),
@@ -77,6 +78,7 @@ function collectFunctions(source) {
       const statement = node.parent && node.parent.parent;
       found.push({
         name: node.name.text,
+        id: node.name,
         node: node.initializer,
         body: node.initializer.body,
         exported: Boolean(statement && ts.isVariableStatement(statement) && hasExport(statement)),
@@ -89,23 +91,45 @@ function collectFunctions(source) {
   return found;
 }
 
-function usage(source, fn) {
+// A program of this one file, without libraries or imports: enough to tell which declaration a
+// name belongs to, and it checks no types.
+function nameChecker(source) {
+  const host = {
+    getSourceFile: (name) => (name === source.fileName ? source : undefined),
+    fileExists: (name) => name === source.fileName,
+    readFile: () => undefined,
+    writeFile: () => {},
+    getDefaultLibFileName: () => 'lib.d.ts',
+    getCurrentDirectory: () => ROOT,
+    getCanonicalFileName: (name) => name,
+    useCaseSensitiveFileNames: () => true,
+    getNewLine: () => '\n',
+  };
+  const options = { noLib: true, noResolve: true, types: [] };
+  return ts.createProgram([source.fileName], options, host).getTypeChecker();
+}
+
+function symbolOf(checker, id) {
+  if (ts.isShorthandPropertyAssignment(id.parent)) {
+    return checker.getShorthandAssignmentValueSymbol(id.parent);
+  }
+  if (ts.isExportSpecifier(id.parent)) {
+    return checker.getExportSpecifierLocalTargetSymbol(id.parent);
+  }
+  return checker.getSymbolAtLocation(id);
+}
+
+function usage(source, checker, fn) {
+  const target = checker.getSymbolAtLocation(fn.id);
   let calls = 0;
   let values = 0;
   let recursive = false;
   const visit = (node) => {
-    const hit =
-      (!fn.method && ts.isIdentifier(node) && node.text === fn.name) ||
-      (fn.method &&
-        ts.isPropertyAccessExpression(node) &&
-        node.expression.kind === ts.SyntaxKind.ThisKeyword &&
-        node.name.text === fn.localName);
-    if (hit) {
+    if (ts.isIdentifier(node) && node.text === fn.name && symbolOf(checker, node) === target) {
       const parent = node.parent;
       const declared =
-        (ts.isFunctionDeclaration(parent) && parent.name === node) ||
-        (ts.isVariableDeclaration(parent) && parent.name === node) ||
-        (ts.isMethodDeclaration(parent) && parent.name === node);
+        (ts.isFunctionDeclaration(parent) || ts.isVariableDeclaration(parent)) &&
+        parent.name === node;
       if (!declared) {
         const call = ts.isCallExpression(parent) && parent.expression === node;
         if (call) {
@@ -190,6 +214,7 @@ for (const file of sourceFiles()) {
     graph.set(fn.name, localCalls(fn.body, names, methodsByOwner.get(fn.owner) ?? noMethods));
   }
 
+  let checker;
   for (const fn of fns) {
     if (fn.exported || fn.method || HANDLERS.has(fn.name)) continue;
     const lines = bodyLines(fn.body);
@@ -197,7 +222,8 @@ for (const file of sourceFiles()) {
     if (isPredicate(fn.node) || EXEMPT_RETURN_TYPES.has(fn.node.type?.getText().split('.').pop())) {
       continue;
     }
-    const seen = usage(source, fn);
+    checker ??= nameChecker(source);
+    const seen = usage(source, checker, fn);
     if (seen.recursive || seen.values > 0) continue;
     if (seen.calls < 1 || seen.calls > 2) continue;
     nano.push({

@@ -40,7 +40,6 @@ function foldersMatching(pattern) {
 function filesIn(folder, found = []) {
   for (const entry of fs.readdirSync(folder, { withFileTypes: true })) {
     const full = path.join(folder, entry.name);
-    if (settings.ignore?.includes(rel(full))) continue;
     if (entry.isDirectory()) {
       if (!SKIPPED_FOLDERS.has(entry.name)) filesIn(full, found);
     } else if (SOURCE_RE.test(entry.name)) found.push(full);
@@ -54,7 +53,11 @@ function sourceFiles() {
     if (folders.length === 0) throw new Error(`${SETTINGS_FILE}: no folder matches "${pattern}"`);
     return folders.flatMap((folder) => filesIn(folder));
   });
-  return [...new Set(files)];
+  const ignored = settings.ignore ?? [];
+  return [...new Set(files)].filter((file) => {
+    const name = rel(file);
+    return !ignored.some((entry) => name === entry || name.startsWith(`${entry}/`));
+  });
 }
 
 function parse(file) {
