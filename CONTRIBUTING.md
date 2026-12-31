@@ -71,7 +71,7 @@ When preparing a plugin publish, run `npm run release:check` before submitting t
 
 ### Extension publish (VS Code Marketplace + Open VSX)
 
-Identity stays `refined.taskplanner`. Package then publish with your publisher PATs:
+Identity stays `refined.taskplanner`. The VSIX holds only what `files` in the root `package.json` lists, so a stray file in the repository can't be published; add a new shipped file there. Package then publish with your publisher PATs:
 
 ```bash
 npm run package
@@ -179,7 +179,7 @@ Project configuration lives in `.tasks/config.json`:
 
 ```json
 {
-  "version": 3,
+  "version": 4,
   "taskplannerVersion": "<version>",
   "idPrefix": "TASK",
   "nextId": 1,
@@ -188,7 +188,8 @@ Project configuration lives in `.tasks/config.json`:
     { "name": "Next", "fileName": "NEXT.md", "order": 1 },
     { "name": "In Progress", "fileName": "IN_PROGRESS.md", "order": 2 },
     { "name": "Done", "fileName": "DONE.md", "order": 3 },
-    { "name": "Rejected", "fileName": "REJECTED.md", "order": 4 }
+    { "name": "Rejected", "fileName": "REJECTED.md", "order": 4 },
+    { "name": "Recurring", "fileName": "RECURRING.md", "order": 5 }
   ],
   "priorities": ["P0", "P1", "P2", "P3", "P4"],
   "tags": [],
@@ -207,21 +208,19 @@ Project configuration lives in `.tasks/config.json`:
 | `states` | Task board columns with file mappings |
 | `priorities` | Available priority levels |
 | `insertPosition` | Where new tasks are added: `top` or `bottom`. Beyond the insertion point, order within a file carries no meaning |
+| `archiveDoneAfterDays` | Optional. Done tasks and work log entries older than this many days move to `.tasks/archive/` |
 | `aiPlanRequired` | Whether AI agents must write a `### Plan` before coding |
 | `readmeAttribution` | Whether future managed updates may add the voluntary attribution block to an existing root README |
 
-Task creation uses the saved counter and reads only its destination state through MCP.
-Before a write, TaskPlanner compares the latest config with the counter and task IDs already
-observed in memory. It raises a lagging counter without scanning other states or archives;
-migrations persist on writes, while read-only MCP calls leave config unchanged. Startup no
-longer scans the archive to repair IDs. Loading the board for display still reads its state files.
-When editing task files manually, keep `nextId` above every allocated ID: an unchanged counter
-cannot reveal tasks inserted into files that have not been read.
+Before a new task gets its ID, TaskPlanner looks for IDs in every state file and the archive and
+raises a lagging `nextId`, so a git merge that brings back a lower counter can't hand out an ID
+twice. Migrations persist on writes, while read-only MCP calls leave the config unchanged. When you
+add a task by hand, raise `nextId` as well: agents without the tools rely on it.
 
 ## Testing
 
 - **Unit tests** — run `npm test` (Vitest). It runs `test/**/*.test.ts` for the core, `views/vscode/test/*.test.ts` for the extension and `views/claude/mod/test/*.spec.ts` for the mod.
-- **Claude Code mod** — the source lives in `views/claude/mod/src/`, beside the ship folders `views/claude/plugin/` (directory skills) and `views/claude/full/` (marketplace: built mod, MCP server, board). Both folders hold only what ships (Anthropic's directory refuses sources, tests and agent notes in them). Each `$` call sits in a top-level function that takes `$` whole, and each `on(...)` registration is one line with a named handler, the form the directory's validator follows. Button presses, typing and picks are answered by the `ui.press`, `ui.input` and `ui.select` hooks, routed by element key, so the view's element handlers are a no-op and no closure captures `$` apart from the two polling timers. `register.ts` is the only file that touches the mods API (`$`). `boardModel.ts`, `boardReader.ts` and `paneView.ts` are pure, so Vitest covers them; `views/claude/mod/tsconfig.json` type-checks the mod without Node types, as it runs. The mod reads `.tasks/` itself with the core parser (`$.fs` needs no tool permission) and writes only through the MCP server's `taskplanner_move` and `taskplanner_create`, called from its `ui.press` and `ui.input` hooks. `npm run build` bundles the mod unminified into `views/claude/full/hooks/register.js` and copies `views/claude/plugin/skills` into `views/claude/full/skills`, so `claude plugin validate` can scan it and users can audit it. `npm run validate:claude-plugin` runs `claude plugin validate` on both ship folders and the kit test (`views/claude/mod/test/pane.test.ts`, run against a temporary copy of `views/claude/full`) against Claude Code itself (set `CLAUDE_BIN` if `claude` is not on PATH). To try the pane, run `claude --plugin-dir views/claude/full` in this repository and then `/taskplanner:board` or `/taskboard`. For the Desktop Code tab, add the full plugin folder to `CLAUDE_CODE_PLUGIN_DIRS` in `~/.claude/settings.json`'s `env`, or install from this repository as a local marketplace.
+- **Claude Code mod** — the source lives in `views/claude/mod/src/`, beside the ship folders `views/claude/plugin/` (directory skills) and `views/claude/full/` (marketplace: built mod, MCP server, board). Both folders hold only what ships (Anthropic's directory refuses sources, tests and agent notes in them). Each `$` call sits in a top-level function that takes `$` whole, and each `on(...)` registration is one line with a named handler, the form the directory's validator follows. Button presses, typing and picks are answered by the `ui.press`, `ui.input` and `ui.select` hooks, routed by element key, so the view's element handlers are a no-op and no closure captures `$` apart from the two polling timers. `register.ts` is the only file that touches the mods API (`$`). `boardModel.ts`, `boardReader.ts` and `paneView.ts` are pure, so Vitest covers them; `views/claude/mod/tsconfig.json` type-checks the mod without Node types, as it runs. The mod reads `.tasks/` itself with the core parser (`$.fs` needs no tool permission) and writes only through the MCP server's `taskplanner_move` and `taskplanner_create`, called from its `ui.press` and `ui.input` hooks. `npm run build` bundles the mod unminified into `views/claude/full/hooks/register.js`, so `claude plugin validate` can scan it and users can audit it. `npm run validate:claude-plugin` runs `claude plugin validate` on both ship folders and the kit test (`views/claude/mod/test/pane.test.ts`, run against a temporary copy of `views/claude/full`) against Claude Code itself (set `CLAUDE_BIN` if `claude` is not on PATH). To try the pane, run `claude --plugin-dir views/claude/full` in this repository and then `/taskplanner:board` or `/taskboard`. For the Desktop Code tab, add the full plugin folder to `CLAUDE_CODE_PLUGIN_DIRS` in `~/.claude/settings.json`'s `env`, or install from this repository as a local marketplace.
 
 ## Code Style
 

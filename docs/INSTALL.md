@@ -1,6 +1,6 @@
 # Installing and using TaskPlanner
 
-TaskPlanner runs in several tools at once, all on the same `.tasks/` folder, so a team can mix them. Pick yours:
+TaskPlanner runs in several tools at once, all on the same `.tasks/` folder, so a team can mix them. When you update, update it in every tool you use on a board: 3.2 keeps parallel changes apart with a lock that older versions don't know. Pick yours:
 
 - [Claude Code and Claude Desktop](#claude-code-and-claude-desktop)
 - [Cursor](#cursor)
@@ -168,7 +168,9 @@ Tasks are stored in `.tasks/` as plain markdown:
 ├── IN_PROGRESS.md
 ├── DONE.md
 ├── REJECTED.md
-└── RECURRING.md
+├── RECURRING.md
+├── .gitignore        # keeps local/ out of git; commit it
+└── local/RUNS.md     # run history of recurring tasks, only on this machine
 ```
 
 Each task is a `##` heading section:
@@ -218,6 +220,10 @@ Setup writes the workflow into **`AGENTS.md`** (Codex and compatible agents), **
 5. Move it to `.tasks/DONE.md`
 
 With a plugin installed, agents do each step through the TaskPlanner MCP tools instead of editing the files.
+
+### Several agents on one board
+
+Several agents, VS Code or Cursor and you in an editor can change the board at the same time. TaskPlanner takes a short lock (`.tasks/.write-lock`) for each change, reads the files again, and writes only if nobody changed them in between. If another process holds the board for too long, the change fails with a message and nothing is written. When `config.json` can't be read, TaskPlanner stops the change instead of replacing the file.
 
 ### Recurring tasks
 

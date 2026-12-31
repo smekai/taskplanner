@@ -1,5 +1,18 @@
 # Backlog
 
+## TASK-120: VS Code: the open task form shows old values after an agent changes the task
+**Priority:** P3 | **Tags:** ui
+**Updated:** 2026-12-31 07:33
+
+Found in the 3.2 hand checks (TASK-106), and the same in 3.1. Open a task in the sidebar, press **Build with AI**, and let the agent finish it: the list and the Kanban board follow, but the form still says **Next**, and a recurring task still shows its previous last run.
+
+`TaskListViewProvider.updateListIfVisible` skips the redraw while a task is open, so that text being typed is not lost. Saving is safe, because only changed fields are written (TASK-107).
+
+- When the form has no unsaved change, redraw it from the board.
+- When it has one, keep the text and update only what was not touched, or say that the task changed.
+- Tests: a clean form follows the board; a form with typed text keeps it.
+
+---
 ## TASK-118: Add fix hints to built-in lint messages
 **Priority:** P3 | **Tags:** ci
 **Updated:** 2026-12-29 19:48
@@ -40,22 +53,6 @@ OpenAI takes plugins with a local MCP server only from approved partners: https:
 - **Then:** a separate package with the server, its MCP configuration, the board UI and the seven skills. The packager, the manifest and the validators change together. It is a new submission, because an MCP server cannot be added to a published skills-only plugin: https://developers.openai.com/plugins/deploy/submission
 
 Until then the directory plugin stays skills-only, and its users add the server with `codex mcp add` or `.codex/config.toml` (TASK-081).
-
----
-## TASK-106: 3.2 docs, quality pass and release on every store
-**Priority:** P1 | **Tags:** docs, ci | **Epic:** 3.2
-**Updated:** 2026-12-28 09:00
-
-Phase H of TASK-103. Last in the epic, after phases A–G.
-
-- **Quality:** a short `/code-quality` pass over what changed after TASK-107, which reviews the whole solution.
-- **Docs already out of date:** `docs/CODEX_PLUGIN_SUBMISSION.md` links to `learn.chatgpt.com/docs/submit-plugins`, which returns 404. The current pages are under `developers.openai.com/plugins/`. (The wording about Anthropic's plugin directory was fixed with TASK-081.)
-- **Changelog:** a `[3.2.0]` section with the date, written for users.
-- **Gate:** `npm run release:check` and the `pre-review` skill.
-- **Hand checks before publishing:** Claude, VS Code, Cursor and Codex, as for 3.1.
-- **Publish:** VS Code Marketplace, Open VSX, npm, the three repository marketplaces on `main`, and new packages for the Claude and Codex directories. Tag `v3.2.0` and a GitHub Release.
-
-**Done when** the daily release watch shows 3.2 on the VS Code Marketplace, Open VSX and npm, and the directory packages are submitted.
 
 ---
 ## TASK-103: TaskPlanner 3.2 release: runs out of git, the right board, MCP in Codex
