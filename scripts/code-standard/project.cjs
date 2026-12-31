@@ -22,27 +22,35 @@ function rel(file) {
   return path.relative(ROOT, file).replace(/\\/g, '/');
 }
 
+function isIgnored(file) {
+  const name = rel(file);
+  return (settings.ignore ?? []).some((entry) => name === entry || name.startsWith(`${entry}/`));
+}
+
+// An ignored folder stays in the result, so a root that only selects ignored folders still counts
+// as matched, but it is never opened.
 function foldersMatching(pattern) {
   let folders = [ROOT];
   for (const part of pattern.split('/')) {
-    folders = folders.flatMap((folder) =>
-      part === '*'
-        ? fs
-            .readdirSync(folder, { withFileTypes: true })
-            .filter((entry) => entry.isDirectory() && !SKIPPED_FOLDERS.has(entry.name))
-            .map((entry) => path.join(folder, entry.name))
-        : [path.join(folder, part)].filter((next) => fs.existsSync(next)),
-    );
+    folders = folders.flatMap((folder) => {
+      if (part !== '*') return [path.join(folder, part)].filter((next) => fs.existsSync(next));
+      if (isIgnored(folder)) return [folder];
+      return fs
+        .readdirSync(folder, { withFileTypes: true })
+        .filter((entry) => entry.isDirectory() && !SKIPPED_FOLDERS.has(entry.name))
+        .map((entry) => path.join(folder, entry.name));
+    });
   }
   return folders;
 }
 
 function filesIn(folder, found = []) {
+  if (isIgnored(folder)) return found;
   for (const entry of fs.readdirSync(folder, { withFileTypes: true })) {
     const full = path.join(folder, entry.name);
     if (entry.isDirectory()) {
       if (!SKIPPED_FOLDERS.has(entry.name)) filesIn(full, found);
-    } else if (SOURCE_RE.test(entry.name)) found.push(full);
+    } else if (SOURCE_RE.test(entry.name) && !isIgnored(full)) found.push(full);
   }
   return found;
 }
@@ -53,11 +61,7 @@ function sourceFiles() {
     if (folders.length === 0) throw new Error(`${SETTINGS_FILE}: no folder matches "${pattern}"`);
     return folders.flatMap((folder) => filesIn(folder));
   });
-  const ignored = settings.ignore ?? [];
-  return [...new Set(files)].filter((file) => {
-    const name = rel(file);
-    return !ignored.some((entry) => name === entry || name.startsWith(`${entry}/`));
-  });
+  return [...new Set(files)];
 }
 
 function parse(file) {

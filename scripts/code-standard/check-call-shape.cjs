@@ -144,20 +144,18 @@ function usage(source, checker, fn) {
   return { calls, values, recursive };
 }
 
-function localCalls(body, names, methods) {
+// What a body calls itself: functions and own methods of this file, and names it imports.
+function callsIn(body, functionOf, methodOf) {
   const called = new Set();
   const visit = (node) => {
     if (ts.isCallExpression(node)) {
-      if (ts.isIdentifier(node.expression) && names.has(node.expression.text)) {
-        called.add(node.expression.text);
-      }
-      if (
-        ts.isPropertyAccessExpression(node.expression) &&
-        node.expression.expression.kind === ts.SyntaxKind.ThisKeyword
-      ) {
-        const method = methods.get(node.expression.name.text);
-        if (method) called.add(method);
-      }
+      const callee = node.expression;
+      const target =
+        ts.isPropertyAccessExpression(callee) &&
+        callee.expression.kind === ts.SyntaxKind.ThisKeyword
+          ? methodOf.get(callee.name.text)
+          : ts.isIdentifier(callee) && functionOf(callee);
+      if (target) called.add(target);
     }
     if (
       node !== body &&
@@ -171,18 +169,18 @@ function localCalls(body, names, methods) {
     ts.forEachChild(node, visit);
   };
   visit(body);
-  return called;
+  return [...called];
 }
 
-function longest(name, graph, stack) {
-  if (stack.has(name)) return [name];
-  stack.add(name);
-  let best = [name];
-  for (const next of graph.get(name) ?? []) {
-    const chain = [name, ...longest(next, graph, stack)];
+function longest(fn, callsOf, stack) {
+  if (stack.has(fn)) return [fn];
+  stack.add(fn);
+  let best = [fn];
+  for (const next of callsOf.get(fn) ?? []) {
+    const chain = [fn, ...longest(next, callsOf, stack)];
     if (chain.length > best.length) best = chain;
   }
-  stack.delete(name);
+  stack.delete(fn);
   return best;
 }
 
@@ -195,6 +193,23 @@ function resolveImport(fromFile, specifier) {
   return null;
 }
 
+function importsOf(source, file, checker) {
+  const imports = new Map();
+  for (const statement of source.statements) {
+    if (!ts.isImportDeclaration(statement)) continue;
+    const target = resolveImport(file, statement.moduleSpecifier.text);
+    const bindings = statement.importClause?.namedBindings;
+    if (!target || !bindings || !ts.isNamedImports(bindings)) continue;
+    for (const { name, propertyName } of bindings.elements) {
+      imports.set(checker.getSymbolAtLocation(name), {
+        importedFrom: target,
+        name: (propertyName ?? name).text,
+      });
+    }
+  }
+  return imports;
+}
+
 const nano = [];
 const depthErrors = [];
 const modules = new Map();
@@ -202,19 +217,25 @@ const modules = new Map();
 for (const file of sourceFiles()) {
   const source = parse(file);
   const fns = collectFunctions(source);
-  const names = new Set(fns.filter((fn) => !fn.method).map((fn) => fn.name));
+  const checker = nameChecker(source);
+  const functions = new Map([
+    ...importsOf(source, file, checker),
+    ...fns.filter((fn) => !fn.method).map((fn) => [checker.getSymbolAtLocation(fn.id), fn]),
+  ]);
+  const functionOf = (id) => functions.get(checker.getSymbolAtLocation(id));
   const methodsByOwner = new Map();
   for (const fn of fns.filter((each) => each.method)) {
     if (!methodsByOwner.has(fn.owner)) methodsByOwner.set(fn.owner, new Map());
-    methodsByOwner.get(fn.owner).set(fn.localName, fn.name);
+    methodsByOwner.get(fn.owner).set(fn.localName, fn);
   }
   const noMethods = new Map();
-  const graph = new Map();
-  for (const fn of fns) {
-    graph.set(fn.name, localCalls(fn.body, names, methodsByOwner.get(fn.owner) ?? noMethods));
-  }
+  const calls = new Map(
+    fns.map((fn) => [fn, callsIn(fn.body, functionOf, methodsByOwner.get(fn.owner) ?? noMethods)]),
+  );
+  const localCalls = new Map(
+    fns.map((fn) => [fn, calls.get(fn).filter((called) => !called.importedFrom)]),
+  );
 
-  let checker;
   for (const fn of fns) {
     if (fn.exported || fn.method || HANDLERS.has(fn.name)) continue;
     const lines = bodyLines(fn.body);
@@ -222,7 +243,6 @@ for (const file of sourceFiles()) {
     if (isPredicate(fn.node) || EXEMPT_RETURN_TYPES.has(fn.node.type?.getText().split('.').pop())) {
       continue;
     }
-    checker ??= nameChecker(source);
     const seen = usage(source, checker, fn);
     if (seen.recursive || seen.values > 0) continue;
     if (seen.calls < 1 || seen.calls > 2) continue;
@@ -235,14 +255,14 @@ for (const file of sourceFiles()) {
 
   let best = [];
   for (const fn of fns) {
-    const chain = longest(fn.name, graph, new Set());
+    const chain = longest(fn, localCalls, new Set());
     if (chain.length > best.length) best = chain;
   }
   const depth = Math.max(0, best.length - 1);
   const allowed = FILE_DEPTH[rel(file)] ?? IN_FILE_LIMIT;
   if (depth > allowed) {
     depthErrors.push(
-      `${rel(file)} call chain is ${depth} deep (limit ${allowed}): ${best.join(' -> ')}. Inline a step, or give this file a named exception that may only shrink.`,
+      `${rel(file)} call chain is ${depth} deep (limit ${allowed}): ${best.map(({ name }) => name).join(' -> ')}. Inline a step, or give this file a named exception that may only shrink.`,
     );
   } else if (FILE_DEPTH[rel(file)] !== undefined && depth < FILE_DEPTH[rel(file)]) {
     depthErrors.push(
@@ -250,57 +270,21 @@ for (const file of sourceFiles()) {
     );
   }
 
-  const imports = new Map();
-  for (const statement of source.statements) {
-    if (!ts.isImportDeclaration(statement) || !statement.importClause) continue;
-    const target = resolveImport(file, statement.moduleSpecifier.text);
-    if (!target) continue;
-    const bindings = statement.importClause.namedBindings;
-    if (bindings && ts.isNamedImports(bindings)) {
-      for (const element of bindings.elements) {
-        imports.set(element.name.text, {
-          file: target,
-          name: (element.propertyName ?? element.name).text,
-        });
-      }
-    }
-  }
-  modules.set(file, { fns, graph, imports, names });
+  modules.set(file, { fns, calls });
 }
 
 const cross = [];
-function crossChain(file, name, stack) {
-  const key = `${file}#${name}`;
-  if (stack.includes(key)) return [key];
-  const mod = modules.get(file);
-  if (!mod) return [key];
-  let best = [key];
-  const local = mod.graph.get(name) ?? new Set();
-  for (const next of local) {
-    const chain = [key, ...crossChain(file, next, [...stack, key])];
+function crossChain(file, fn, stack) {
+  const step = `${rel(file)}#${fn.name}`;
+  if (stack.includes(fn)) return [step];
+  let best = [step];
+  for (const called of modules.get(file)?.calls.get(fn) ?? []) {
+    const calledFile = called.importedFrom ?? file;
+    const target = called.importedFrom
+      ? modules.get(calledFile)?.fns.find((each) => !each.method && each.name === called.name)
+      : called;
+    const chain = [step, ...crossChain(calledFile, target ?? called, [...stack, fn])];
     if (chain.length > best.length) best = chain;
-  }
-  const body = mod.fns.find((fn) => fn.name === name)?.body;
-  if (body) {
-    const visit = (node) => {
-      if (ts.isCallExpression(node) && ts.isIdentifier(node.expression)) {
-        const imported = mod.imports.get(node.expression.text);
-        if (imported) {
-          const chain = [key, ...crossChain(imported.file, imported.name, [...stack, key])];
-          if (chain.length > best.length) best = chain;
-        }
-      }
-      if (
-        node !== body &&
-        (ts.isFunctionDeclaration(node) ||
-          ts.isArrowFunction(node) ||
-          ts.isFunctionExpression(node))
-      ) {
-        return;
-      }
-      ts.forEachChild(node, visit);
-    };
-    visit(body);
   }
   return best;
 }
@@ -308,12 +292,10 @@ function crossChain(file, name, stack) {
 for (const [file, mod] of modules) {
   for (const fn of mod.fns) {
     if (!fn.exported && !HANDLERS.has(fn.name)) continue;
-    const chain = crossChain(file, fn.name, []);
+    const chain = crossChain(file, fn, []);
     const depth = chain.length - 1;
     if (depth > CROSS_FILE_LIMIT) {
-      cross.push(
-        `${depth} ${chain.map((step) => step.replace(ROOT + path.sep, '').replace(/\\/g, '/')).join(' -> ')}`,
-      );
+      cross.push(`${depth} ${chain.join(' -> ')}`);
     }
   }
 }
