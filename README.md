@@ -30,7 +30,7 @@ Your AI agent is fast, but it forgets what you agreed on. TaskPlanner gives you 
 - **Tasks live next to the code.** No context switching to Jira, Linear or Asana, and no account to create.
 - **Everything is in git.** Every task change is in your history and goes through review like code.
 - **Anyone can read it.** Plain markdown files that work without any plugin installed.
-- **One board for every tool.** Claude, Codex, Cursor and VS Code read and write the same files, so a team can mix them. Several agents can work on the board at the same time without losing each other's changes.
+- **One board for every tool.** Claude, Codex, Cursor and VS Code read and write the same files, so a team can mix them. Several agents can work on [one board at the same time](docs/INSTALL.md#several-agents-on-one-board).
 
 ## How it works
 

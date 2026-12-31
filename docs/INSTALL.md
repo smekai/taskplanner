@@ -223,7 +223,13 @@ With a plugin installed, agents do each step through the TaskPlanner MCP tools i
 
 ### Several agents on one board
 
-Several agents, VS Code or Cursor and you in an editor can change the board at the same time. TaskPlanner takes a short lock (`.tasks/.write-lock`) for each change, reads the files again, and writes only if nobody changed them in between. If another process holds the board for too long, the change fails with a message and nothing is written. When `config.json` can't be read, TaskPlanner stops the change instead of replacing the file.
+Several agents and editors can work on one board at the same time. The MCP server, the VS Code and Cursor extension and the Claude pane share a short lock (`.tasks/.write-lock`): each change reads the files again under the lock and writes only if nobody edited them in between. So two agents that create, move or update different tasks, or different fields of one task, keep both changes. If another process holds the board for too long, or `config.json` can't be read, the change fails with a message and nothing is written.
+
+What the lock does not do:
+
+- **It does not merge text.** If two agents replace the same field, such as the description or the plan, the last one wins. Give each task to one agent, or read the task again right before replacing a long field.
+- **It does not cover edits to the files themselves**: by hand, or by an agent that has the skills but not the MCP tools. TaskPlanner notices such an edit and doesn't write over it, but the edit can write over a change TaskPlanner has just made. Save and reload the file before you edit it, or use the tools.
+- **Recording a run doesn't need it.** `taskplanner_record_run` only adds a line to `.tasks/local/RUNS.md`, so it works while another process holds the board and also when `config.json` can't be read. The exception is the first run on a board from 3.1, which moves the old history out of the tasks and takes the lock for that.
 
 ### Recurring tasks
 
