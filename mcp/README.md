@@ -49,6 +49,19 @@ TypeScript declarations ship with the package. ESM named imports work too:
 import { parseTasks } from '@smekai/taskplanner';
 ```
 
+Several processes can change one board. Creating, updating, moving, reordering, deleting and archiving tasks
+takes `.tasks/.write-lock`, reads the files again and writes only if nobody edited them in between. Such a
+call throws, and writes nothing, when another process holds the board too long, when `config.json` cannot be
+read, or when the target state does not take the task. `placementRefusal` gives that last reason before you
+try.
+
+The lock orders writes; it does not merge them. `updateTask` replaces whole fields, so when two callers
+replace the same one, the last wins: read the task again right before you build a new description or plan.
+
+`recordRun` is the exception. It appends one line to `.tasks/local/RUNS.md` without the lock and without
+checking `config.json` again, so it can write while other changes are refused. Only when tasks still hold
+their history from 3.1 does it take the lock first, to move that history.
+
 Requiring the library does **not** start a server — that lives on its own subpath precisely so this
 import stays inert.
 
@@ -124,7 +137,7 @@ For clients that read a JSON config, resolve the path once and write it in:
 | Tool                       | Purpose                                                                         |
 | -------------------------- | ------------------------------------------------------------------------------- |
 | `taskplanner_board`        | Board overview: task counts per state, optionally every task.                   |
-| `taskplanner_list`         | List tasks, filtered by state, a text query, or `due: true` for recurring work. |
+| `taskplanner_list`         | List tasks by state, text (tags too), or `due: true` for recurring work.        |
 | `taskplanner_get`          | Read one task by ID, including its `### Plan` and run history.                  |
 | `taskplanner_create`       | Create a task in a given state; with `repeats` (cron, UTC) it is recurring.     |
 | `taskplanner_update`       | Update title, description, priority, tags, assignee, schedule, or plan.         |

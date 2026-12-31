@@ -2,7 +2,7 @@
   "name": "taskplanner",
   "displayName": "TaskPlanner",
   "description": "AI-directed markdown task management in your repo. Generates AGENTS.md, CLAUDE.md, and .cursorrules workflows. Tracked by git.",
-  "version": "3.1.57",
+  "version": "3.2.0",
   "publisher": "refined",
   "license": "MIT",
   "icon": "resources/icons/taskplanner-color.png",
@@ -31,6 +31,24 @@
   "activationEvents": [
     "workspaceContains:.tasks",
     "workspaceContains:.tasks/config.json"
+  ],
+  "files": [
+    "dist/extension.js",
+    "resources/icons/**",
+    "resources/screenshots/overview.png",
+    "views/cursor/.cursor-plugin/**",
+    "views/cursor/assets/**",
+    "views/cursor/commands/**",
+    "views/cursor/dist/**",
+    "views/cursor/rules/**",
+    "views/cursor/skills/**",
+    "views/cursor/ui/**",
+    "views/cursor/mcp.json",
+    "views/cursor/README.md",
+    "CHANGELOG.md",
+    "LICENSE",
+    "PRIVACY.md",
+    "TERMS.md"
   ],
   "main": "./dist/extension.js",
   "contributes": {
