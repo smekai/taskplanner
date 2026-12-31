@@ -15,6 +15,13 @@ Top-level trace of completed work and key decisions. One entry per task moved to
 
 ---
 
+## TASK-119 — 2026-12-30
+**What:** The code standard and its checks can be copied into other repositories; gamx, Isotopy and ShareTravel are next.
+**Decisions:** Copies with one source here, not an npm package, while there are four repositories. Old findings are frozen per file and may only shrink. The nano-function rule stays an error everywhere, as the user wants.
+**Outcome:** The comment check now sees JSX and empty blocks, and found one comment it had missed.
+
+---
+
 ## TASK-114 — 2026-12-29
 **What:** Made the tree cheaper for an agent to read: truthful guides, typechecked tests, typed lint, parsing instead of casts, and checks for nano-functions and call depth.
 **Decisions:** Type predicates stayed, because inlining them loses narrowing. `register.ts` and `paneView.ts` keep named depth exceptions (9 and 6). Shared rules moved to `docs/AI_CODE_STANDARD.md`.

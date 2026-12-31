@@ -2,7 +2,9 @@
 
 An agent gets the code wrong for three reasons: an instruction that is not true, a missing check that would have caught the mistake, and a type that lets a false value through. This standard is written against those three. It does not name a product, a folder layout, or a host.
 
-A repository that adopts it keeps its own paths, public API and host rules in a local skill. The shared rules live here, once.
+A repository that adopts it keeps its own paths, public API and host rules in its own guide or skill. The shared rules live here, once.
+
+The source of this file and of `scripts/code-standard/` is the [TaskPlanner repository](https://github.com/smekai/taskplanner). Other repositories hold copies: change the source first, then copy both. What differs per repository goes into `code-standard.json`.
 
 ## Instructions
 
@@ -43,15 +45,23 @@ A function is extracted when its name lets the reader skip the body.
 - A call chain inside one file is at most 5 deep. A file that honestly cannot meet that after inlining gets a named exception holding its current depth, and that number may only shrink.
 - A chain that crosses files is a recommendation of 10, reported as a warning. Each layer boundary is a name the reader does not have to open, so the cross-file limit is not an error.
 - A long function is shortened before it is split: drop a `try` that decides nothing, drop unused branches, and wrap a repeated concern in one function. Decorators are not the tool for that in code made of free functions.
-- Block nesting stays at most 3, so a three-line body is not forced out into its own function. A function stays within 50 lines, complexity 10, and 4 parameters. Split by meaning, not by count.
+- Block nesting stays at most 3, so a three-line body is not forced out into its own function. A function stays within 50 lines, complexity 10, and 4 parameters. In a `.tsx` file the length limit is 150, because markup is long by nature. Split by meaning, not by count.
+
+## Adopting it in existing code
+
+The rules are errors from the first day, for new code. Old findings are frozen, not ignored.
+
+- ESLint findings go to `eslint-suppressions.json` (`eslint --suppress-all`), comments and nano-functions to `code-standard-baseline.json` (`--update-baseline`). Both hold a count per file, and a count may only shrink: a new finding fails, and so does a count that is higher than what is left.
+- A changed function leaves the list. Code that is not being changed may stay on it.
+- A repository may keep a decision of its own that differs from a rule here. It writes the exception and the reason in its guide, and that guide wins.
 
 ## Checks and thresholds
 
 | Check | Threshold | Failure |
 | --- | --- | --- |
-| Guide paths and shared headers | every named path exists; headers match | error |
+| Guide paths, links and shared rules | every named path and link target exists; `AGENTS.md` and `CLAUDE.md` say the same | error |
 | Typecheck | production and tests | error |
-| Function length | 50 lines | error |
+| Function length | 50 lines, 150 in `.tsx` | error |
 | Complexity | 10 | error |
 | Block depth | 3 | error |
 | Parameters | 4 | error |

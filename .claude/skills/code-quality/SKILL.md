@@ -71,7 +71,7 @@ The why of a decision goes to the task Plan, the WORK_LOG, a folder `CLAUDE.md`,
 
 ### Call shape in this repository
 
-`scripts/check-call-shape.js` enforces the shared nano-function and depth rules. Named hook handlers in `views/claude/mod/src/register.ts` stay, because the Claude plugin validator requires one-line registrations. Two files currently sit above the in-file depth of 5 and have named exceptions in that script: `register.ts` at 9 and `paneView.ts` at 6. Those numbers may only shrink.
+`scripts/code-standard/check-call-shape.cjs` enforces the shared nano-function and depth rules. Named hook handlers in `views/claude/mod/src/register.ts` stay, because the Claude plugin validator requires one-line registrations. Two files currently sit above the in-file depth of 5 and have named exceptions in `code-standard.json`: `register.ts` at 9 and `paneView.ts` at 6. Those numbers may only shrink.
 
 `runPress` in the Claude pane may keep `eslint-disable-next-line complexity`.
 

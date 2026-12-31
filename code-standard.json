@@ -1,0 +1,57 @@
+{
+  "roots": ["src", "mcp/src", "views/vscode/src", "views/mcp-app/board", "views/claude/mod/src"],
+  "namedHandlers": [
+    "onSessionStart",
+    "runBoardCommand",
+    "onRenderPane",
+    "renderAbovePrompt",
+    "onPress",
+    "onInput",
+    "onSelect",
+    "onToolCall",
+    "onPaneClose",
+    "onTurnComplete",
+    "main"
+  ],
+  "callDepthExceptions": {
+    "views/claude/mod/src/register.ts": 9,
+    "views/claude/mod/src/paneView.ts": 6
+  },
+  "guides": {
+    "files": [
+      "AGENTS.md",
+      "CLAUDE.md",
+      ".cursorrules",
+      "CONTRIBUTING.md",
+      "docs/AI_CODE_STANDARD.md",
+      "mcp/CLAUDE.md",
+      "views/claude/CLAUDE.md",
+      "views/codex/CLAUDE.md",
+      "views/cursor/CLAUDE.md",
+      "views/mcp-app/CLAUDE.md",
+      "views/vscode/CLAUDE.md",
+      ".claude/skills/code-quality/SKILL.md",
+      ".claude/skills/pre-review/SKILL.md",
+      ".cursor/rules/task-markdown.mdc"
+    ],
+    "folders": [
+      "src",
+      "mcp",
+      "views",
+      "test",
+      "scripts",
+      "docs",
+      "plugins",
+      "dist",
+      "resources",
+      "example",
+      ".claude",
+      ".cursor",
+      ".githooks",
+      ".github",
+      ".tasks"
+    ],
+    "untracked": [".tasks", "dist", "mcp/dist", "mcp/ui"],
+    "notPaths": [".claude/rules"]
+  }
+}

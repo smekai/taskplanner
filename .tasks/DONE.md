@@ -1,5 +1,21 @@
 # Done
 
+## TASK-119: Make the code standard and its checks portable to other repositories
+**Priority:** P2 | **Tags:** ci, docs
+**Updated:** 2026-12-30 21:24
+
+`docs/AI_CODE_STANDARD.md` was written to be reused, but its checks hold TaskPlanner's folders as constants. Move those into a settings file, so gamx, Isotopy and ShareTravel run the same scripts with their own settings.
+
+### Plan
+
+- `scripts/code-standard/` holds the three checks and is copied whole into other repositories; `code-standard.json` holds what was a constant in them.
+- Old findings: `code-standard-baseline.json`, a count per file that may only shrink. TaskPlanner has none.
+- New: `.tsx`, comments in JSX and empty blocks (one was found here), links in guides, `exemptReturnTypes` for Isotopy's style builders.
+- The standard: 150 lines for `.tsx`, how to adopt it in existing code, local exceptions.
+- Review: a function's uses are matched by declaration, not by spelling (`s.trim()` hid a nano-function `trim`); links are read with titles, parentheses, queries and bad escapes; `ignore` covers folders a `*` selects.
+- Each guard was broken once and a test failed.
+
+---
 ## TASK-114: Make the codebase cheaper for agents to read and harder to get wrong
 **Priority:** P1 | **Tags:** refactor, ci, docs
 **Updated:** 2026-12-29 19:49
