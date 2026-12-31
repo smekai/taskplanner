@@ -2,7 +2,7 @@
 
 ## TASK-106: 3.2 docs, quality pass and release on every store
 **Priority:** P1 | **Tags:** docs, ci | **Epic:** 3.2
-**Updated:** 2026-12-31 07:33
+**Updated:** 2026-12-31 08:03
 
 Phase H of TASK-103. Last in the epic, after phases A–G.
 
@@ -24,8 +24,9 @@ Phase H of TASK-103. Last in the epic, after phases A–G.
   - Claude: the MCP tools. The pane is covered by the kit tests; the user looks at it by hand.
 - **Found and fixed:** the VSIX would have carried an untracked image from the repository root and three config files. It now holds only what `files` in `package.json` lists, the same files as 3.1.0.
 - **Quality:** no findings to fix. The parser and serializer give the same result as 3.1.0 on 39 real board files and 600,000 damaged fragments; no public export was removed.
-- **Docs:** the current OpenAI pages, several agents on one board, the config reference (Recurring, archive, ID allocation), Codex release notes, the `[3.2.0]` changelog.
-- **Follow-up:** TASK-120 (the open task form does not follow the board).
-- **Left:** merge, publish, tag, directory packages.
+- **Docs:** the current OpenAI pages, several agents on one board and what the lock does not cover, the config reference, Codex release notes, the `[3.2.0]` changelog.
+- **Released:** tag `v3.2.0` on `d5cca7a` and the GitHub Release with the VSIX (2026-12-31). The three repository marketplaces read `main`.
+- **Follow-ups:** TASK-120 (the open task form does not follow the board); the directory listings are TASK-099.
+- **Left:** VS Code Marketplace, Open VSX and npm, published by the user.
 
 ---

@@ -95,18 +95,17 @@ Follow-up to TASK-098. The directory package under `views/claude/plugin` ships s
 **Done when** the Claude plugin directory serves a version that includes the board pane and the MCP server, and repository-marketplace installs still work from the same folder.
 
 ---
-## TASK-099: Directory listings: 3.1 in the Codex directory and the Cursor Marketplace
+## TASK-099: Directory listings: 3.2 in the Codex and Claude directories, and the Cursor Marketplace
 **Priority:** P2 | **Tags:** setup, ci
-**Updated:** 2026-12-04 10:19
+**Updated:** 2026-12-31 08:03
 
-Split out of TASK-093 at the 3.1 close (2026-12-04). 3.1.0 is live on the VS Code Marketplace, Open VSX and npm, and the Claude, Cursor and Codex repository marketplaces read `main`. Two public listings are not confirmed:
+The public listings that a store review decides on, so they follow a release at their own pace. Where they stand on 2026-12-31:
 
-- **Codex plugin directory:** the 3.1.0 skills-only ZIP (`dist/codex/taskplanner-codex-skills-3.1.0.zip`) was submitted on 2026-12-04 and is under review; the listing still shows 3.0.18. Follow it through review and publish it once approved (see `docs/CODEX_PLUGIN_SUBMISSION.md`).
+- **Codex plugin directory:** lists 3.1.0. Upload `dist/codex/taskplanner-codex-skills-3.2.0.zip` to the existing plugin and publish it once approved (see `docs/CODEX_PLUGIN_SUBMISSION.md`).
+- **Claude plugin directory:** lists 3.1.18, the skills-only package. It reads `views/claude/plugin` on `main`, which is on 3.2; submit the new version in the developer portal.
 - **Cursor Marketplace:** TaskPlanner has never been listed; Cursor users get the plugin through the Open VSX extension or a local copy. Submit at cursor.com/marketplace/publish as described in CONTRIBUTING.md ("Cursor Marketplace submit"), or record why not.
 
-The Claude plugin directory is TASK-098.
-
-Done when the daily release watch (TASK-095) shows the Codex directory on 3.1.x, and the Cursor Marketplace either lists TaskPlanner or this task records why it doesn't.
+Done when the daily release watch (TASK-095) shows both directories on 3.2.x, and the Cursor Marketplace either lists TaskPlanner or this task records why it doesn't.
 
 ---
 ## TASK-097: Cursor: a live TaskPlanner board in the Agents Window

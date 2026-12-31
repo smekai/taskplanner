@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+- For contributors: the code standard checks no longer join two call chains that only share a name, they find broken reference links in the guides, and they never open an ignored folder (TASK-119).
+
 ## [3.2.0] - 2026-12-31
 
 TaskPlanner 3.2: several agents on one board. Claude, Codex, Cursor and VS Code can work on the same board at the same time: changes to different tasks, or to different fields of one task, no longer undo each other. A tool that is given a project never opens another project's board. Runs of recurring tasks no longer change files in git. Codex users can add the MCP tools with one command. TaskPlanner is also in Anthropic's plugin directory now, as a skills-only package.

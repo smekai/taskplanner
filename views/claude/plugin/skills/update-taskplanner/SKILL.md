@@ -5,7 +5,7 @@ description: Synchronize an existing TaskPlanner board with the version bundled 
 
 # Update a TaskPlanner Board
 
-<!-- TASKPLANNER:VERSION:3.2.0 -->
+<!-- TASKPLANNER:VERSION:3.2.2 -->
 
 ## Compare versions
 

@@ -12,8 +12,12 @@ const {
 } = settings.guides;
 const TICK = /`([^`\n]+)`/g;
 const CODE = /^ *(```+|~~~+)[\s\S]*?^ *\1|(`+)(?!`)[\s\S]*?(?<!`)\2(?!`)/gm;
+const QUOTE = /^ {0,3}(?:> ?)+/gm;
 const LINK_START = /\]\(\s*/g;
-const LINK_END = /^\s*("(\\.|[^"\\])*"|'(\\.|[^'\\])*'|\((\\.|[^()\\])*\))?\s*\)/;
+const TITLE = /("(\\.|[^"\\])*"|'(\\.|[^'\\])*'|\((\\.|[^()\\])*\))/.source;
+const LINK_END = new RegExp(`^\\s*${TITLE}?\\s*\\)`);
+const DEFINITION_START = /^ {0,3}\[(?!\^)(?:\\.|[^[\]\\])+\]:[ \t]*(?:\r?\n[ \t]*)?/gm;
+const DEFINITION_END = new RegExp(`^(\\s+${TITLE})?[ \\t\\r]*(\\n|$)`);
 const NETWORK = /^([a-z][a-z\d+.-]*:|\/\/)/i;
 const MANAGED_BLOCK = /<!-- TASKPLANNER:START -->[\s\S]*?<!-- TASKPLANNER:END -->/;
 
@@ -49,7 +53,7 @@ function pathExists(rel, guideFile) {
   });
 }
 
-function linkTarget(text, start) {
+function linkTarget(text, start, ending) {
   let end = start;
   let depth = 0;
   if (text[start] === '<') end = text.indexOf('>', start) + 1;
@@ -60,7 +64,7 @@ function linkTarget(text, start) {
       end += text[end] === '\\' ? 2 : 1;
     }
   }
-  if (!LINK_END.test(text.slice(end))) return null;
+  if (!ending.test(text.slice(end))) return null;
   return text
     .slice(start, end)
     .replace(/^<(.*)>$/, '$1')
@@ -100,9 +104,17 @@ for (const guide of GUIDE_FILES) {
     if (untracked.some((root) => rel === root || rel.startsWith(`${root}/`))) continue;
     if (!pathExists(rel, guide)) offenders.push(`${guide}: path does not exist: ${rel}`);
   }
-  const prose = text.replace(CODE, '');
-  for (const match of prose.matchAll(LINK_START)) {
-    const linked = linkedFile(linkTarget(prose, match.index + match[0].length) ?? '');
+  const prose = text.replace(CODE, '').replace(QUOTE, '').replace(CODE, '');
+  const targets = [
+    [LINK_START, LINK_END],
+    [DEFINITION_START, DEFINITION_END],
+  ].flatMap(([start, ending]) =>
+    [...prose.matchAll(start)].map((match) =>
+      linkTarget(prose, match.index + match[0].length, ending),
+    ),
+  );
+  for (const target of targets) {
+    const linked = linkedFile(target ?? '');
     if (!linked) continue;
     if (!fs.existsSync(path.join(path.dirname(full), linked))) {
       offenders.push(`${guide}: link target does not exist: ${linked}`);
