@@ -210,6 +210,21 @@ function importsOf(source, file, checker) {
   return imports;
 }
 
+function exportsOf(source, fns, functions, checker) {
+  const exported = new Map(
+    fns.filter((fn) => fn.exported && !fn.method).map((fn) => [fn.name, fn]),
+  );
+  for (const statement of source.statements) {
+    if (!ts.isExportDeclaration(statement) || statement.moduleSpecifier) continue;
+    if (!statement.exportClause || !ts.isNamedExports(statement.exportClause)) continue;
+    for (const element of statement.exportClause.elements) {
+      const fn = functions.get(checker.getExportSpecifierLocalTargetSymbol(element));
+      if (fn) exported.set(element.name.text, fn);
+    }
+  }
+  return exported;
+}
+
 const nano = [];
 const depthErrors = [];
 const modules = new Map();
@@ -270,7 +285,7 @@ for (const file of sourceFiles()) {
     );
   }
 
-  modules.set(file, { fns, calls });
+  modules.set(file, { fns, calls, exported: exportsOf(source, fns, functions, checker) });
 }
 
 const cross = [];
@@ -281,7 +296,7 @@ function crossChain(file, fn, stack) {
   for (const called of modules.get(file)?.calls.get(fn) ?? []) {
     const calledFile = called.importedFrom ?? file;
     const target = called.importedFrom
-      ? modules.get(calledFile)?.fns.find((each) => !each.method && each.name === called.name)
+      ? modules.get(calledFile)?.exported.get(called.name)
       : called;
     const chain = [step, ...crossChain(calledFile, target ?? called, [...stack, fn])];
     if (chain.length > best.length) best = chain;

@@ -12,10 +12,11 @@ const {
 } = settings.guides;
 const TICK = /`([^`\n]+)`/g;
 const CODE = /^ *(```+|~~~+)[\s\S]*?^ *\1|(`+)(?!`)[\s\S]*?(?<!`)\2(?!`)/gm;
+const QUOTE = /^ {0,3}(?:> ?)+/gm;
 const LINK_START = /\]\(\s*/g;
 const TITLE = /("(\\.|[^"\\])*"|'(\\.|[^'\\])*'|\((\\.|[^()\\])*\))/.source;
 const LINK_END = new RegExp(`^\\s*${TITLE}?\\s*\\)`);
-const DEFINITION_START = /^ {0,3}(?:> ?)*\[(?!\^)(?:\\.|[^[\]\\])+\]:[ \t]*(?:\r?\n[ \t]*)?/gm;
+const DEFINITION_START = /^ {0,3}\[(?!\^)(?:\\.|[^[\]\\])+\]:[ \t]*(?:\r?\n[ \t]*)?/gm;
 const DEFINITION_END = new RegExp(`^(\\s+${TITLE})?[ \\t\\r]*(\\n|$)`);
 const NETWORK = /^([a-z][a-z\d+.-]*:|\/\/)/i;
 const MANAGED_BLOCK = /<!-- TASKPLANNER:START -->[\s\S]*?<!-- TASKPLANNER:END -->/;
@@ -103,7 +104,7 @@ for (const guide of GUIDE_FILES) {
     if (untracked.some((root) => rel === root || rel.startsWith(`${root}/`))) continue;
     if (!pathExists(rel, guide)) offenders.push(`${guide}: path does not exist: ${rel}`);
   }
-  const prose = text.replace(CODE, '');
+  const prose = text.replace(CODE, '').replace(QUOTE, '').replace(CODE, '');
   const targets = [
     [LINK_START, LINK_END],
     [DEFINITION_START, DEFINITION_END],

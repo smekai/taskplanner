@@ -73,6 +73,24 @@ describe('check-call-shape', () => {
     expect(status).toBe(0);
   });
 
+  // An import means the exported function, wherever a nested one of the same name stands.
+  it.each([
+    ['above', (nested: string, chain: string) => nested + chain],
+    ['below', (nested: string, chain: string) => chain + nested],
+    [
+      'above an export list',
+      (nested: string, chain: string) =>
+        `${nested}${chain.replace('export function g', 'function start')}export { start as g };\n`,
+    ],
+  ])('follows an import past a nested function of the same name %s it', (_place, arrange) => {
+    const nested =
+      'export function local() {\n  function g() {\n    return 1;\n  }\n  return g;\n}\n';
+    write('src/a.ts', `import { g } from './b.js';\n${chainOfFunctions(LONG_CHAIN.slice(0, 7))}`);
+    write('src/b.ts', arrange(nested, chainOfFunctions([...LONG_CHAIN.slice(6), '1'])));
+
+    expect(run('check-call-shape').output).toContain('11 src/a.ts#a -> ');
+  });
+
   it('does not follow a parameter into an import of the same name', () => {
     const f = 'export function f(g: () => number) {\n  return g();\n}\n';
     const imported = `import { g } from './b.js';\nexport const other = g;\n`;
@@ -351,6 +369,16 @@ describe('check-guides', () => {
     ['a reference', '[plan][target]\n\n[target]: docs/gone.md', 'not exist: docs/gone.md'],
     ['a collapsed reference', '[plan][]\n\n[plan]: <docs/gone.md> "x"', 'not exist: docs/gone.md'],
     ['a shortcut reference', '[plan]\n\n[plan]:\n  docs/gone.md', 'not exist: docs/gone.md'],
+    [
+      'a quoted, wrapped reference',
+      '> [p]\n>\n> [p]:\n>   docs/gone.md',
+      'not exist: docs/gone.md',
+    ],
+    [
+      'a link after a quoted example',
+      '~~~\n> ~~~\n~~~\n[p](docs/gone.md)\n~~~\nx\n~~~',
+      'not exist: docs/gone.md',
+    ],
     ['a quoted reference', '> [plan]\n>\n> [plan]: docs/gone.md', 'not exist: docs/gone.md'],
   ])('fails on %s that does not exist', (_form, line, message) => {
     writeBothGuides(line);
@@ -380,6 +408,7 @@ describe('check-guides', () => {
     ['a reference to the web', '[web]\n\n[web]: https://example.test/x'],
     ['a footnote', 'Text[^1]\n\n[^1]: gone'],
     ['a label before prose', '[note]: see the list'],
+    ['a reference inside quoted code', '> ~~~md\n> [plan]: docs/gone.md\n> ~~~'],
     ['a reference inside code', '```md\n[plan]: docs/gone.md\n```'],
     ['brackets that are not a link', 'items[0](see the list)'],
     ['code that only looks like a link', '`run[0](gone)`\n\n```js\nrun[0](gone);\n```'],
